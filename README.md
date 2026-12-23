@@ -1,5 +1,10 @@
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo.svg" alt="Taraz logo" width="150">
+</picture>
+
 <img src="assets/banner.svg" alt="Taraz — MATLAB syntax, Industrial Engineering brain" width="100%">
 
 # Taraz (تراز)

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Taraz logo">
+  <title>Taraz</title>
+  <circle cx="120" cy="120" r="110" fill="none" stroke="#111111" stroke-width="4"/>
+  <line x1="10" y1="120" x2="230" y2="120" stroke="#111111" stroke-width="4"/>
+  <polygon points="120,124 102,154 138,154" fill="#111111"/>
+</svg>
