@@ -1,0 +1,102 @@
+[
+  {
+    "file": "01_wblfit.m",
+    "source": "Ebeling, An Introduction to Reliability and Maintainability Engineering, Weibull MLE fit to bearing failure times (data rewritten); MathWorks wblfit doc form",
+    "expected": [
+      1682.633360747564,
+      1.3586484221287345,
+      1541.2218400683598,
+      1084.9921564582737,
+      2609.4705015588956,
+      0.8638201112153157,
+      2.1369328069426996
+    ],
+    "tol": 0.001
+  },
+  {
+    "file": "02_wblrel_hazard.m",
+    "source": "Ebeling ch. Weibull reliability/hazard worked example (eta=1200 h, beta=2.5, t=500 h, rewritten)",
+    "expected": [
+      0.8939857081537128,
+      0.0005603274517082489,
+      0.0005009247337133643,
+      0.8939857081537128
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "03_exp_censored_mtbf.m",
+    "source": "Lewis, Introduction to Reliability Engineering, exponential life test with right censoring (data rewritten); MathWorks expfit censored form",
+    "expected": [
+      3476.6666666666665,
+      0.00028763183125599237,
+      3476.6666666666665,
+      0.00028763183125599237,
+      0.7500376818434239
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_series_parallel.m",
+    "source": "Ebeling system reliability: series and parallel blocks (component reliabilities rewritten)",
+    "expected": [
+      0.829521,
+      0.999999,
+      0.829521
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "05_koutofn.m",
+    "source": "Lewis k-out-of-n redundancy: 3-out-of-5 identical units and 3-out-of-4 non-identical (rewritten)",
+    "expected": [
+      0.99144,
+      0.9542200000000001
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "06_availability.m",
+    "source": "Ebeling steady-state availability A=MTBF/(MTBF+MTTR), downtime per year, two units in series (rewritten)",
+    "expected": [
+      0.95,
+      0.05,
+      438.0,
+      0.949667616334283
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "07_warranty_cost.m",
+    "source": "Ebeling warranty analysis: fraction failing in warranty, expected claims and cost, warranty period for 1% failures (rewritten)",
+    "expected": [
+      0.05369389728263052,
+      53.69389728263052,
+      13.42347432065763,
+      388.2132228455352
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "08_burnin_conditional.m",
+    "source": "Lewis burn-in / conditional reliability R(t|survived t0) with decreasing hazard beta<1 (rewritten)",
+    "expected": [
+      0.8844203656557817,
+      0.5855406883820938,
+      0.5403316254731871
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "09_lognormal_fit.m",
+    "source": "Ebeling lognormal failure-time model and MLE fit (data rewritten); MathWorks lognfit/logncdf form; sigma with n-1 divisor per MATLAB lognfit convention (pure MLE would use n)",
+    "expected": [
+      6.183131642608222,
+      0.8938436233521121,
+      484.506885412826,
+      722.4222878351576,
+      0.20877393146352596
+    ],
+    "tol": 0.0001
+  }
+]

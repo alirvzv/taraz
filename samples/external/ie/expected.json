@@ -1,0 +1,176 @@
+[
+  {
+    "file": "eoq_quantity_discount.m",
+    "source": "Nahmias, Production and Operations Analysis, all-units quantity-discount example (lambda=600/yr,K=8,I=20%, prices 0.30/0.29/0.28 at 0/500/1000), via https://slideum.com/doc/1346320/ms401-04-eoq-extensions",
+    "expected": [
+      500,
+      198.1,
+      1.2,
+      0.8333333333333334,
+      400.0,
+      204.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "newsvendor_critical_fractile.m",
+    "source": "Newsvendor textbook example p=7,c=5; uniform demand 50-80 and normal mu=50,sigma=20: https://en.wikipedia.org/wiki/Newsvendor_model",
+    "expected": [
+      0.2857142857142857,
+      58.57142857142857,
+      38.68102356134274,
+      2,
+      5
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "mrp_lot_for_lot.m",
+    "source": "Heizer/Render/Munson Operations Management ch.14 MRP lot-for-lot example (gross 35 30 40 0 10 40 30 0 30 55, on hand 35, setup 100, holding 1/wk, lead 1 wk): https://s99b11cf21d855ace.jimcontent.com/download/version/1484295404/module/9859529793/name/hr_om11_ch14_rev.pdf",
+    "expected": [
+      7,
+      700,
+      0,
+      700,
+      235,
+      0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "aggregate_level_vs_chase.m",
+    "source": "Heizer/Render/Munson aggregate planning (ch.13) chase vs level worked example, demand 1600..1800, 20/worker, costs as coded: https://10minforsupplychain.com/lesson/aggregate-planning/",
+    "expected": [
+      1157500,
+      1075900,
+      81600,
+      50,
+      30,
+      960,
+      340
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "mmc_erlang_c.m",
+    "source": "Gross/Shortle/Thompson/Harris Fundamentals of Queueing Theory M/M/c (Erlang C); help-line example lambda=10/h, mu=4/h, c=3,4,5: https://tutorialscenter.com/operations-research/queues-multi-server-erlang-c",
+    "expected": [
+      0.8333333333333334,
+      0.702247191011236,
+      21.067415730337082,
+      0.31985670419652,
+      3.1985670419652,
+      0.13037129745515227,
+      0.7822277847309136
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "mg1_pollaczek_khinchine.m",
+    "source": "Gross/Harris M/G/1 Pollaczek-Khinchine; 48 arrivals/h, mean service 1 min, cv=0,0.5,1,2: https://simflowly.com/tools/mg1-queue-calculator",
+    "expected": [
+      0.8,
+      2.0000000000000004,
+      2.5000000000000004,
+      4.000000000000001,
+      10.000000000000002,
+      2.0000000000000004
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "jackson_network_traffic.m",
+    "source": "Jackson open network traffic equations, two nodes gamma=(2,0.5), routing 1->2 prob 1/2, 2->1 prob 1/4 (Gross/Harris networks of queues): https://www.clinicalbiostats.com/tutorials/graduate-statistics-stochastic-processes/throughput-and-utilization-in-jackson-networks/",
+    "expected": [
+      2.4285714285714284,
+      1.7142857142857142,
+      2.5,
+      0.9714285714285713,
+      0.6857142857142857
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "single_machine_spt_edd_moore.m",
+    "source": "Pinedo Scheduling: Theory, Algorithms, and Systems, single machine SPT/EDD/Moore-Hodgson; jobs p=(6,2,3,2,4), d=(6,7,9,10,14): https://atlasofengineering.com/industrial-and-management-engineering/minimizing-late-jobs-with-the-moore-hodgson-rule/",
+    "expected": [
+      41,
+      55,
+      3,
+      1,
+      4,
+      11,
+      17
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "johnson_two_machine_flowshop.m",
+    "source": "Pinedo Scheduling, Johnson rule F2||Cmax; jobs (a,b)=(3,6),(5,2),(1,2),(6,6),(7,5): https://www.numberanalytics.com/blog/ultimate-guide-to-scheduling-problem-solutions",
+    "expected": [
+      3,
+      1,
+      4,
+      5,
+      2,
+      24,
+      3,
+      0.875
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "assembly_line_balancing.m",
+    "source": "Heizer/Render/Munson Operations Management ch.9 wing-component line balancing (480 min/day, 40 units/day, task times/precedences as coded): https://www.nationalparalegal.edu/uploads/185OM_Class7_new.pdf",
+    "expected": [
+      12,
+      66,
+      6,
+      6,
+      0.9166666666666666,
+      6,
+      10,
+      12,
+      11,
+      11,
+      12,
+      10
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "facility_center_of_gravity.m",
+    "source": "Heizer/Render/Munson Operations Management ch.8 center-of-gravity, Quain stores Chicago/Pittsburgh/New York/Atlanta coords and volumes as coded: https://eclass.unipi.gr/modules/document/file.php/BDT139/%CE%A3%CF%87%CE%B5%CE%B4%CE%B9%CE%B1%CF%83%CE%BC%CF%8C%CF%82%20%CE%98%CE%AD%CF%83%CE%B7%CF%82%20%CE%A0%CE%B1%CF%81%CE%B1%CE%B3%CF%89%CE%B3%CE%AE%CF%82.pdf",
+    "expected": [
+      66.66666666666667,
+      93.33333333333333,
+      6000,
+      50.00488648767104
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "transportation_northwest_leastcost.m",
+    "source": "Heizer/Render transportation model, bathtub plants Des Moines/Evansville/Fort Lauderdale to Albuquerque/Boston/Cleveland, supplies/demands/costs as coded: https://devilia.staff.telkomuniversity.ac.id/files/2019/02/Week-5-The-Transportation-Algorithm-Initial-Solution.pdf",
+    "expected": [
+      4200,
+      4100,
+      700,
+      5,
+      4
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "assignment_hungarian_check.m",
+    "source": "Assignment problem (Hungarian method) 4 machines x 4 jobs cost matrix as coded; optimum verified by enumeration: https://open-book-project.github.io/courses/optimization_methods/the-assignment-problem-and-the-travelling-salesman-problem.html",
+    "expected": [
+      60,
+      1,
+      3,
+      2,
+      4
+    ],
+    "tol": 1e-06
+  }
+]

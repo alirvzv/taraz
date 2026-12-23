@@ -1,0 +1,85 @@
+[
+  {
+    "file": "01_rgb2gray_synthetic.m",
+    "source": "MathWorks rgb2gray documentation (weights 0.2989/0.5870/0.1140) https://www.mathworks.com/help/images/ref/rgb2gray.html | synthetic pure R/G/B/white pixels, expected from documented weights",
+    "expected": [
+      0.2989,
+      0.587,
+      0.114,
+      0.9998999999999999
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "02_graythresh_imbinarize_otsu.m",
+    "source": "MathWorks graythresh/imbinarize documentation (Otsu) https://www.mathworks.com/help/images/ref/graythresh.html | bimodal 0.2/0.8 halves: foreground fraction 0.5, Otsu level strictly between modes (exact tie-broken level is implementation-defined, so the between-modes indicator is printed instead)",
+    "expected": [
+      0.5,
+      1.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "03_imfilter_medfilt2_impulse.m",
+    "source": "MathWorks imfilter/medfilt2/fspecial documentation https://www.mathworks.com/help/images/ref/imfilter.html | unit impulse: 3x3 mean gives 1/9 on the 3x3 block, 3x3 median removes it (scipy uniform/median filter agree)",
+    "expected": [
+      0.1111111111111111,
+      0.1111111111111111,
+      0.0,
+      0.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_edge_sobel_step.m",
+    "source": "MathWorks edge documentation (Sobel) https://www.mathworks.com/help/images/ref/edge.html | vertical step: Sobel magnitude 0.5 on the two boundary columns, 0 elsewhere (scipy ndimage.sobel/8, replicate padding, thresh 0.1 -> 16 pixels)",
+    "expected": [
+      16.0,
+      1.0,
+      1.0,
+      0.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "05_bwlabel_regionprops.m",
+    "source": "MathWorks bwlabel/regionprops documentation https://www.mathworks.com/help/images/ref/bwlabel.html | two rectangles areas 6 and 4, first centroid (x=3,y=2.5) (scipy ndimage.label 8-connectivity agrees) | cellstr property form used; varargs form regionprops(L,'Area','Centroid') probed 2026-12-23 and rejected by Taraz (1-2 inputs only)",
+    "expected": [
+      2.0,
+      6.0,
+      4.0,
+      3.0,
+      2.5
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "06_histeq_imhist.m",
+    "source": "MathWorks histeq/imhist documentation https://www.mathworks.com/help/images/ref/histeq.html | four equally frequent levels: imhist counts 4 each; equalised mean 0.5 by CDF mapping (Gonzalez-Woods), tol 0.15 also covers the cdf/N variant mean 0.625",
+    "expected": [
+      4.0,
+      4.0,
+      4.0,
+      4.0,
+      0.5
+    ],
+    "tol": 0.15
+  },
+  {
+    "file": "07_imrotate_imresize.m",
+    "source": "MathWorks imrotate/imresize documentation https://www.mathworks.com/help/images/ref/imrotate.html | 90-degree CCW rotation of 1..9 (numpy rot90) and nearest-neighbour 2x upscale (pixel replication)",
+    "expected": [
+      3.0,
+      9.0,
+      1.0,
+      7.0,
+      45.0,
+      0.0,
+      1.0,
+      2.0,
+      3.0,
+      24.0
+    ],
+    "tol": 1e-06
+  }
+]

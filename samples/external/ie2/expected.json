@@ -1,0 +1,143 @@
+[
+  {
+    "file": "facility_layout_pairwise.m",
+    "source": "Heizer/Render/Munson Operations Management ch.9 process-layout pairwise exchange (material-handling cost = flow x distance); 6-department flow/distance matrices and initial assignment as coded (rewritten, own data)",
+    "expected": [
+      9600,
+      6250,
+      3350,
+      2,
+      5,
+      5350,
+      3,
+      0.4427083333333333
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "assembly_rpw.m",
+    "source": "Heizer/Render/Munson Operations Management ch.9 line balancing, ranked positional weight heuristic; 10-task times/precedences, 420 min for 35 units as coded (rewritten, own data)",
+    "expected": [
+      12.0,
+      50,
+      5,
+      5,
+      0.8333333333333334,
+      10.0,
+      11,
+      11,
+      9,
+      11,
+      8,
+      50,
+      1
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "mrp_multilevel.m",
+    "source": "Heizer/Render/Munson Operations Management ch.14 MRP explosion (gross-to-net, lot-for-lot, lead-time offset, common component D); BOM/inventory/scheduled receipts as coded (rewritten, own data)",
+    "expected": [
+      70,
+      70,
+      140,
+      110,
+      70,
+      62,
+      454,
+      394,
+      394,
+      110,
+      95,
+      10,
+      0,
+      45,
+      134
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "single_machine_spt_edd.m",
+    "source": "Nahmias, Production and Operations Analysis, single-machine sequencing SPT vs EDD (mean flow/tardiness); 8 jobs p/d as coded (rewritten, own data)",
+    "expected": [
+      19.5,
+      7.625,
+      24,
+      4,
+      19.875,
+      8.0,
+      24,
+      5,
+      44
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "epq_production_lot.m",
+    "source": "Nahmias, Production and Operations Analysis, economic production quantity with finite production rate; D=12000,S=150,h=2,p=30000,c=4.5 as coded (rewritten, own data)",
+    "expected": [
+      1732.0508075688772,
+      1039.2304845413262,
+      519.6152422706631,
+      0.14433756729740643,
+      0.057735026918962574,
+      6.92820323027551,
+      2078.460969082653,
+      56078.460969082655
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "p_median_enumeration.m",
+    "source": "Taha, Operations Research: An Introduction, facility location p-median model solved by complete enumeration; 8 demand nodes, 6 candidate sites, p=2 as coded (rewritten, own data)",
+    "expected": [
+      1080,
+      2,
+      5,
+      1120,
+      1500,
+      4,
+      420
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "holt_winters_forecast.m",
+    "source": "Nahmias, Production and Operations Analysis, additive Holt-Winters (triple exponential smoothing), season 4; 12 observations and alpha/beta/gamma as coded (rewritten, own data)",
+    "expected": [
+      141.66880482046437,
+      2.3325618074606855,
+      -7.857484344774995,
+      -2.490252578024239,
+      9.269487401042014,
+      2.046871289907132,
+      136.14388228315005,
+      143.84367585736152,
+      157.93597764388846,
+      153.04592334021424,
+      71.63360055242917,
+      1.9731833543788275
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "aggregate_planning_lp.m",
+    "source": "Heizer/Render/Munson Operations Management ch.13 aggregate planning formulated as LP (regular/overtime/inventory/backlog); 4-period demand and costs/capacities as coded (rewritten, own data)",
+    "expected": [
+      4830.0,
+      400.0,
+      50.0,
+      0.0,
+      0.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      0.0,
+      0.0,
+      20.0,
+      30.0
+    ],
+    "tol": 1e-06
+  }
+]

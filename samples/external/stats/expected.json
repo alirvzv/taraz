@@ -1,0 +1,186 @@
+[
+  {
+    "file": "01_ttest_onesample.m",
+    "source": "MathWorks ttest documentation example (one-sample, rewritten small data) https://ch.mathworks.com/help/stats/ttest.html",
+    "expected": [
+      0.0,
+      0.12687036692366993,
+      9.945217532822033,
+      10.354782467177968,
+      1.7320508075688823,
+      7.0,
+      0.24494897427831772
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "02_ttest2_twosample.m",
+    "source": "MathWorks ttest2 documentation example (two-sample, rewritten small data) https://in.mathworks.com/help/stats/ttest2.html",
+    "expected": [
+      1.0,
+      0.0014410676541080462,
+      0.241597319516267,
+      0.801259823340881,
+      4.025561600426771,
+      13.0,
+      0.2502745744924217,
+      1.0,
+      0.0015798998822101845
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "03_anova1.m",
+    "source": "MathWorks anova1 documentation example (columns as groups, rewritten data) https://au.mathworks.com/help/stats/anova1.html",
+    "expected": [
+      0.009052505103171297,
+      5.8,
+      7.8,
+      6.8
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_regress.m",
+    "source": "MathWorks regress/fitlm regression documentation (rewritten data) https://uk.mathworks.com/help/stats/introduction-to-parametric-regression-analysis.html",
+    "expected": [
+      0.07999999999999718,
+      1.9771428571428584,
+      0.9983821199232757,
+      2468.371134020551,
+      9.82105818170366e-07,
+      0.11085714285714317
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "05_fitdist.m",
+    "source": "MathWorks fitdist documentation example (normal fit, rewritten data) https://au.mathworks.com/help/stats/fitdist.html ; sigma is MLE (n denominator)",
+    "expected": [
+      10.15,
+      0.2291287847477919,
+      10.15,
+      1.26,
+      1.26
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "06_normcdf_norminv.m",
+    "source": "MathWorks normcdf documentation example P(-1<Z<1) and norminv https://au.mathworks.com/help/stats/normcdf.html",
+    "expected": [
+      0.6826894921370859,
+      1.959963984540054,
+      82.815515655446,
+      0.9331927987311419,
+      0.3989422804014327
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "07_chi2gof.m",
+    "source": "MathWorks chi2gof via normcdf/Working with Probability Distributions (explicit bins rewritten) https://www.mathworks.com/help/releases/R2023a/stats/working-with-probability-distributions.html",
+    "expected": [
+      0.0,
+      0.9123125825491247,
+      0.9833333333333332,
+      4.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "08_kstest.m",
+    "source": "MathWorks kstest (one-sample KS vs standard normal, rewritten data); cf. MathWorks probability-distribution docs https://in.mathworks.com/help/stats/working-with-probability-distributions.html",
+    "expected": [
+      0.0,
+      0.9085351243205685,
+      0.18353753872598688
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "09_controlchart.m",
+    "source": "MathWorks controlchart documentation (X-bar chart) https://de.mathworks.com/help/stats/controlchart.html ; limits by Montgomery Xbar-R A2=0.577 (n=5)",
+    "expected": [
+      74.003,
+      74.0275225
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "10_capability.m",
+    "source": "Montgomery, Introduction to Statistical Quality Control, ch.8 process capability (spec 90-100, rewritten data); MathWorks capability concept",
+    "expected": [
+      1.889282647095662,
+      1.156240980022546,
+      1.889282647095662,
+      1.156240980022546
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "11_montgomery_capability_ab.m",
+    "source": "Montgomery 7th ed. p.405 Table 8E.1 via IE339 SQC notes https://rstudio-pubs-static.s3.amazonaws.com/1479382_be24d9371ad44dc6863c74d405229efc.html (A mean100 Sbar3, B mean105 Sbar1, spec90-110, c4=0.94)",
+    "expected": [
+      1.0444444444444443,
+      1.0444444444444443,
+      3.1333333333333333,
+      1.5666666666666667
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "12_montgomery_xbar_r.m",
+    "source": "Montgomery, Introduction to Statistical Quality Control, ch.6 Xbar-R chart constants A2=0.577 D3=0 D4=2.115 (n=5); piston-ring spec context 74.00+-0.05 https://stratumstats.com/blog/in-control-and-capable/ (data rewritten)",
+    "expected": [
+      74.0028,
+      0.04400000000000261,
+      74.028188,
+      73.97741199999999,
+      0.09306000000000554,
+      0.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "13_randn_rng.m",
+    "source": "MathWorks Generating Pseudorandom Numbers / rng reproducibility https://in.mathworks.com/help/stats/generating-random-data.html (theoretical moments, wide tol)",
+    "expected": [
+      0.0,
+      1.0,
+      0.6826894921370859,
+      1.0
+    ],
+    "tol": 0.08
+  },
+  {
+    "file": "14_exprnd.m",
+    "source": "MathWorks exprnd documentation https://in.mathworks.com/help/stats/exprnd.html (theoretical mean/var, wide tol)",
+    "expected": [
+      2.0,
+      4.0,
+      0.3678794411714424
+    ],
+    "tol": 0.12
+  },
+  {
+    "file": "15_poissrnd.m",
+    "source": "MathWorks poissrnd / Generating Pseudorandom Numbers https://in.mathworks.com/help/stats/generating-random-data.html (theoretical mean/var, wide tol)",
+    "expected": [
+      4.0,
+      4.0,
+      0.01831563888873418
+    ],
+    "tol": 0.12
+  },
+  {
+    "file": "16_mm1_queue_sim.m",
+    "source": "Classic M/M/1 queue simulation (Montgomery & Runger / IE simulation textbook model; exprnd interarrival/service, Lindley recursion rewritten)",
+    "expected": [
+      4.0,
+      1.0,
+      1.25
+    ],
+    "tol": 0.3
+  }
+]
