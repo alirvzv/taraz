@@ -157,10 +157,6 @@ and speed that does not ask you to leave. The plan, in order:
 - [ ] **Z — standalone distribution.** Single-binary releases for Windows, macOS and Linux, so a student installs Taraz like an app, not a Python package
 - [ ] First external users and their scripts in the test suite — every real script that fails becomes a permanent test
 
-## Contributors
-
-- **Alireza Jameh Bozorgi** ([@alirvzv](https://github.com/alirvzv)) — creator and maintainer
-- **Muse (قنبر)** — AI agent that co-built the language, test suites, benchmarks and documentation under the maintainer's direction
 
 ## License
 
