@@ -1,0 +1,184 @@
+[
+  {
+    "file": "01_step_ogata_second_order.m",
+    "source": "Ogata, Modern Control Engineering, standard second-order system wn=5 zeta=0.6 (25/(s^2+6s+25)), step response; rewritten. Expected from closed-form underdamped step formula 1-exp(-3t)(cos4t+0.75 sin4t) in Python.",
+    "expected": [
+      0.32236922353406017,
+      0.9406861499313992,
+      1.0608022328213043,
+      0.9985213780950177
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "02_stepinfo_ogata.m",
+    "source": "Ogata standard second-order wn=5 zeta=0.6; MathWorks stepinfo definitions (RiseTime 10-90%, SettlingTime 2% band, Overshoot %). Expected analytic: overshoot/peak/peak-time closed form, rise/settling by root-finding on closed-form step in Python (scipy brentq). tol=0.01 because RiseTime/SettlingTime/PeakTime are read off a sampled time grid in any implementation, so grid resolution shifts them at the sub-percent level.",
+    "expected": [
+      0.37081006994708277,
+      1.1885975757289464,
+      9.478022484215485,
+      1.0947802248421548,
+      0.7853981633974483,
+      1.0
+    ],
+    "tol": 0.01
+  },
+  {
+    "file": "03_pole_zero_damp.m",
+    "source": "Nise, Control System Engineering, pole/zero and damping-ratio definitions applied to (s+3)/(s^2+2s+5); rewritten. Expected by hand: poles -1+-2j, zero -3, wn=sqrt(5), zeta=1/sqrt(5).",
+    "expected": [
+      -1.0,
+      -2.0,
+      -1.0,
+      2.0,
+      -3.0,
+      2.23606797749979,
+      0.4472135954999579,
+      2.23606797749979,
+      0.4472135954999579
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_margin_nise.m",
+    "source": "Nise/Ogata gain and phase margin example form G(s)=2/(s(s+1)(s+2)); rewritten. Expected analytic in Python: phase crossover at w=sqrt(2) (atan w+atan(w/2)=90deg) giving |G|=1/3 so Gm=3; gain crossover and Pm by scipy brentq on |G(jw)|=1.",
+    "expected": [
+      3.0,
+      32.61309704777443,
+      1.4142135623730951,
+      0.7493682758222623
+    ],
+    "tol": 1e-05
+  },
+  {
+    "file": "05_bode_dcgain_freqresp.m",
+    "source": "MathWorks bode/freqresp/dcgain documentation form (magnitude linear, phase degrees) applied to (s+2)/(s^2+4s+5); rewritten. Expected by direct complex evaluation of G(jw) in Python.",
+    "expected": [
+      0.4000191534953243,
+      0.39528470752104744,
+      0.09893551078413476,
+      -1.7206431989071433,
+      -18.43494882292201,
+      -78.47627829610266,
+      0.4,
+      0.375,
+      -0.125
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "06_rlocus_ogata.m",
+    "source": "Ogata root-locus construction for G(s)=1/((s+1)(s+2)), closed-loop poles of 1+kG(s)=0 at k=0,0.1,0.2 (real branch); rewritten. Expected from quadratic formula s=(-3+-sqrt(1-4k))/2 in Python.",
+    "expected": [
+      -2.0,
+      -1.0,
+      -1.8872983346207417,
+      -1.1127016653792583,
+      -1.723606797749979,
+      -1.276393202250021
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "07_feedback_unity_ogata.m",
+    "source": "Ogata unity-feedback example form G(s)=10/(s(s+2)) giving T(s)=10/(s^2+2s+10), zeta=1/sqrt(10), wd=3; rewritten. Expected by hand: poles -1+-3j, DC gain 1, overshoot exp(-pi/3)*100 %, peak time pi/3. tol=5e-3 because Overshoot/PeakTime come from a sampled step grid.",
+    "expected": [
+      -1.0,
+      -3.0,
+      -1.0,
+      3.0,
+      1.0,
+      35.091980717841096,
+      1.0471975511965976
+    ],
+    "tol": 0.005
+  },
+  {
+    "file": "08_pid_closed_loop.m",
+    "source": "MathWorks pid documentation parallel form Kp+Ki/s+Kd*s with Kp=2,Ki=1,Kd=0.5 around plant 1/(s+1), unity feedback; rewritten. Expected by hand polynomial algebra in Python: T=(0.5s^2+2s+1)/(1.5s^2+3s+1), poles (-3+-sqrt(3))/3, zeros -2+-sqrt(2), DC gain 1 (integral action).",
+    "expected": [
+      -1.5773502691896255,
+      -0.42264973081037427,
+      -3.414213562373095,
+      -0.5857864376269049,
+      1.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "09_pidtune_pi_first_order.m",
+    "source": "MathWorks pidtune documentation form: PI tuning of first-order plant 2/(10s+1) at crossover 0.5 rad/s; rewritten. NOTE pidtune gains are algorithm-defined (MathWorks optimizes; Taraz documents IMC/SIMC), so expected is the SIMC value for the exact FOPDT model K=2,Tau=10,Theta=0,Lambda=1/wc=2: Kp=Tau/(K(Lambda+Theta))=2.5, Ti=min(Tau,4(Lambda+Theta))=8, Ki=Kp/Ti=0.3125, computed in Python. tol=0.05 because the FOPDT parameters are fitted from a sampled step response.",
+    "expected": [
+      2.5,
+      0.3125
+    ],
+    "tol": 0.05
+  },
+  {
+    "file": "10_tf_ss_roundtrip.m",
+    "source": "Ogata state-space example A=[0 1;-2 -3],B=[0;1],C=[1 0] i.e. 1/(s^2+3s+2), and MathWorks ss/tfdata/ssdata documentation form; rewritten. Expected by hand: poles -2,-1, DC gain 1/2; ssdata(tf) in MATLAB controller-canonical form A=[-3 -2;1 0],B=[1;0],C=[0 1],D=0 (realization is a convention; a transposed/observer form is mathematically equivalent but differs from MATLAB); tfdata denominator [1 3 2], last numerator coefficient 1.",
+    "expected": [
+      -2.0,
+      -1.0,
+      0.5,
+      -3.0,
+      -2.0,
+      1.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      1.0,
+      3.0,
+      2.0,
+      1.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "11_lsim_ramp.m",
+    "source": "MathWorks lsim documentation form, ramp input u=t into 1/(s+1) sampled every 0.1 s; rewritten. Expected exact continuous response y(t)=t-1+exp(-t) at t=1,2 in Python (MATLAB lsim linearly interpolates the input between samples, which is exact for a ramp). tol=1e-4.",
+    "expected": [
+      0.36787944117144233,
+      1.1353352832366128
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "12_place_acker_ogata.m",
+    "source": "Ogata pole-placement / Ackermann formula examples: A=[0 1;-2 -3],B=[0;1] placing poles at -4,-5, and double integrator placing at -1,-2; rewritten. Expected by hand coefficient matching in Python: K=[18 6] (desired s^2+9s+20), closed-loop eig -5,-4, acker K=[2 3].",
+    "expected": [
+      18.0,
+      6.0,
+      -5.0,
+      -4.0,
+      2.0,
+      3.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "13_impulse_first_order.m",
+    "source": "MathWorks impulse documentation form applied to 1/(s+2); rewritten. Expected exact impulse response exp(-2t) at t=0,0.5,1 in Python.",
+    "expected": [
+      1.0,
+      0.36787944117144233,
+      0.1353352832366127
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "14_lsim_x0_method.m",
+    "source": "MathWorks lsim documentation form lsim(sys,u,t,x0,method) and [y,t,x] state trajectory; rewritten. x0 is the state at t(1)=5, so with u=0 the response decays from t(1): y=[2, exp(-1)+exp(-2)], x(2,:)=[exp(-1), exp(-2)]. zoh holds ramp u=0 then 1 into 1/(s+1): y(3)=1-exp(-1). Expected analytic in Python.",
+    "expected": [
+      2.0,
+      0.503214724408055,
+      0.36787944117144233,
+      0.1353352832366127,
+      0.6321205588285577
+    ],
+    "tol": 1e-06
+  }
+]

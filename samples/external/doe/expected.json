@@ -1,0 +1,244 @@
+[
+  {
+    "file": "01_factorial_2cube_effects.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.6: 2^3 factorial design, main and interaction effects by contrast (data rewritten); MathWorks ff2n documentation form",
+    "expected": [
+      66.5,
+      5.0,
+      4.5,
+      17.0,
+      -0.5,
+      -10.0,
+      8.5,
+      0.5,
+      50.0,
+      1014.0,
+      1014.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "02_anova1_oneway.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.3: one-way ANOVA, single factor with four levels and five replicates (data rewritten); MathWorks anova1 documentation form",
+    "expected": [
+      6.633966509466852e-05,
+      10.0,
+      15.2,
+      17.8,
+      21.0,
+      16.0,
+      324.4,
+      115.60000000000001,
+      14.966551326412915
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "03_anova2_twoway_interaction.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.5: two-factor factorial ANOVA with interaction, two replicates per cell (data rewritten); MathWorks anova2 documentation form, p=[columns rows interaction]",
+    "expected": [
+      5.664860619520522e-07,
+      7.74751064362948e-05,
+      0.011958341635893967,
+      17.333333333333332,
+      14.333333333333334,
+      18.166666666666668,
+      19.5,
+      12.333333333333334,
+      17.666666666666668,
+      22.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_multiple_regression_regress.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.10 / Introduction to Linear Regression Analysis: multiple linear regression, overall F test (data rewritten); MathWorks regress documentation form, stats=[R2 F p error-variance]",
+    "expected": [
+      0.5237749546279377,
+      0.4197822141560794,
+      0.12223230490018144,
+      0.9982624967327743,
+      2585.423187416763,
+      3.798965369326583e-13,
+      0.36640855011090895,
+      3.2976769509981807
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "05_fitlm_predict.m",
+    "source": "MathWorks fitlm/predict documentation form: LinearModel Rsquared.Ordinary/.Adjusted, RMSE, DFE, NumObservations and predict at new rows (data rewritten, Montgomery multiple-regression setting)",
+    "expected": [
+      0.9982624967327743,
+      0.997876384895613,
+      0.6053169005660662,
+      9.0,
+      12.0,
+      28.32849364791286,
+      17.290562613430108,
+      43.453176043557136
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "06_response_surface_quadratic_optimum.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.11: second-order response surface on central composite points, stationary point xs=-0.5*inv(B)*b (surface and noise rewritten)",
+    "expected": [
+      80.04,
+      5.736618237552785,
+      3.8616278275987703,
+      -1.4999999999999707,
+      -4.995000000000007,
+      -3.0950000000000113,
+      0.49871073501342766,
+      0.5029986631791006,
+      82.44165336635939,
+      0.9995987672652958
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "07_ccdesign_bbdesign_properties.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.11: rotatable central composite design (alpha=2^(k/4)) and Box-Behnken design; MathWorks ccdesign/bbdesign documentation form, order-invariant properties only",
+    "expected": [
+      13.0,
+      1.4142135623730951,
+      0.0,
+      0.0,
+      8.0,
+      8.0,
+      0.0,
+      5.0,
+      15.0,
+      1.0,
+      0.0,
+      8.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "08_latin_square_blocking.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.4: 4x4 Latin square, two blocking factors, treatment F test with (t-1)(t-2) error df (layout ABCD/BCDA/CDAB/DABC, data rewritten)",
+    "expected": [
+      24.625,
+      26.0,
+      22.0,
+      21.0,
+      29.5,
+      82.25,
+      86.75,
+      182.75,
+      60.0,
+      6.091666666666667,
+      0.029800217402260566
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "09_residual_normality_lillietest.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.3/10: residual normality checking; MathWorks lillietest documentation form [h,p,kstat,critval] (only h and kstat asserted, p is table-interpolated), skewness/kurtosis of residuals, MATLAB default flag=1 biased form",
+    "expected": [
+      0.0,
+      0.1371800191900615,
+      0.08950432762086326,
+      1.707860854715935,
+      -6.3124109114401754e-15,
+      0.25051088964879126
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "10_regression_coef_confidence_interval.m",
+    "source": "Montgomery, Introduction to Linear Regression Analysis: 95% confidence intervals on regression coefficients; MathWorks regress bint documentation form (data rewritten)",
+    "expected": [
+      0.5237749546279377,
+      -0.4455795633494304,
+      1.4931294726053057,
+      0.4197822141560794,
+      -0.7062887722874418,
+      1.5458532005996006,
+      0.12223230490018144,
+      0.07951405746444251,
+      0.16495055233592038,
+      2.2621571627409915
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "11_variable_selection_partialF_aic.m",
+    "source": "Montgomery, Introduction to Linear Regression Analysis: variable selection by adjusted R2, AIC=n*ln(SSE/n)+2*(#coef+1) and partial F test for dropping x3 (data rewritten; stepwisefit not used)",
+    "expected": [
+      0.9963629479871723,
+      0.9966388050419689,
+      0.988165761459959,
+      -5.158021704620582,
+      -7.1393690043557445,
+      12.185564121439796,
+      0.013997682818990982,
+      0.9077779877560289,
+      6.204112419897645,
+      6.211349353049902
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "12_fitlm_coefficients_table.m",
+    "source": "MathWorks fitlm documentation form: mdl.Coefficients.Estimate/.SE/.tStat/.pValue table access (data rewritten, Montgomery multiple-regression setting)",
+    "expected": [
+      0.5237749546279377,
+      0.42850891792276213,
+      1.2223198461469291,
+      0.25263143732333454,
+      0.4197822141560794,
+      0.4977863629417741,
+      0.8432979394519516,
+      0.4209086813356173,
+      0.12223230490018144,
+      0.01888385481757529,
+      6.4728471003928325,
+      0.00011503147605699923
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "13_mean_matrix_column_means.m",
+    "source": "MathWorks mean documentation form: mean(A) for a matrix returns a row vector containing the mean of each column (minimal repro isolated from sample 02)",
+    "expected": [
+      1.0,
+      4.0,
+      9.333333333333334,
+      13.333333333333334,
+      17.0,
+      21.666666666666668
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "14_column_slice_orientation.m",
+    "source": "MATLAB indexing semantics: b(2:3) of a column vector stays a column vector (minimal repro isolated from sample 06)",
+    "expected": [
+      2.0,
+      1.0,
+      20.0,
+      30.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "15_doptimal_design.m",
+    "source": "Montgomery, Design and Analysis of Experiments, ch.11 D-optimal design; MathWorks cordexch/rowexch/candexch/dcovary documented forms (data rewritten); optima are the Hadamard bound det=64/256 and exhaustive C(9,6) enumeration det=256",
+    "expected": [
+      64,
+      0,
+      256,
+      9,
+      256,
+      0.25,
+      0.25,
+      0,
+      2,
+      4
+    ],
+    "tol": 1e-06
+  }
+]

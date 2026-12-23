@@ -1,0 +1,268 @@
+[
+  {
+    "file": "01_eig_magic_sym.m",
+    "source": "MathWorks eig documentation (gallery/magic eigenvalue examples, rewritten with symmetric magic(5)+transpose for deterministic ordering) https://www.mathworks.com/help/releases/R2023a/matlab/ref/eig.html ; Oxford matrix factorizations tour https://courses.maths.ox.ac.uk/mod/resource/view.php?id=45555",
+    "expected": [
+      129.99999999999994,
+      43.209147233249446,
+      26.13368698395568,
+      -26.133686983955652,
+      -43.20914723324943
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "02_svd_doc_magic.m",
+    "source": "MathWorks svd documentation, full-rank example A=[1 0 1;-1 -2 0;0 1 -1] and magic(6) SVD example (rewritten, singular values only) http://se.mathworks.com/help/matlab/ref/svd.html",
+    "expected": [
+      2.4605048700187635,
+      1.6996281482753177,
+      0.2391232782565544,
+      110.99999999999999,
+      50.68021158106516,
+      34.38392428115805,
+      10.144874673132882,
+      5.59851971439649,
+      1.3459781201582392e-15
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "03_hilb_mldivide_cond.m",
+    "source": "Golub & Van Loan, Matrix Computations, Hilbert ill-conditioning (lecture notes citing GVL) https://piazza.com/class_profile/get_resource/jbkyyl6qilt5y2/jd6o40otrft1i3 ; MathWorks linsolve hilb example https://se.mathworks.com/help/matlab/ref/linsolve.html",
+    "expected": [
+      0.9999999999999879,
+      1.00000000000007,
+      1.0000000000001183,
+      0.9999999999993832,
+      1.000000000000459,
+      476607.25024172297
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_pascal_lu_qr_chol.m",
+    "source": "Oxford matrix factorizations tour (qr/lu/chol on classic matrices, rewritten for pascal(4); sign-invariant outputs) https://courses.maths.ox.ac.uk/mod/resource/view.php?id=45555 ; Golub & Van Loan, Matrix Computations, factorizations",
+    "expected": [
+      0.0,
+      0.0,
+      0.0,
+      2.0,
+      2.23606797749979,
+      1.0000000000000004,
+      0.2236067977499796,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.9999999999999991
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "05_pascal_mldivide_linsolve.m",
+    "source": "MathWorks Systems of Linear Equations, pascal(3) mldivide example (rewritten) https://au.mathworks.com/help/matlab/math/systems-of-linear-equations.html ; MathWorks linsolve https://se.mathworks.com/help/matlab/ref/linsolve.html",
+    "expected": [
+      10.0,
+      -12.0,
+      5.0,
+      10.0,
+      -12.0,
+      5.0
+    ],
+    "tol": 1e-09
+  },
+  {
+    "file": "06_companion_eig_roots.m",
+    "source": "Golub & Van Loan, Matrix Computations, companion-matrix eigenvalue formulation of polynomial roots (classic p=(x-1)(x-2)(x-3), rewritten); MathWorks Mathematics function list (compan/roots) https://nl.mathworks.com/help/matlab/referencelist.html?type=function&s_tid=CRUX_topnav&category=mathematics",
+    "expected": [
+      1.0,
+      2.0,
+      3.0,
+      1.0,
+      2.0,
+      3.0
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "07_expm_doc.m",
+    "source": "MathWorks expm documentation example A=[1 1 0;0 0 2;0 0 -1] (rewritten, row-major print) https://www.mathworks.com/help/releases/R2023a/matlab/ref/expm.html",
+    "expected": [
+      2.7182818284590455,
+      1.7182818284590453,
+      1.0861612696304872,
+      0.0,
+      1.0,
+      1.2642411176571149,
+      0.0,
+      0.0,
+      0.3678794411714421
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "08_ode45_lotka.m",
+    "source": "MathWorks Solve Predator-Prey Equations / Solve System of ODEs (Lotka-Volterra alpha=0.01 beta=0.02, y0=[20;20], t in [0,15], rewritten as anonymous function; final state only) https://in.mathworks.com/help/matlab/math/numerical-integration-of-differential-equations.html",
+    "expected": [
+      19.684202528043226,
+      20.241810467828845
+    ],
+    "tol": 0.005
+  },
+  {
+    "file": "09_ode23_lotka.m",
+    "source": "MathWorks Solve Predator-Prey Equations, ode23 vs ode45 comparison on Lotka-Volterra (rewritten; final state only) https://in.mathworks.com/help/matlab/math/numerical-integration-of-differential-equations.html",
+    "expected": [
+      19.684202528043226,
+      20.241810467828845
+    ],
+    "tol": 0.02
+  },
+  {
+    "file": "10_fft_two_sine.m",
+    "source": "MathWorks Fourier Transforms, 15 Hz + 20/40 Hz sinusoids sampled at 100 Hz (rewritten: 15+40 Hz, magnitudes at bins) https://www.mathworks.com/help/releases/R2023a/matlab/math/fourier-transforms.html",
+    "expected": [
+      50.00000000000002,
+      50.0,
+      50.00000000000002,
+      200.0000000000058
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "11_filter_moving_average.m",
+    "source": "MathWorks filter documentation, moving-average smoothing of noisy data (rewritten with explicit fixed data instead of rng for reproducibility, window 5) https://in.mathworks.com/help/matlab/ref/filter.html",
+    "expected": [
+      0.20400000000000001,
+      0.394,
+      0.6140000000000001,
+      0.7900000000000001,
+      1.02,
+      1.0,
+      1.02,
+      0.998,
+      1.038,
+      0.9880000000000001,
+      1.0280000000000002,
+      1.012
+    ],
+    "tol": 1e-09
+  },
+  {
+    "file": "12_conv_polynomial.m",
+    "source": "MathWorks Filter Implementation, convolution with averaging kernel / conv as polynomial multiplication (rewritten) https://de.mathworks.com/help/signal/ug/filter-implementation-and-analysis.html",
+    "expected": [
+      4.0,
+      13.0,
+      28.0,
+      27.0,
+      18.0,
+      0.5,
+      1.5,
+      3.0,
+      5.0,
+      7.0,
+      6.0,
+      4.5,
+      2.5
+    ],
+    "tol": 1e-09
+  },
+  {
+    "file": "13_interp1_spline.m",
+    "source": "MathWorks Answers interp1/spline worked data x=[-0.4 0 0.4 0.8 1.2], f=[-0.204 -0.07 -0.006 0.442 1.658] at -0.3 (rewritten) https://de.mathworks.com/matlabcentral/answers/862315-how-can-i-find-it",
+    "expected": [
+      -0.17049999999999998,
+      -0.13815234375000002,
+      -0.13815234375000002
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "14_polyfit_cubic.m",
+    "source": "MathWorks Answers polyfit cubic worked data (same x/f as interp example, rewritten) https://de.mathworks.com/matlabcentral/answers/862315-how-can-i-find-it ; Quarteroni et al., Numerical Mathematics, least-squares polynomial fitting",
+    "expected": [
+      1.0911458333333317,
+      -0.17187499999999842,
+      0.07916666666666565,
+      -0.07400000000000002,
+      -0.14267968749999954
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "15_mldivide_least_squares.m",
+    "source": "MathWorks Systems of Linear Equations, overdetermined mldivide least-squares case (rewritten) https://au.mathworks.com/help/matlab/math/systems-of-linear-equations.html ; Quarteroni et al., Numerical Mathematics, least squares via QR",
+    "expected": [
+      -3.1086244689504386e-16,
+      0.8999999999999999,
+      0.8366600265340756
+    ],
+    "tol": 1e-09
+  } ,
+ {
+  "file": "16_minres_symmlq_indefinite.m",
+  "source": "MathWorks symmlq documented indefinite example A=diag([20:-1:1,-1:-1:-20]), b=sum(A,2), true solution ones, symmlq(A,b,1e-6,40) converged at iteration 39 (rewritten) https://www.mathworks.com/help/matlab/ref/symmlq.html ; Paige and Saunders 1975 MINRES/SYMMLQ Lanczos subproblems",
+  "expected": [
+   0,
+   39,
+   40,
+   0,
+   40,
+   40
+  ],
+  "tol": 1e-06
+ }
+ ,
+ {
+  "file": "17_bicg_cgs_qmr_tfqmr.m",
+  "source": "MathWorks bicg/cgs/qmr/tfqmr documented contract [x,flag,relres,iter,resvec] (rewritten on a nonsymmetric tridiagonal system with true solution ones, b=sum(A,2); cross-checked against SciPy bicg/cgs/qmr/tfqmr in test_bicg117.py) https://www.mathworks.com/help/matlab/ref/qmr.html",
+  "expected": [
+   0,
+   60,
+   0,
+   60,
+   0,
+   60,
+   0,
+   60
+  ],
+  "tol": 1e-06
+ }
+ ,
+ {
+  "file": "18_sparse_ordering_dmperm.m",
+  "source": "MathWorks amd/dmperm/sprank/etree/colperm/spconvert/spones/spfun documented contracts (rewritten: arrow matrix Cholesky fill 820 natural vs 79 under amd counted by elimination game in test_sparseord118.py; structural rank cross-checked against SciPy maximum_bipartite_matching) https://www.mathworks.com/help/matlab/ref/dmperm.html",
+  "expected": [
+   79,
+   6,
+   6,
+   9,
+   21,
+   2,
+   2,
+   25
+  ],
+  "tol": 1e-06
+ }
+ ,
+ {
+  "file": "19_ldl_condest_ordqz.m",
+  "source": "MathWorks ldl/condest/normest/cdf2rdf/ordqz/spaugment documented contracts (rewritten: ldl inertia 2 positive against numpy eigvalsh, exact cond(hilb(6),1)=2.9070279e7 from explicit inverse so floor(log10(condest))=7, normest against numpy exact 2-norm 17.4508955846, spaugment against numpy lstsq x2=0.9 residual norm 0.8366600265; guard test_ldl119.py) https://www.mathworks.com/help/matlab/ref/ldl.html",
+  "expected": [
+   0,
+   2,
+   1,
+   7,
+   17.4508955846,
+   0,
+   -3,
+   -3,
+   7,
+   0.9,
+   0.8366600265
+  ],
+  "tol": 1e-06
+ }
+]

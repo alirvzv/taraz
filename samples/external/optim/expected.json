@@ -1,0 +1,214 @@
+[
+  {
+    "file": "01_linprog_mathworks_classic.m",
+    "source": "MathWorks linprog documentation, Lagrange-multiplier example https://www.mathworks.com/help/releases/R2023b/optim/ug/linprog.html",
+    "expected": [
+      0.0,
+      15.0,
+      3.0,
+      -78.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "02_linprog_mathworks_bounds_optimoptions.m",
+    "source": "MathWorks linprog documentation, inequalities+equality+bounds example with optimoptions https://www.mathworks.com/help/releases/R2023b/optim/ug/linprog.html",
+    "expected": [
+      0.1875,
+      1.25,
+      -0.6041666666666666
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "03_intlinprog_mathworks_mixed.m",
+    "source": "MathWorks intlinprog documentation, first example (x2 integer) https://www.mathworks.com/help/releases/R2023b/optim/ug/intlinprog.html",
+    "expected": [
+      6.5,
+      7.000000000000002,
+      59.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "04_intlinprog_mathworks_binary_optimoptions.m",
+    "source": "MathWorks intlinprog documentation, binary x3 example with optimoptions Display off https://www.mathworks.com/help/releases/R2023b/optim/ug/intlinprog.html | multiple optima: scipy milp [0,6,0] vs MathWorks [0,5.5,1], both fval=-12, so only fval+equality LHS printed",
+    "expected": [
+      -12.0,
+      12.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "05_quadprog_mathworks.m",
+    "source": "MathWorks quadprog documentation example H=[1 -1;-1 2], f=[-2;-6] https://www.mathworks.com/help/releases/R2021a/optim/ug/quadprog.html",
+    "expected": [
+      0.6666666666666673,
+      1.333333333333338,
+      -8.222222222222243
+    ],
+    "tol": 1e-05
+  },
+  {
+    "file": "06_fminunc_mathworks_quadratic.m",
+    "source": "MathWorks fminunc documentation, minimize 3x1^2+2x1x2+x2^2-4x1+5x2 from [1,1] https://www.mathworks.com/help/releases/R2023b/optim/ug/fminunc.html",
+    "expected": [
+      2.25000003235774,
+      -4.750000177533408,
+      -16.37499999999998
+    ],
+    "tol": 1e-05
+  },
+  {
+    "file": "07_fminunc_rosenbrock_optimoptions.m",
+    "source": "MathWorks Banana Function Minimization (Rosenbrock, x0=[-1.9,2], fminunc quasi-newton) https://www.mathworks.com/help/optim/ug/banana-function-minimization.html",
+    "expected": [
+      0.9999983638245888,
+      0.9999965148044486,
+      7.207471806327427e-12
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "08_fmincon_rosenbrock_linear.m",
+    "source": "MathWorks fmincon documentation, Rosenbrock s.t. x1+2x2<=1 from [-1,2] https://www.mathworks.com:443/help/releases/R2024a/optim/ug/fmincon.html",
+    "expected": [
+      0.5022027172298554,
+      0.2488986413850723,
+      0.24889703505718017
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "09_fmincon_rosenbrock_unitdisk.m",
+    "source": "MathWorks Solve a Constrained Nonlinear Problem, Rosenbrock on unit disk https://www.mathworks.com/help/releases/R2021a/optim/ug/example-nonlinear-constrained-minimization.html",
+    "expected": [
+      0.7864151530566547,
+      0.6176983139388343,
+      0.045674808719501185
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "10_fsolve_mathworks_root2d.m",
+    "source": "MathWorks fsolve documentation, two nonlinear equations from [0,0] https://www.mathworks.com/help/optim/ug/fsolve.html",
+    "expected": [
+      0.3532466195974982,
+      0.6060817366418201
+    ],
+    "tol": 1e-05
+  },
+  {
+    "file": "11_fzero_mathworks_optimset.m",
+    "source": "MathWorks fzero documentation: sin near 3, cos on [1,2], x^3-2x-5 near 2; optimset TolX https://ch.mathworks.com/help/matlab/ref/fzero.html",
+    "expected": [
+      3.141592653589793,
+      1.5707963267948966,
+      2.094551481542327
+    ],
+    "tol": 1e-08
+  },
+  {
+    "file": "12_wyndor_glass_hillier.m",
+    "source": "Hillier & Lieberman, Introduction to Operations Research, Ch.3 Wyndor Glass Co. (max 3x1+5x2) https://economicsnetwork.ac.uk/cheer/ch9_3/ch9_3p07.htm",
+    "expected": [
+      2.0,
+      6.0,
+      36.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "13_reddy_mikks_taha.m",
+    "source": "Taha, Operations Research: An Introduction, Example 2.1-1 Reddy Mikks (max 5x1+4x2) https://www.scribd.com/presentation/411468581/Operations-Research-An-Introduction-Hamdy-a-Taha",
+    "expected": [
+      3.0,
+      1.5,
+      21.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "14_diet_problem_neos.m",
+    "source": "NEOS Guide, The Diet Problem (corn/milk/bread, Stigler diet tradition) https://neos-guide.org/case-studies/om/the-diet-problem/",
+    "expected": [
+      1.9444444444444444,
+      10.0,
+      10.0,
+      3.1500000000000004
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "15_transportation_mg_auto_taha.m",
+    "source": "Taha, Operations Research, Ch.5 MG Auto car-distribution transportation problem https://slidetodoc.com/chapter-5-transportation-problem-reading-chapter-5-sections/",
+    "expected": [
+      1000.0,
+      0.0,
+      1300.0,
+      200.0,
+      0.0,
+      1200.0,
+      313200.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "16_fminunc_bowlpeak_tutorial.m",
+    "source": "MathWorks Optimization Toolbox Tutorial, unconstrained example x*exp(-(x^2+y^2))+(x^2+y^2)/20 from [-0.5;0] https://in.mathworks.com/help/optim/ug/optimization-toolbox-tutorial.html",
+    "expected": [
+      -0.6690750314326601,
+      -7.450580596923828e-09,
+      -0.4052368702569057
+    ],
+    "tol": 1e-05
+  },
+  {
+    "file": "17_linprog_mathworks_bounds_nooptions.m",
+    "source": "MathWorks linprog documentation, inequalities+equality+bounds example with optimoptions https://www.mathworks.com/help/releases/R2023b/optim/ug/linprog.html | solver-only twin without optimoptions",
+    "expected": [
+      0.1875,
+      1.25,
+      -0.6041666666666666
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "18_intlinprog_mathworks_binary_nooptions.m",
+    "source": "MathWorks intlinprog documentation, binary x3 example with optimoptions Display off https://www.mathworks.com/help/releases/R2023b/optim/ug/intlinprog.html | multiple optima: scipy milp [0,6,0] vs MathWorks [0,5.5,1], both fval=-12, so only fval+equality LHS printed | solver-only twin without optimoptions",
+    "expected": [
+      -12.0,
+      12.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "19_fminunc_rosenbrock_nooptions.m",
+    "source": "MathWorks Banana Function Minimization (Rosenbrock, x0=[-1.9,2], fminunc quasi-newton) https://www.mathworks.com/help/optim/ug/banana-function-minimization.html | solver-only twin without optimoptions",
+    "expected": [
+      0.9999983638245888,
+      0.9999965148044486,
+      7.207471806327427e-12
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "20_fsolve_mathworks_root2d_nooptions.m",
+    "source": "MathWorks fsolve documentation, two nonlinear equations from [0,0] https://www.mathworks.com/help/optim/ug/fsolve.html | solver-only twin without optimoptions",
+    "expected": [
+      0.3532466195974982,
+      0.6060817366418201
+    ],
+    "tol": 1e-05
+  },
+  {
+    "file": "21_fminunc_bowlpeak_nooptions.m",
+    "source": "MathWorks Optimization Toolbox Tutorial, unconstrained example x*exp(-(x^2+y^2))+(x^2+y^2)/20 from [-0.5;0] https://in.mathworks.com/help/optim/ug/optimization-toolbox-tutorial.html | solver-only twin without optimoptions",
+    "expected": [
+      -0.6690750314326601,
+      -7.450580596923828e-09,
+      -0.4052368702569057
+    ],
+    "tol": 1e-05
+  }
+]
