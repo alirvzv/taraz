@@ -1,0 +1,10 @@
+A = diag([20:-1:1, -1:-1:-20]);
+b = sum(A, 2);
+[x, flag, relres, iter] = symmlq(A, b, 1e-6, 40);
+fprintf('%.10g\n', flag);
+fprintf('%.10g\n', iter);
+fprintf('%.10g\n', sum(x));
+[x2, flag2, relres2, iter2] = minres(A, b, 1e-10, 40);
+fprintf('%.10g\n', flag2);
+fprintf('%.10g\n', iter2);
+fprintf('%.10g\n', sum(x2));

@@ -1,0 +1,10 @@
+BW=zeros(6,8);
+BW(2:3,2:4)=1;
+BW(5:6,6:7)=1;
+[L,num]=bwlabel(BW,8);
+stats=regionprops(L,{'Area','Centroid'});
+fprintf('%.10g\n', num);
+fprintf('%.10g\n', stats(1).Area);
+fprintf('%.10g\n', stats(2).Area);
+fprintf('%.10g\n', stats(1).Centroid(1));
+fprintf('%.10g\n', stats(1).Centroid(2));

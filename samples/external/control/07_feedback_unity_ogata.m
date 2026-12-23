@@ -1,0 +1,11 @@
+G = tf(10, [1 2 0]);
+T = feedback(G, 1);
+p = pole(T);
+fprintf('%.10g\n', real(p(1)));
+fprintf('%.10g\n', imag(p(1)));
+fprintf('%.10g\n', real(p(2)));
+fprintf('%.10g\n', imag(p(2)));
+fprintf('%.10g\n', dcgain(T));
+s = stepinfo(T);
+fprintf('%.10g\n', s.Overshoot);
+fprintf('%.10g\n', s.PeakTime);

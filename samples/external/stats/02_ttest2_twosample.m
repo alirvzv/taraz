@@ -1,0 +1,13 @@
+a=[12.1 11.8 12.4 12.0 11.9 12.2 12.3 11.7];
+b=[11.5 11.9 11.2 11.8 11.4 11.6 11.3];
+[h,p,ci,st]=ttest2(a,b);
+[h2,p2]=ttest2(a,b,'Vartype','unequal');
+fprintf('%.10g\n',h);
+fprintf('%.10g\n',p);
+fprintf('%.10g\n',ci(1));
+fprintf('%.10g\n',ci(2));
+fprintf('%.10g\n',st.tstat);
+fprintf('%.10g\n',st.df);
+fprintf('%.10g\n',st.sd);
+fprintf('%.10g\n',h2);
+fprintf('%.10g\n',p2);

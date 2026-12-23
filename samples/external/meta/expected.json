@@ -1,0 +1,63 @@
+[
+  {
+    "file": "01_ga_rastrigin.m",
+    "source": "MathWorks ga documentation (Rastrigin test function) https://www.mathworks.com/help/gads/ga.html | rng(42) fixed seed; loose tol 0.5 on optimal fval=0 (analytic), not on x",
+    "expected": [
+      0.0
+    ],
+    "tol": 0.5
+  },
+  {
+    "file": "02_particleswarm_sphere.m",
+    "source": "MathWorks particleswarm documentation https://www.mathworks.com/help/gads/particleswarm.html | rng(42) fixed seed; loose tol 1e-3 on optimal fval=0 (analytic sphere), not on x",
+    "expected": [
+      0.0
+    ],
+    "tol": 0.001
+  },
+  {
+    "file": "03_simulannealbnd_sphere.m",
+    "source": "MathWorks simulannealbnd documentation https://www.mathworks.com/help/gads/simulannealbnd.html | rng(42) fixed seed; loose tol 0.05 on optimal fval=0 (analytic sphere), not on x",
+    "expected": [
+      0.0
+    ],
+    "tol": 0.05
+  },
+  {
+    "file": "04_patternsearch_optimoptions.m",
+    "source": "MathWorks patternsearch documentation, optimoptions workflow https://www.mathworks.com/help/gads/patternsearch.html | analytic min x=[1 2], fval=0; wave-1 leftover: options-parser proof",
+    "expected": [
+      1.0,
+      2.0,
+      0.0
+    ],
+    "tol": 0.001
+  },
+  {
+    "file": "05_fminimax_optimoptions.m",
+    "source": "MathWorks fminimax documentation, optimoptions workflow https://www.mathworks.com/help/optim/ug/fminimax.html | analytic min-max x=0, maxfval=2 (scipy minimize_scalar agrees); wave-1 leftover: options-parser proof",
+    "expected": [
+      0.0,
+      2.0
+    ],
+    "tol": 0.0001
+  },
+  {
+    "file": "06_bintprog_knapsack_options.m",
+    "source": "MathWorks bintprog (legacy) documentation, optimset options https://www.mathworks.com/help/optim/ug/bintprog.html | 0-1 knapsack, brute-force enumeration: best value 6 at weight 4 (multiple optima, so only fval and A*x printed); wave-1 leftover: options-parser proof",
+    "expected": [
+      -6.0,
+      4.0
+    ],
+    "tol": 1e-06
+  },
+  {
+    "file": "07_local_function_hoisting.m",
+    "source": "MathWorks Local Functions https://www.mathworks.com/help/matlab/matlab_prog/local-functions.html | local functions visible throughout the file and take precedence over functions in other files; analytic sq(3)=9, local sqrt(4)=104",
+    "expected": [
+      9.0,
+      104.0
+    ],
+    "tol": 1e-06
+  }
+]

@@ -1,0 +1,10 @@
+C = pid(2, 1, 0.5);
+P = tf(1, [1 1]);
+T = feedback(series(C, P), 1);
+p = sort(real(pole(T)));
+fprintf('%.10g\n', p(1));
+fprintf('%.10g\n', p(2));
+z = sort(real(zero(T)));
+fprintf('%.10g\n', z(1));
+fprintf('%.10g\n', z(2));
+fprintf('%.10g\n', dcgain(T));

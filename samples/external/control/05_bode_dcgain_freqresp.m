@@ -1,0 +1,12 @@
+sys = tf([1 2], [1 4 5]);
+[mag, phase, w] = bode(sys, [0.1 1 10]);
+fprintf('%.10g\n', mag(1));
+fprintf('%.10g\n', mag(2));
+fprintf('%.10g\n', mag(3));
+fprintf('%.10g\n', phase(1));
+fprintf('%.10g\n', phase(2));
+fprintf('%.10g\n', phase(3));
+fprintf('%.10g\n', dcgain(sys));
+h = freqresp(sys, 1);
+fprintf('%.10g\n', real(h(1)));
+fprintf('%.10g\n', imag(h(1)));

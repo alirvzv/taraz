@@ -1,0 +1,13 @@
+I=[1 2 3;4 5 6;7 8 9];
+J=imrotate(I,90);
+K=imresize([0 1;2 3],[4 4],'nearest');
+fprintf('%.10g\n', J(1,1));
+fprintf('%.10g\n', J(1,3));
+fprintf('%.10g\n', J(3,1));
+fprintf('%.10g\n', J(3,3));
+fprintf('%.10g\n', sum(J(:)));
+fprintf('%.10g\n', K(1,1));
+fprintf('%.10g\n', K(1,4));
+fprintf('%.10g\n', K(4,1));
+fprintf('%.10g\n', K(4,4));
+fprintf('%.10g\n', sum(K(:)));

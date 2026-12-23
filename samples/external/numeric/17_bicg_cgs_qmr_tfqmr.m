@@ -1,0 +1,16 @@
+n = 60;
+on = ones(n, 1);
+A = spdiags([-2*on 4*on -on], -1:1, n, n);
+b = sum(A, 2);
+[x1, flag1] = bicg(A, b, 1e-10, 200);
+fprintf('%.10g\n', flag1);
+fprintf('%.10g\n', sum(x1));
+[x2, flag2] = cgs(A, b, 1e-10, 200);
+fprintf('%.10g\n', flag2);
+fprintf('%.10g\n', sum(x2));
+[x3, flag3] = qmr(A, b, 1e-10, 200);
+fprintf('%.10g\n', flag3);
+fprintf('%.10g\n', sum(x3));
+[x4, flag4] = tfqmr(A, b, 1e-10, 200);
+fprintf('%.10g\n', flag4);
+fprintf('%.10g\n', sum(x4));

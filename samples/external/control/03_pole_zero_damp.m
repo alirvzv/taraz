@@ -1,0 +1,13 @@
+sys = tf([1 3], [1 2 5]);
+p = pole(sys);
+z = zero(sys);
+[wn, zeta, pp] = damp(sys);
+fprintf('%.10g\n', real(p(1)));
+fprintf('%.10g\n', imag(p(1)));
+fprintf('%.10g\n', real(p(2)));
+fprintf('%.10g\n', imag(p(2)));
+fprintf('%.10g\n', z(1));
+fprintf('%.10g\n', wn(1));
+fprintf('%.10g\n', zeta(1));
+fprintf('%.10g\n', wn(2));
+fprintf('%.10g\n', zeta(2));

@@ -1,0 +1,12 @@
+A = [0 1; -2 -3];
+B = [0; 1];
+K = place(A, B, [-4 -5]);
+fprintf('%.10g\n', K(1));
+fprintf('%.10g\n', K(2));
+e = sort(real(eig(A - B * K)));
+fprintf('%.10g\n', e(1));
+fprintf('%.10g\n', e(2));
+A2 = [0 1; 0 0];
+K2 = acker(A2, B, [-1 -2]);
+fprintf('%.10g\n', K2(1));
+fprintf('%.10g\n', K2(2));

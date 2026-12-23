@@ -1,0 +1,10 @@
+x=[1 2 3 4 5 6 7 8 9 10 11 12 13 14]';
+y=[3.1 4.8 7.2 8.9 11.3 12.7 15.2 16.8 19.4 20.9 23.3 24.6 27.1 28.8]';
+[b,bint,r,rint,st]=regress(y,[ones(14,1) x]);
+[h,p,kstat,crit]=lillietest(r);
+fprintf('%.10g\n',h);
+fprintf('%.10g\n',kstat);
+fprintf('%.10g\n',skewness(r));
+fprintf('%.10g\n',kurtosis(r));
+fprintf('%.10g\n',mean(r));
+fprintf('%.10g\n',std(r));
