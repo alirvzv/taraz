@@ -1,68 +1,119 @@
+<div align="center">
+
+<img src="assets/banner.svg" alt="Taraz — MATLAB syntax, Industrial Engineering brain" width="100%">
+
 # Taraz (تراز)
 
-A free, open-source numerical computing environment with MATLAB-like
-syntax — matrix-first, 1-based indexing — and an Industrial
-Engineering / Operations Research toolbox built in, not sold separately.
+### Write MATLAB. Get an Industrial Engineering toolbox for free. Compile hot loops to native code.
 
-Taraz runs `.m` scripts, offers an interactive REPL, and ships with
-2,614 builtins: linear algebra, optimization, statistics,
-signal processing, control, queueing, inventory, production planning,
-scheduling, reliability, quality control, simulation, and more.
-Every builtin has help text with a runnable example, and the test
-suite executes those examples.
+[![Version](https://img.shields.io/badge/version-2.0.0--alpha.1-0ea5a4)](https://github.com/alirvzv/taraz)
+[![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
+[![Core tests](https://img.shields.io/badge/core%20tests-1%2C866%20passing-22c55e.svg)](#proof-not-promises)
+[![NIST StRD](https://img.shields.io/badge/NIST%20StRD-58%2F58-22c55e.svg)](#proof-not-promises)
+[![External scripts](https://img.shields.io/badge/external%20scripts-141%2F141-22c55e.svg)](#proof-not-promises)
 
-> Status: 2.0.0-alpha.1. The language and toolbox are broad and heavily
-> tested (1,866 core tests, 830 extension test files, and all 58 NIST
-> StRD reference datasets in `validation/`), but Taraz is not yet a
-> drop-in MATLAB replacement. Known differences are documented in
-> `COMPAT-fa.md`.
-
-## Quick start
-
-Requires Python 3.10+ with `numpy` and `scipy`. The PyPI distribution
-name is `taraz-ie` (plain `taraz` is an unrelated accounting package);
-the installed command is still `taraz`. PyPI publication is pending —
-until then, install from a checkout as below.
+**Taraz is a free, open-source numerical computing language with MATLAB-like
+syntax** — matrix-first, 1-based indexing — **and a full Industrial
+Engineering / Operations Research toolbox built in**, not sold separately.
+Queueing, inventory, scheduling, simulation, quality control and production
+planning are one function call away, next to linear algebra, optimization,
+statistics, signal processing and control.
 
 ```bash
-pip install .            # from a checkout: installs the `taraz` command
-                         # (in a venv, or add --user; needs numpy+scipy)
-taraz -e "disp(eoq(10000, 50, 2))"   # first result: 707.107
-./taraz                  # interactive REPL, straight from the checkout
-./taraz demo.m           # run a script
-./taraz -e "disp(eoq(10000, 50, 2))"
-./taraz build hot.m -o hot   # native binary, no Python at run time
-./install.sh             # install the `taraz` command for your user
-python3 test_mr.py       # run the full test suite
+pip install git+https://github.com/alirvzv/taraz.git
+taraz -e "disp(eoq(10000, 50, 2))"     # → 707.107
 ```
 
-`taraz build` compiles the numeric subset (real scalars and 2-D
-arrays, loops, user scalar functions, `disp`) ahead of time to a
-single native binary; anything outside that subset fails the build
-with the construct named rather than silently changing behaviour.
-Measured on a 10-million-iteration loop: 24.56 ms for the binary
-(16,056 bytes, libc/libm only) against 24,333.93 ms end to end for
-the interpreter process, with identical output.
+<sub>PyPI release (`taraz-ie`) is wired up via Trusted Publishing and lands
+with the first tagged release. Requires Python 3.10+ with NumPy and SciPy.</sub>
 
-## Example
+<img src="assets/terminal.svg" alt="A real Taraz session: EOQ, matrix inverse, M/M/1 queue, linear programming" width="92%">
+
+</div>
+
+## Proof, not promises
+
+Every number below is measured, and the evidence lives in this repository.
+
+| KPI | Result | Evidence |
+|---|---:|---|
+| Built-in functions | **2,616** | every one ships help text with a runnable example |
+| Core test suite | **1,866 passing** | `python3 test_mr.py` |
+| NIST StRD reference datasets | **58 / 58** | `validation/` |
+| External real-world scripts | **141 / 141 passing** | `samples/external/` |
+| Zero to first correct result | **54 seconds** | fresh venv, docs only — [USER-SIM-fa.md](USER-SIM-fa.md) |
+| Cold start | **31–55 ms** | `taraz --version` |
+| Hot loop, compiled vs Octave | **≈400× faster** | [BENCHMARK-fa.md](BENCHMARK-fa.md) |
+
+## Speed, measured against GNU Octave 8.4
+
+Same scripts on both engines, median of 5 runs. We publish the losses too.
+
+<img src="assets/benchmark.svg" alt="Taraz speed versus GNU Octave 8.4" width="92%">
+
+| Workload | Taraz | Octave 8.4 | Python + NumPy |
+|---|---:|---:|---:|
+| Scalar loop, 1M iterations | 3.189 s · **0.004 s compiled** | 1.669 s | 0.050 s |
+| Matrix multiply 500×500 | **0.198 s** | 0.199 s | 0.091 s |
+| Linear solve 1000×1000 | 0.446 s | 0.392 s | 0.259 s |
+| FFT, 1M points | 0.161 s | **0.029 s** | 0.063 s |
+| Sort, 1M values | **0.305 s** | 0.322 s | 0.014 s |
+
+The interpreter loop is Taraz's honest weak spot — so Taraz compiles it.
+`taraz build hot.m -o hot` turns the numeric subset (scalars, 2-D arrays,
+loops, user functions) into a **single native binary with no Python at run
+time**. Anything outside the subset fails the build with the construct named,
+never silently changing behaviour.
+
+## Sixty seconds of Taraz
 
 ```matlab
 A = [1 2; 3 4];
-disp(inv(A))
+disp(inv(A))                    % -2  1 / 1.5  -0.5
 
-Q = eoq(10000, 50, 2);         % economic order quantity: 707.107
-r = mm1(8, 10);                % M/M/1 queue: [rho L Lq W Wq]
-help eoq                       % help with a runnable example
+Q = eoq(10000, 50, 2);          % economic order quantity → 707.107
+r = mm1(8, 10);                 % M/M/1 queue → [0.8  4  3.2  0.5  0.4]
+x = linprog([-3;-5], [1 0; 0 2; 3 2], [4; 12; 18]);
+disp(x')                        % LP optimum → 2  6
+
+help eoq                        % help with a runnable example, for all 2,616 builtins
 ```
+
+```bash
+taraz                # interactive REPL
+taraz demo.m         # run a script
+taraz build hot.m    # native binary, no Python at run time
+```
+
+## What's inside
+
+| | |
+|---|---|
+| **Language** | Matrix literals, 1-based indexing, cells, structs, function handles, classes, string arrays, tables — MATLAB semantics, pinned by tests |
+| **Numerics** | Linear algebra, sparse matrices, optimization (`linprog`, `fmincon`, …), ODEs, FFT, statistics, curve fitting, control systems |
+| **IE / OR toolbox** | EOQ & inventory, queueing (M/M/1 …), CPM/PERT, scheduling, facility location, SPC, reliability, simulation, forecasting, transportation |
+| **Course-ready** | 10 complete Industrial Engineering workflows in [`samples/ie-course/`](samples/ie-course/), each checked against an independent computation |
+| **Honest edges** | Known differences from MATLAB are documented and test-pinned in [COMPAT-fa.md](COMPAT-fa.md) — Taraz is broad and heavily tested, not yet a drop-in MATLAB replacement |
 
 ## Documentation
 
-- `DOCS-fa.md` — Persian documentation with runnable IE course examples
-- `OR-EXAMPLES-fa.md` — solved operations-research examples
-- `MIGRATION-fa.md` — migrating MATLAB code to Taraz
-- `COMPAT-fa.md` — known differences from MATLAB, each pinned by a test
-- `README-fa.md` — Persian readme
+- [DOCS-fa.md](DOCS-fa.md) — Persian documentation with runnable IE course examples
+- [OR-EXAMPLES-fa.md](OR-EXAMPLES-fa.md) — solved operations-research examples, chapter by chapter
+- [MIGRATION-fa.md](MIGRATION-fa.md) — migrating MATLAB code to Taraz
+- [COMPAT-fa.md](COMPAT-fa.md) — known differences from MATLAB, each pinned by a test
+- [BENCHMARK-fa.md](BENCHMARK-fa.md) — full benchmark method and numbers
+- [README-fa.md](README-fa.md) — Persian readme
+
+## Roadmap
+
+- [x] Language + IE toolbox, 2,616 builtins, NIST-validated
+- [x] Native AOT compiler for the numeric subset (`taraz build`)
+- [x] Benchmarked head-to-head against GNU Octave
+- [ ] PyPI release `taraz-ie` (Trusted Publishing registered)
+- [ ] FFT fast path — currently 5.6× behind Octave, measured and owned
+- [ ] First external users and their scripts in the test suite
 
 ## License
 
-MIT — see `LICENSE`.
+MIT — see [LICENSE](LICENSE). Free for students, forever: that is the point.

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="420" viewBox="0 0 980 420" role="img" aria-label="Taraz speed versus GNU Octave 8.4">
+<rect width="980" height="420" rx="16" fill="#0d1117"/>
+<text x="34" y="44" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="24" font-weight="700" fill="#f0f6fc">Speed vs GNU Octave 8.4 — higher is faster (log scale)</text>
+<text x="34" y="72" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="15" fill="#8b949e">Same scripts, median of 5 runs, Ubuntu 24.04 · full table in BENCHMARK-fa.md</text>
+<line x1="330" y1="92" x2="330" y2="368" stroke="#21262d"/><text x="330" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="14" fill="#8b949e">0.1×</text>
+<line x1="484" y1="92" x2="484" y2="368" stroke="#21262d"/><text x="484" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="14" fill="#8b949e">1×</text>
+<line x1="638" y1="92" x2="638" y2="368" stroke="#21262d"/><text x="638" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="14" fill="#8b949e">10×</text>
+<line x1="792" y1="92" x2="792" y2="368" stroke="#21262d"/><text x="792" y="392" text-anchor="middle" font-family="Consolas,monospace" font-size="14" fill="#8b949e">100×</text>
+<line x1="484" y1="92" x2="484" y2="368" stroke="#f59e0b" stroke-dasharray="5 4"/>
+<text x="318" y="124" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#c9d1d9">Scalar loop 1M (AOT binary)</text>
+<rect x="484" y="104" width="404" height="26" rx="5" fill="#2dd4bf"/>
+<text x="898" y="124" text-anchor="start" font-family="Consolas,monospace" font-size="16" font-weight="700" fill="#2dd4bf">417×</text>
+<text x="318" y="168" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#c9d1d9">Sort 1M</text>
+<rect x="484" y="148" width="4" height="26" rx="5" fill="#2dd4bf"/>
+<text x="498" y="168" text-anchor="start" font-family="Consolas,monospace" font-size="16" font-weight="700" fill="#2dd4bf">1.06×</text>
+<text x="318" y="212" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#c9d1d9">Matrix multiply 500²</text>
+<rect x="484" y="192" width="3" height="26" rx="5" fill="#2dd4bf"/>
+<text x="494" y="212" text-anchor="start" font-family="Consolas,monospace" font-size="16" font-weight="700" fill="#2dd4bf">1.01×</text>
+<text x="318" y="256" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#c9d1d9">Linear solve 1000²</text>
+<rect x="475" y="236" width="9" height="26" rx="5" fill="#f87171"/>
+<text x="533" y="256" text-anchor="end" font-family="Consolas,monospace" font-size="16" font-weight="700" fill="#ffffff">0.88×</text>
+<text x="318" y="300" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#c9d1d9">FFT 1M</text>
+<rect x="369" y="280" width="115" height="26" rx="5" fill="#f87171"/>
+<text x="427" y="300" text-anchor="end" font-family="Consolas,monospace" font-size="16" font-weight="700" fill="#ffffff">0.18×</text>
+<text x="318" y="344" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#c9d1d9">Scalar loop 1M (interpreter)</text>
+<rect x="441" y="324" width="43" height="26" rx="5" fill="#f87171"/>
+<text x="499" y="344" text-anchor="end" font-family="Consolas,monospace" font-size="16" font-weight="700" fill="#ffffff">0.52×</text>
+</svg>
