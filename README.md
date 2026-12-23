@@ -37,6 +37,33 @@ with the first tagged release. Requires Python 3.10+ with NumPy and SciPy.</sub>
 
 </div>
 
+## Why Taraz
+
+Python is a great general-purpose language. MATLAB is a great numerical
+language behind a license. Octave is a free MATLAB clone without the
+toolboxes an industrial engineer actually opens every day. Taraz exists
+because none of them gives you all of this in one install:
+
+- **You already know the syntax.** MATLAB-style, matrix-first, 1-based —
+  course scripts and habits carry over, no relearning, no translation layer.
+- **The IE toolbox is built in, not sold.** EOQ, queueing, CPM/PERT,
+  scheduling, facility location, SPC, simulation — in MATLAB these are
+  separate paid toolboxes; in Taraz they are one function call away, free.
+- **Hot loops compile to native code.** The interpreter is honest about
+  being an interpreter; `taraz build` turns the numeric subset into a
+  standalone binary whose hot loop measured **≈400× faster than Octave**
+  on the same script.
+- **One line to install, zero license.** Free and open source under MIT,
+  for students first — that is the point.
+
+| What you get in one install | Taraz | MATLAB | Octave | Python + NumPy |
+|---|:---:|:---:|:---:|:---:|
+| MATLAB syntax, 1-based matrices | ✅ | ✅ | ✅ | ❌ |
+| IE / OR toolbox included | ✅ free | 💲 paid add-ons | ❌ | ❌ assemble it yourself |
+| Native binary from your script | ✅ `taraz build` | 💲 Compiler add-on | ❌ | ❌ |
+| Free and open source | ✅ MIT | ❌ | ✅ | ✅ |
+| Help with a runnable example per function | ✅ 2,616 builtins | partial | partial | varies |
+
 ## Proof, not promises
 
 Every number below is measured, and the evidence lives in this repository.
@@ -53,7 +80,12 @@ Every number below is measured, and the evidence lives in this repository.
 
 ## Speed, measured against GNU Octave 8.4
 
-Same scripts on both engines, median of 5 runs. We publish the losses too.
+Same scripts on both engines, median of 5 runs. Read this table the way it
+was measured: on matrix work Taraz already stands next to Octave, and where
+raw interpreter speed matters, Taraz's answer is not a faster interpreter —
+it is compiling the hot part to native code, where the same loop runs
+≈400× faster than Octave. The remaining gaps are named, measured, and on
+the roadmap below with the plan that closes them.
 
 <img src="assets/benchmark.svg" alt="Taraz speed versus GNU Octave 8.4" width="92%">
 
@@ -110,14 +142,25 @@ taraz build hot.m    # native binary, no Python at run time
 - [BENCHMARK-fa.md](BENCHMARK-fa.md) — full benchmark method and numbers
 - [README-fa.md](README-fa.md) — Persian readme
 
-## Roadmap
+## Roadmap — where this goes
+
+The goal is stated plainly: **the most complete free numerical language for
+industrial engineering** — MATLAB's syntax, the toolboxes MATLAB sells,
+and speed that does not ask you to leave. The plan, in order:
 
 - [x] Language + IE toolbox, 2,616 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head-to-head against GNU Octave
-- [ ] PyPI release `taraz-ie` (Trusted Publishing registered)
-- [ ] FFT fast path — currently 5.6× behind Octave, measured and owned
-- [ ] First external users and their scripts in the test suite
+- [ ] **PyPI release `taraz-ie`** — Trusted Publishing registered; lands with the first tagged release, then `pip install taraz-ie`
+- [ ] **X — close the measured gaps.** FFT fast path (currently 5.6× behind Octave, measured and owned) and wider AOT coverage, so more of a real script compiles instead of interprets
+- [ ] **Y — switch the engine to Rust.** The language and its 1,866-test core stay; the interpreter core moves to a compiled Rust engine, which is how the scalar-loop gap closes for good instead of being worked around
+- [ ] **Z — standalone distribution.** Single-binary releases for Windows, macOS and Linux, so a student installs Taraz like an app, not a Python package
+- [ ] First external users and their scripts in the test suite — every real script that fails becomes a permanent test
+
+## Contributors
+
+- **Alireza Jameh Bozorgi** ([@alirvzv](https://github.com/alirvzv)) — creator and maintainer
+- **Muse (قنبر)** — AI agent that co-built the language, test suites, benchmarks and documentation under the maintainer's direction
 
 ## License
 
