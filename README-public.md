@@ -11,7 +11,7 @@
 
 ### Write MATLAB. Get an Industrial Engineering toolbox for free. Compile hot loops to native code.
 
-[![Version](https://img.shields.io/badge/version-2.0.0--alpha.1-0ea5a4)](https://github.com/alirvzv/taraz)
+[![PyPI](https://img.shields.io/pypi/v/taraz-ie.svg)](https://pypi.org/project/taraz-ie/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![Core tests](https://img.shields.io/badge/core%20tests-1%2C866%20passing-22c55e.svg)](#proof-not-promises)
@@ -26,12 +26,11 @@ planning are one function call away, next to linear algebra, optimization,
 statistics, signal processing and control.
 
 ```bash
-pip install git+https://github.com/alirvzv/taraz.git
+pip install taraz-ie
 taraz -e "disp(eoq(10000, 50, 2))"     # → 707.107
 ```
 
-<sub>PyPI release (`taraz-ie`) is wired up via Trusted Publishing and lands
-with the first tagged release. Requires Python 3.10+ with NumPy and SciPy.</sub>
+<sub>Published on PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/) (2.0.0a1). Requires Python 3.10+ with NumPy and SciPy.</sub>
 
 <img src="assets/terminal.svg" alt="A real Taraz session: EOQ, matrix inverse, M/M/1 queue, linear programming" width="92%">
 
@@ -151,7 +150,7 @@ and speed that does not ask you to leave. The plan, in order:
 - [x] Language + IE toolbox, 2,616 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head-to-head against GNU Octave
-- [ ] **PyPI release `taraz-ie`** — Trusted Publishing registered; lands with the first tagged release, then `pip install taraz-ie`
+- [x] **PyPI release `taraz-ie`** — published via Trusted Publishing; `pip install taraz-ie`
 - [ ] **X — close the measured gaps.** FFT fast path (currently 5.6× behind Octave, measured and owned) and wider AOT coverage, so more of a real script compiles instead of interprets
 - [ ] **Y — switch the engine to Rust.** The language and its 1,866-test core stay; the interpreter core moves to a compiled Rust engine, which is how the scalar-loop gap closes for good instead of being worked around
 - [ ] **Z — standalone distribution.** Single-binary releases for Windows, macOS and Linux, so a student installs Taraz like an app, not a Python package
