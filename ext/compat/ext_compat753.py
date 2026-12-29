@@ -723,7 +723,7 @@ def register(H):
                             it, a)
         t, m = got
         total_series = np.sum(m, axis=1)
-        energy = float(np.trapz(total_series, t))
+        energy = float((getattr(np, "trapezoid", None) or np.trapz)(total_series, t))
         dur = float(t[-1] - t[0]) if t.size > 1 else 1.0
         return struct({
             "Type": "powerLossSummary",

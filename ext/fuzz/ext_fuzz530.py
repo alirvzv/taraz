@@ -380,7 +380,7 @@ def register(H):
             seg_p = psd[sel]
             seg_f = freq[sel]
             j = int(np.argmax(seg_p))
-            power = float(np.trapz(seg_p, seg_f)) \
+            power = float((getattr(np, "trapezoid", None) or np.trapz)(seg_p, seg_f)) \
                 if seg_p.size > 1 else 0.0
             out.extend([float(seg_p[j]), float(seg_f[j]),
                         power])

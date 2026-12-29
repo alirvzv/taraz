@@ -81,6 +81,8 @@ def register(H):
         btype = {"low": "lowpass", "high": "highpass",
                  "bandpass": "bandpass", "stop": "bandstop"}[ftype]
         requested = it._nout_stack[-1]
+        # SciPy >= 1.14 rejects a one-element array cutoff here.
+        wn = float(wn[0]) if len(wn) == 1 else wn
         # Extreme designs (order 100 at Wn=0.999, analog Wn=1e308,
         # Rp=1e308) overflow inside SciPy; surface that as a
         # deliberate error, never a raw OverflowError leak

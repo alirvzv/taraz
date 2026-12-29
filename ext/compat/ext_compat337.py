@@ -52,6 +52,16 @@ EvalError, never a raw Python error.
 
 import math
 
+import numpy as np
+
+
+def _cross2(a, b):
+    """2-D cross product scalar (np.cross dropped 2-D inputs
+    in NumPy 2.0)."""
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
 
 def register(H):
     np = H["np"]
@@ -166,7 +176,7 @@ def register(H):
     # ---------- D1: delaunayTriangulation ----------
     def _signed_area2(P, t):
         a, b, c = P[t[0]], P[t[1]], P[t[2]]
-        return float(np.cross(b - a, c - a))
+        return float(_cross2(b - a, c - a))
 
     def _orient_tri(P, t):
         t = list(t)
@@ -205,9 +215,9 @@ def register(H):
                     if v in (prev, cur, nxt):
                         continue
                     q = P[v]
-                    d1 = np.cross(P[cur] - P[prev], q - P[prev])
-                    d2 = np.cross(P[nxt] - P[cur], q - P[cur])
-                    d3 = np.cross(P[prev] - P[nxt], q - P[nxt])
+                    d1 = _cross2(P[cur] - P[prev], q - P[prev])
+                    d2 = _cross2(P[nxt] - P[cur], q - P[cur])
+                    d3 = _cross2(P[prev] - P[nxt], q - P[nxt])
                     if d1 > 1e-12 and d2 > 1e-12 and d3 > 1e-12:
                         inside = True
                         break
@@ -244,8 +254,8 @@ def register(H):
             u = P[t[i]]
             e = P[t[(i + 1) % 3]] - u
             # inside half-plane: cross(e, x-u) >= 0 (CCW tri)
-            c0 = np.cross(e, pa - u)
-            c1 = np.cross(e, d)
+            c0 = _cross2(e, pa - u)
+            c1 = _cross2(e, d)
             if abs(c1) < 1e-15:
                 if c0 < -1e-12:
                     return False
@@ -264,7 +274,7 @@ def register(H):
         for i in range(3):
             u = P[t[i]]
             e = P[t[(i + 1) % 3]] - u
-            if np.cross(e, mid - u) <= 1e-12:
+            if _cross2(e, mid - u) <= 1e-12:
                 return False
         return True
 
@@ -321,7 +331,7 @@ def register(H):
                 continue
             poly = list(ch)  # a .. b, closed by segment b-a
             area2 = sum(
-                np.cross(P[poly[i]], P[poly[(i + 1) % len(poly)]])
+                _cross2(P[poly[i]], P[poly[(i + 1) % len(poly)]])
                 for i in range(len(poly)))
             if abs(area2) <= 1e-14:
                 continue
@@ -333,9 +343,9 @@ def register(H):
     def _incircle(P, t, q):
         """Positive if q inside circumcircle of CCW triangle t."""
         a, b, c = P[t[0]] - P[q], P[t[1]] - P[q], P[t[2]] - P[q]
-        det = (np.sum(a ** 2) * np.cross(b, c)
-               - np.sum(b ** 2) * np.cross(a, c)
-               + np.sum(c ** 2) * np.cross(a, b))
+        det = (np.sum(a ** 2) * _cross2(b, c)
+               - np.sum(b ** 2) * _cross2(a, c)
+               + np.sum(c ** 2) * _cross2(a, b))
         return float(det)
 
     def _lawson_flips(P, tris, constrained):
@@ -354,10 +364,10 @@ def register(H):
                 (t1, o1), (t2, o2) = lst
                 # convex quadrilateral: o1-o2 crosses e
                 def seg_cross(p1, p2, p3, p4):
-                    d1 = np.cross(p2 - p1, p3 - p1)
-                    d2 = np.cross(p2 - p1, p4 - p1)
-                    d3 = np.cross(p4 - p3, p1 - p3)
-                    d4 = np.cross(p4 - p3, p2 - p3)
+                    d1 = _cross2(p2 - p1, p3 - p1)
+                    d2 = _cross2(p2 - p1, p4 - p1)
+                    d3 = _cross2(p4 - p3, p1 - p3)
+                    d4 = _cross2(p4 - p3, p2 - p3)
                     return ((d1 > 0) != (d2 > 0)
                             and (d3 > 0) != (d4 > 0)
                             and min(abs(d1), abs(d2),
@@ -408,10 +418,10 @@ def register(H):
                 c, d = cons[j]
                 if len({a, b, c, d}) < 4:
                     continue
-                d1 = np.cross(P[b] - P[a], P[c] - P[a])
-                d2 = np.cross(P[b] - P[a], P[d] - P[a])
-                d3 = np.cross(P[d] - P[c], P[a] - P[c])
-                d4 = np.cross(P[d] - P[c], P[b] - P[c])
+                d1 = _cross2(P[b] - P[a], P[c] - P[a])
+                d2 = _cross2(P[b] - P[a], P[d] - P[a])
+                d3 = _cross2(P[d] - P[c], P[a] - P[c])
+                d4 = _cross2(P[d] - P[c], P[b] - P[c])
                 if ((d1 > 1e-12) != (d2 > 1e-12)
                         and abs(d1) > 1e-12 and abs(d2) > 1e-12
                         and (d3 > 1e-12) != (d4 > 1e-12)
@@ -808,7 +818,7 @@ def register(H):
             n2 = np.array([d2[1], -d2[0]])
             p1 = cur + dist * n1
             p2 = cur + dist * n2
-            cross = float(np.cross(d1, d2))
+            cross = float(_cross2(d1, d2))
             expanding = cross * dist > 1e-14
             if not expanding:
                 # contracting or straight: offset lines meet
@@ -1370,7 +1380,7 @@ def register(H):
             la = np.linalg.norm(b_ - c_)
             lb = np.linalg.norm(a_ - c_)
             lc = np.linalg.norm(a_ - b_)
-            area2 = abs(np.cross(b_ - a_, c_ - a_))
+            area2 = abs(_cross2(b_ - a_, c_ - a_))
             if area2 == 0:
                 continue
             radius = la * lb * lc / (2 * area2)

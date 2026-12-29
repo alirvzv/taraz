@@ -134,7 +134,7 @@ def register(H):
         fpr = np.array(fpr)
         tpr = np.array(tpr)
         thresholds = np.array(thresholds)
-        auc = float(np.trapz(tpr, fpr))
+        auc = float((getattr(np, "trapezoid", None) or np.trapz)(tpr, fpr))
         dist2 = fpr ** 2 + (1.0 - tpr) ** 2
         opt = int(np.argmin(dist2))
         opt_point = np.array([[fpr[opt], tpr[opt]]])

@@ -73,7 +73,7 @@ def register(H):
         area = float(tri_area(p00, p01, p11).sum()
                      + tri_area(p00, p11, p10).sum())
         plan_area = float((x[-1] - x[0]) * (y[-1] - y[0]))
-        volume = float(np.trapz(np.trapz(Z, x, axis=1), y))
+        volume = float((getattr(np, "trapezoid", None) or np.trapz)((getattr(np, "trapezoid", None) or np.trapz)(Z, x, axis=1), y))
 
         imin = np.unravel_index(int(np.argmin(Z)), Z.shape)
         imax = np.unravel_index(int(np.argmax(Z)), Z.shape)

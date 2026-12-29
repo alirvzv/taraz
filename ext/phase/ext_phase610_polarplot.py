@@ -49,7 +49,7 @@ def register(H):
         y = r * np.sin(th)
         seg_len = np.hypot(np.diff(x), np.diff(y))
         cum_arc = np.concatenate([[0.0], np.cumsum(seg_len)])
-        sector_area = 0.5 * float(np.trapz(r ** 2, unwrapped))
+        sector_area = 0.5 * float((getattr(np, "trapezoid", None) or np.trapz)(r ** 2, unwrapped))
         gap = float(np.hypot(x[-1] - x[0], y[-1] - y[0]))
         closed = gap <= 1e-9 * max(1.0, np.abs(r).max())
         # Polygon area/centroid over the (possibly open) vertex ring.

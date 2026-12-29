@@ -92,7 +92,7 @@ def register(H):
         Yp, _ = simulate(False)
 
         def iae(Yv):
-            return float(np.trapz(np.abs(1 - Yv), t))
+            return float((getattr(np, "trapezoid", None) or np.trapz)(np.abs(1 - Yv), t))
 
         fields = ["peak", "peakPlain", "iae", "iaePlain", "finalY",
                   "finalYPlain"]

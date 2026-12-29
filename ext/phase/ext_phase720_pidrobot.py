@@ -172,7 +172,7 @@ def register(H):
         row = {"overshootPercent": num(overshoot),
                "riseTime": num(rise), "settlingTime": num(settling),
                "steadyStateError": num(final_ref - y[-1]),
-               "iae": num(np.trapz(np.abs(refs - y), times)),
+               "iae": num((getattr(np, "trapezoid", None) or np.trapz)(np.abs(refs - y), times)),
                "maxControl": num(np.max(np.abs(u_out))),
                "maxOutput": num(np.max(y)),
                "finalValue": num(y[-1])}

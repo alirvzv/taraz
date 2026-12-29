@@ -170,7 +170,7 @@ def register(H):
         D = E @ (k * h)
         gd = np.real(D / np.where(np.abs(Hv) < 1e-10,
                                   1e-10 + 0j, Hv))
-        return float(np.trapz(
+        return float((getattr(np, "trapezoid", None) or np.trapz)(
             np.abs(Hv) ** 2 * np.abs(gd - target), w))
 
     def sym_lod(N):
@@ -223,7 +223,7 @@ def register(H):
         if key in _fcache:
             return _fcache[key]
         from scipy.optimize import least_squares
-        from scipy.signal import daub
+        from mr import daub_coeffs as daub
         L = 6 * N
         k = np.arange(L, dtype=float)
         c = 3 if N == 1 else 2 * N
@@ -356,7 +356,7 @@ def register(H):
             lod = np.array([1.0, 1.0]) / math.sqrt(2.0)
             got = (key,) + orth_quad(lod)
         elif re.fullmatch(r"db([2-9]|1[0-9]|20)", key):
-            from scipy.signal import daub
+            from mr import daub_coeffs as daub
             lod = np.asarray(daub(int(key[2:])), float) \
                 [::-1].copy()
             got = (key,) + orth_quad(lod)
@@ -1086,7 +1086,7 @@ def register(H):
         if key in _fcache:
             return _fcache[key]
         from scipy.optimize import least_squares
-        from scipy.signal import daub
+        from mr import daub_coeffs as daub
         k = np.arange(L, dtype=float)
         target = (L - 1) / 2.0 - 0.25
         M = L // 2 - 1

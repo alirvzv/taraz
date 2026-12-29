@@ -65,7 +65,7 @@ def register(H):
         grid = np.linspace(0.0, np.pi, 10001)
         approx = np.trapezoid(np.sin(grid), grid) \
             if hasattr(np, "trapezoid") else \
-            np.trapz(np.sin(grid), grid)
+            (getattr(np, "trapezoid", None) or np.trapz)(np.sin(grid), grid)
         checks.append(("integral-sin", float(abs(approx - 2.0)),
                        1e-6))
 

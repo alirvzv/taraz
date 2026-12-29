@@ -688,7 +688,7 @@ def register(H):
         def feas(g):
             return dgkf(name, P0, nmeas, ncont, g)
 
-        reltol = float(opts.get("RelTol", 0.001))
+        reltol = float(np.asarray(opts.get("RelTol", 0.001), dtype=float).ravel()[0])
         lo = 0.0
         if gam_range is not None:
             lo = max(0.0, gam_range[0])
@@ -2151,10 +2151,10 @@ def register(H):
                     np.asarray(C, float),
                     np.asarray(D, float), ts)
         # tunablePID: Kp + Ki/s + Kd s/(Tf s+1)
-        Kp = float(vals.get("Kp", 0.0))
-        Ki = float(vals.get("Ki", 0.0))
-        Kd = float(vals.get("Kd", 0.0))
-        Tf = float(vals.get("Tf", 1.0))
+        Kp = float(np.asarray(vals.get("Kp", 0.0), dtype=float).ravel()[0])
+        Ki = float(np.asarray(vals.get("Ki", 0.0), dtype=float).ravel()[0])
+        Kd = float(np.asarray(vals.get("Kd", 0.0), dtype=float).ravel()[0])
+        Tf = float(np.asarray(vals.get("Tf", 1.0), dtype=float).ravel()[0])
         if ts > 0:
             err(name, "tunablePID گسسته در این گام نیست "
                       "(باقی‌ماندهٔ D7)")

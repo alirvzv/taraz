@@ -89,8 +89,8 @@ def register(H):
 
         # Integral thicknesses (coefficients of 1/sqrt(Re_x)) and
         # the 99% thickness by linear interpolation of f' = 0.99.
-        dstar = float(np.trapz(1.0 - fp, eta))
-        theta = float(np.trapz(fp * (1.0 - fp), eta))
+        dstar = float((getattr(np, "trapezoid", None) or np.trapz)(1.0 - fp, eta))
+        theta = float((getattr(np, "trapezoid", None) or np.trapz)(fp * (1.0 - fp), eta))
         idx = int(np.argmax(fp >= 0.99))
         eta99 = float(eta[idx - 1] + (0.99 - fp[idx - 1])
                       * (eta[idx] - eta[idx - 1])

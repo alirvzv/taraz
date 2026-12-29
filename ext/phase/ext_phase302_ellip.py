@@ -98,7 +98,7 @@ def register(H):
         from scipy import signal
         requested = it._nout_stack[-1]
         if requested >= 3:
-            z, p, k = signal.ellip(n, rp, rs, wn, btype=btype,
+            z, p, k = signal.ellip(n, rp, rs, float(wn[0]) if len(wn) == 1 else wn, btype=btype,
                                    analog=analog, output="zpk")
             if requested == 3:
                 return multi_out(it, [
@@ -110,7 +110,7 @@ def register(H):
                                   np.asarray(B, float),
                                   np.asarray(C, float),
                                   np.asarray(D, float)])
-        b, den = signal.ellip(n, rp, rs, wn, btype=btype,
+        b, den = signal.ellip(n, rp, rs, float(wn[0]) if len(wn) == 1 else wn, btype=btype,
                               analog=analog, output="ba")
         b = np.asarray(b, float).ravel()
         den = np.asarray(den, float).ravel()

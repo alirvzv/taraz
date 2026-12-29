@@ -106,7 +106,7 @@ def register(H):
             pdf = (k_w / c_w) * (grid / c_w) ** (k_w - 1) \
                 * np.exp(-(grid / c_w) ** k_w)
             pdf[0] = 0.0 if k_w > 1 else pdf[1]
-            mean_w = float(np.trapz(power(grid) * pdf, grid))
+            mean_w = float((getattr(np, "trapezoid", None) or np.trapz)(power(grid) * pdf, grid))
             aep = mean_w * 8760.0 / 1000.0     # MWh per year
             capacity_factor = mean_w / p_rated
         else:

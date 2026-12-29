@@ -229,7 +229,7 @@ def register(H):
             got = ("haar", lod, _orth_hid(lod),
                    lod[::-1].copy(), _orth_hid(lod)[::-1].copy())
         elif re.fullmatch(r"db([2-9]|1[0-9]|20)", key):
-            from scipy.signal import daub
+            from mr import daub_coeffs as daub
             lod = np.asarray(daub(int(key[2:])), float) \
                 [::-1].copy()
             hid = _orth_hid(lod)
@@ -1381,7 +1381,7 @@ def register(H):
 
     def _log_integral(wav):
         u = np.linspace(-3.0, 3.0, 20001)
-        return float(np.trapz(
+        return float((getattr(np, "trapezoid", None) or np.trapz)(
             _wav_filter(wav, _wav_peak(wav) * np.exp(u)), u))
 
     def b_iwsst(it, a):
@@ -1638,7 +1638,7 @@ def register(H):
         with np.errstate(divide="ignore", invalid="ignore"):
             integ = np.abs(spec) ** 2 / np.abs(freqs)
         integ[~np.isfinite(integ)] = 0.0
-        cpsi = np.trapz(integ, freqs) \
+        cpsi = (getattr(np, "trapezoid", None) or np.trapz)(integ, freqs) \
             * (tt[1] - tt[0]) ** 2 / (2.0 * math.pi)
         if not np.isfinite(cpsi) or cpsi <= 0:
             err("icwtft: ثابت پذیرفتنی به دست نیامد")

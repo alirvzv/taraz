@@ -644,12 +644,12 @@ def register(H):
         grid = np.linspace(1e-6, np.pi - 1e-6, 4001)
         power = f(grid) ** 2
         if oc == "dipole":
-            total = np.trapz(power * np.sin(grid), grid)
+            total = (getattr(np, "trapezoid", None) or np.trapz)(power * np.sin(grid), grid)
             dmax = 2 * np.max(power) / total
             d = 2 * f(theta) ** 2 / total
         else:
             upper = grid <= np.pi / 2
-            total = np.trapz(power[upper]
+            total = (getattr(np, "trapezoid", None) or np.trapz)(power[upper]
                              * np.sin(grid[upper]),
                              grid[upper])
             dmax = 2 * np.max(power[upper]) / total

@@ -403,7 +403,7 @@ def register(H):
             "Coercivity": sc(interp(phi, i, 0.0)),
             "InitialSlope": sc((phi[1] - phi[0])
                                / (i[1] - i[0])),
-            "LoopArea": sc(abs(np.trapz(phi, i)))})
+            "LoopArea": sc(abs((getattr(np, "trapezoid", None) or np.trapz)(phi, i)))})
 
     # ---------- ee_* analysis ----------
     def harmonics(name, x, fs, f0, nh):

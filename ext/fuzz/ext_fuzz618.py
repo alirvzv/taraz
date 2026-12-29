@@ -206,6 +206,8 @@ def register(H):
         fs = scalar(name, a[1], "fs") if len(a) > 1 else 1.0
         r = scalar(name, a[2], "r") if len(a) > 2 else 3.0
         nfft = max(1024, 1 << int(math.ceil(math.log2(len(x)))))
+        if np.all(np.imag(x) == 0):
+            x = np.real(x)
         spec = np.fft.rfft(x * np.hanning(len(x)), n=nfft)
         p = np.abs(spec) ** 2
         f = np.fft.rfftfreq(nfft, d=1.0 / fs)

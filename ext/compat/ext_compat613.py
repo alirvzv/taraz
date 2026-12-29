@@ -1723,7 +1723,7 @@ def register(H):
             Mk = A @ (Mk + coeff[k - 1] * np.eye(n))
             coeff[k] = -np.trace(Mk) / k
         markov = np.array([
-            float(C @ np.linalg.matrix_power(A, j) @ B)
+            float(np.asarray(C @ np.linalg.matrix_power(A, j) @ B).ravel()[0])
             for j in range(n)])
         if kind == "c":
             # rightmost column carries the char poly

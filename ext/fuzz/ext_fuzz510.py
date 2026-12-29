@@ -361,10 +361,10 @@ def register(H):
                 p = np.asarray(m["Parameters"],
                                dtype=float).ravel()
                 mu = mf_values(m["Type"].strip().lower(), x, p)
-                area = np.trapz(mu, x)
+                area = (getattr(np, "trapezoid", None) or np.trapz)(mu, x)
                 if area <= 0:
                     err("convertToSugeno: MF خروجی مساحت صفر دارد")
-                centroid = np.trapz(x * mu, x) / area
+                centroid = (getattr(np, "trapezoid", None) or np.trapz)(x * mu, x) / area
                 m["Type"] = "constant"
                 m["Parameters"] = np.array([[centroid]])
             v["MembershipFunctions"] = make_structs(MF_FIELDS, mfs)

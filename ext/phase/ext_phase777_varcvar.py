@@ -88,7 +88,7 @@ def register(H):
 
         cf_var = cf_quantile(alpha)
         grid = np.linspace(alpha, 1.0 - 1e-10, 2001)
-        cf_cvar = float(np.trapz(
+        cf_cvar = float((getattr(np, "trapezoid", None) or np.trapz)(
             [cf_quantile(float(p)) for p in grid], grid)
             / (1.0 - alpha))
         # Student-t, df from excess kurtosis.

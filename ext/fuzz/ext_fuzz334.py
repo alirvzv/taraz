@@ -27,6 +27,14 @@ area و perimeter روی alphaShape.
 import numpy as np
 
 
+def _cross2(a, b):
+    """2-D cross product scalar (np.cross dropped 2-D inputs
+    in NumPy 2.0)."""
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
 def register(H):
     EvalError = H['EvalError']
     text_of = H['text_of']
@@ -88,7 +96,7 @@ def register(H):
             la = np.linalg.norm(b - c)
             lb = np.linalg.norm(a - c)
             lc = np.linalg.norm(a - b)
-            area2 = abs(np.cross(b - a, c - a))
+            area2 = abs(_cross2(b - a, c - a))
             out.append(la * lb * lc / (2 * area2)
                        if area2 > 0 else np.inf)
         return np.array(out)
@@ -206,15 +214,15 @@ def register(H):
             p, r = segs[i][0], segs[i][1] - segs[i][0]
             for j in range(i + 1, len(segs)):
                 q, s = segs[j][0], segs[j][1] - segs[j][0]
-                den = np.cross(r, s)
+                den = _cross2(r, s)
                 if abs(den) > 1e-14:
-                    t = np.cross(q - p, s) / den
-                    u = np.cross(q - p, r) / den
+                    t = _cross2(q - p, s) / den
+                    u = _cross2(q - p, r) / den
                     if -1e-10 <= t <= 1 + 1e-10 \
                             and -1e-10 <= u <= 1 + 1e-10:
                         splits[i].append(min(max(t, 0.0), 1.0))
                         splits[j].append(min(max(u, 0.0), 1.0))
-                elif abs(np.cross(q - p, r)) < 1e-12:
+                elif abs(_cross2(q - p, r)) < 1e-12:
                     # collinear: split at projected endpoints
                     rr = r @ r
                     ss = s @ s
@@ -323,7 +331,7 @@ def register(H):
             n2 = np.array([d2[1], -d2[0]])
             p1 = cur + dist * n1
             p2 = cur + dist * n2
-            cross = np.cross(d1, d2)
+            cross = _cross2(d1, d2)
             if cross * dist > 1e-14:
                 # expanding corner: arc around cur
                 a1 = np.arctan2(n1[1], n1[0])
@@ -873,7 +881,7 @@ def register(H):
             if L == 0:
                 d = np.linalg.norm(P[i + 1:j] - a, axis=1)
             else:
-                d = np.abs(np.cross(ab, P[i + 1:j] - a)) / L
+                d = np.abs(_cross2(ab, P[i + 1:j] - a)) / L
             k = int(np.argmax(d))
             if d[k] > tol:
                 keep[i + 1 + k] = True

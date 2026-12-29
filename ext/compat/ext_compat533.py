@@ -685,7 +685,7 @@ def register(H):
                 err(name, "باندی بی‌نقطهٔ شبکه است")
             seg_p, seg_f = psd[sel], freq[sel]
             j = int(np.argmax(seg_p))
-            power = float(np.trapz(seg_p, seg_f)) \
+            power = float((getattr(np, "trapezoid", None) or np.trapz)(seg_p, seg_f)) \
                 if seg_p.size > 1 else 0.0
             out.extend([float(seg_p[j]), float(seg_f[j]),
                         power])
@@ -1889,8 +1889,8 @@ def register(H):
 
     def freq_feature_values(x, fs):
         psd, freq = welch_psd(x, fs)
-        total = np.trapz(psd, freq)
-        centroid = np.trapz(freq * psd, freq) / total \
+        total = (getattr(np, "trapezoid", None) or np.trapz)(psd, freq)
+        centroid = (getattr(np, "trapezoid", None) or np.trapz)(freq * psd, freq) / total \
             if total else float("nan")
         cum = np.cumsum(psd)
         cum = cum / cum[-1] if cum[-1] else cum

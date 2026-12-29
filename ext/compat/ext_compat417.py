@@ -125,7 +125,7 @@ def register(H):
             lod = np.array([1.0, 1.0]) / np.sqrt(2.0)
             canon = "haar"
         elif re.fullmatch(r"db([2-9]|10)", key):
-            from scipy.signal import daub
+            from mr import daub_coeffs as daub
             lod = np.asarray(daub(int(key[2:])), dtype=float) \
                 [::-1].copy()
             canon = key
@@ -553,7 +553,7 @@ def register(H):
         with np.errstate(divide="ignore", invalid="ignore"):
             integ = np.abs(spec) ** 2 / np.abs(freqs)
         integ[0] = 0.0
-        cpsi = np.trapz(integ, freqs) \
+        cpsi = (getattr(np, "trapezoid", None) or np.trapz)(integ, freqs) \
             * (tt[1] - tt[0]) ** 2 / (2 * math.pi)
         if not np.isfinite(cpsi) or cpsi <= 0:
             err("icwt: ثابت پذیرفتنی موجک به دست نیامد")

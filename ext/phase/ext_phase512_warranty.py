@@ -73,7 +73,7 @@ def register(H):
             expected_cost = cost * prob_claim
         else:
             # E[(1-T/W) 1{T<W}] = (1/W) int_0^W F(t) dt.
-            refund_fraction = float(np.trapz(f_grid, grid) / warr)
+            refund_fraction = float((getattr(np, "trapezoid", None) or np.trapz)(f_grid, grid) / warr)
             expected_claims = prob_claim
             expected_cost = cost * refund_fraction
         idx = np.linspace(0, n_grid, 41).astype(int)
