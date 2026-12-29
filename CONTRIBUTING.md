@@ -21,10 +21,22 @@ steps — and your first contribution can be one of them, in minutes.
 4. **Prove it.** Run the core suite; it must stay green:
 
    ```bash
-   python3 test_mr.py        # 1,864 tests
+   python3 test_mr.py        # 1,867 tests
    ```
 5. **Open a pull request** describing what changed and how you verified
    it. Small and verified beats large and hopeful, every time.
+
+## Two contribution lanes
+
+Open issues carry one of two lane labels. **`human-first`** issues are
+reserved for a first human contribution — agent-authored PRs on them will
+be closed, however good they are. Claim one with a comment; the claim
+holds for 7 days. **`agent-ok`** issues welcome agent-assisted work with
+mandatory disclosure: in the PR description, name the AI tool and what it
+produced, paste the witness command and its result, and be a human who
+has read every line and can defend the change. One open agent-authored PR
+per submitter at a time. First response to a new issue or PR: within 48
+hours. Full policy: issue #25.
 
 ## The witness rule
 
