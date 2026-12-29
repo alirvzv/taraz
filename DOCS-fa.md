@@ -290,7 +290,7 @@ disp(t >= 0)
 
 ### جبر خطی
 
-`eig`، `eigs`، `svd`، `svds`، `sparse`، `issparse`، `full`، `nzmax`، `nonzeros`، `speye`، `sprand`، `sprandn`، `spdiags`، `spy`، `spparms`، `pcg`، `gmres`، `bicgstab`، `minres`، `symmlq`، `bicg`، `cgs`، `qmr`، `tfqmr`، `amd`، `symamd`، `colamd`، `colperm`، `dmperm`، `sprank`، `etree`، `spconvert`، `spones`، `spalloc`، `spfun`، `sprandsym`، `gplot`، `ldl`، `condest`، `normest`، `cdf2rdf`، `ordqz`، `spaugment`، `qr`، `lu`، `chol`، `norm`، `rank`، `pinv`، `cond`، `diag`، `trace`، `expm`، `logm`، `sqrtm`، `funm`، `linsolve`، `lsqminnorm`، `mldivide`، `mrdivide`، `hilb`، `invhilb`، `rosser`، `wilkinson`، `peaks`، `hist`، `histc`، `rat`، `rats`، `wrapToPi`، `wrapTo2Pi`، `wrapTo180`، `wrapTo360`، `pagemldivide`، `pagemrdivide`، `real`، `imag`، `conj`، `isreal`
+`eig`، `eigs`، `svd`، `svds`، `sparse`، `issparse`، `full`، `nzmax`، `nonzeros`، `speye`، `sprand`، `sprandn`، `spdiags`، `spy`، `spparms`، `pcg`، `gmres`، `bicgstab`، `minres`، `symmlq`، `bicg`، `cgs`، `qmr`، `tfqmr`، `amd`، `symamd`، `colamd`، `colperm`، `dmperm`، `sprank`، `etree`، `spconvert`، `spones`، `spalloc`، `spfun`، `sprandsym`، `gplot`، `ldl`، `condest`، `normest`، `cdf2rdf`، `ordqz`، `spaugment`، `qr`، `lu`، `chol`، `norm`، `rank`، `rref`، `pinv`، `cond`، `diag`، `trace`، `expm`، `logm`، `sqrtm`، `funm`، `linsolve`، `lsqminnorm`، `mldivide`، `mrdivide`، `hilb`، `invhilb`، `rosser`، `wilkinson`، `peaks`، `hist`، `histc`، `rat`، `rats`، `wrapToPi`، `wrapTo2Pi`، `wrapTo180`، `wrapTo360`، `pagemldivide`، `pagemrdivide`، `real`، `imag`، `conj`، `isreal`
 
 ### درون‌یابی و برازش
 
