@@ -12521,4 +12521,28 @@ for _bad172 in (f"webread('http://127.0.0.1:{_port172}/missing')",
 check("HTTP misuse and 404 are errors", _errs172 == 4)
 _srv172.shutdown()
 
+# issue #17: char vector deletion with []
+check("char deletion removes indexed characters like Octave/MATLAB",
+      run_source("t = 'abcdef'; t([2 4]) = []; disp(t)").output == ["acef"]
+      and val("t = 'abcdef'; t(2) = [];", "t") == "acdef"
+      and val("t = 'abcdef'; t(:) = [];", "t") == ""
+      and val("t = 'abcdef'; t(1:6) = [];", "t") == ""
+      and val("t = 'abcdef'; t([]) = [];", "t") == "abcdef"
+      and val("t = 'abcdef'; t([true false true false false true]) = [];", "t")
+      == "bde"
+      and val("t = 'abcdef'; t(1, [2 4]) = [];", "t") == "acef"
+      and val("t = 'abcdef'; t(:, [2 4]) = [];", "t") == "acef"
+      and val("t = 'abcdef'; t(1, :) = [];", "t") == ""
+      and val("t = 'abcdef'; t(2) = 'x';", "t") == "axcdef")
+_char_del_errs = 0
+for _bad_cd in ("t = 'abc'; t(2) = 5;",
+                "t = 'abc'; t(9) = [];",
+                "t = 'abc'; t(1, 2, 1) = [];"):
+    try:
+        run_source(_bad_cd)
+    except EvalError:
+        _char_del_errs += 1
+check("char deletion keeps non-empty numeric and bad-index errors",
+      _char_del_errs == 3)
+
 print(f"\n{PASS} tests passed")

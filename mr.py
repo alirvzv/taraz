@@ -16217,6 +16217,28 @@ class Interpreter:
             self._exec_cell_iassign(name, existing, argnodes, raw_val)
             return
         if isinstance(existing, str) or isinstance(raw_val, str):
+            if isinstance(existing, str) and type(raw_val) is np.ndarray \
+                    and raw_val.size == 0:
+                lists = self._index_lists((1, len(existing)), argnodes)
+                if len(lists) == 1:
+                    drop = set(lists[0][0])
+                    self.env[name] = "".join(
+                        ch for k, ch in enumerate(existing) if k not in drop)
+                    return
+                if len(lists) == 2:
+                    rows_idx, cols_idx = lists[0][0], lists[1][0]
+                    if rows_idx == [0]:
+                        drop = set(cols_idx)
+                        self.env[name] = "".join(
+                            ch for k, ch in enumerate(existing)
+                            if k not in drop)
+                        return
+                    if cols_idx == list(range(len(existing))):
+                        self.env[name] = "" if 0 in set(rows_idx) \
+                            else existing
+                        return
+                raise EvalError(
+                    "حذف با [] فقط برای اندیس خطی، سطر کامل یا ستون کامل است")
             if not isinstance(raw_val, str):
                 raise EvalError("در اندیس رشته فقط رشته می‌نشیند")
             if len(argnodes) != 1:
