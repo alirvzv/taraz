@@ -15614,7 +15614,14 @@ class Interpreter:
         return True
 
     def _index_lists(self, shape, argnodes, allow_grow=False):
-        """Evaluate index arguments to 0-based index lists.
+        """_index_arrays with plain lists, for the grid / cell /
+        struct / string paths that walk positions in Python."""
+        return [(idx.tolist(), ishape) for idx, ishape in
+                self._index_arrays(shape, argnodes,
+                                   allow_grow=allow_grow)]
+
+    def _index_arrays(self, shape, argnodes, allow_grow=False):
+        """Evaluate index arguments to 0-based index arrays.
 
         shape is the array shape (None for a not-yet-existing variable).
         Returns [(indices, index_shape), ...]; a bare ':' expands to the
@@ -15645,7 +15652,8 @@ class Interpreter:
             if a[0] == "colon":
                 if dim is None:
                     raise EvalError("اندیس ':' روی متغیر تعریف‌نشده نمی‌نشیند")
-                out.append((list(range(dim)), (dim, 1)))
+                out.append((np.arange(dim, dtype=np.intp),
+                            (dim, 1)))
                 continue
             self._end_stack.append(dim if dim is not None else 0)
             try:
@@ -15665,11 +15673,27 @@ class Interpreter:
                     raise EvalError(
                         "ماسک منطقی true بیرون از محدودهٔ بعد "
                         f"انتخاب‌شده ({dim}) دارد")
-                idx = [i for i, keep in enumerate(flat[:dim])
-                       if keep]
-                out.append((idx, (len(idx), 1)))
+                # Step 1030: the mask scan is C-speed flatnonzero,
+                # not a Python loop over every element (that loop
+                # plus unravel_index(list) made x(x>0) on 100k
+                # ~80x the NumPy equivalent, spark 1029).
+                idx = np.flatnonzero(flat[:dim]).astype(
+                    np.intp, copy=False)
+                out.append((idx, (idx.size, 1)))
                 continue
             v = as_array(raw)
+            if v.dtype.kind in "fiu":
+                vf = v.ravel()  # C order, as the loop below read
+                if vf.size == 0 or (np.isfinite(vf).all()
+                        and (vf == np.floor(vf)).all()
+                        and (vf >= 1).all() and (vf <= 9e15).all()
+                        and (dim is None or allow_grow
+                             or (vf <= dim).all())):
+                    out.append(((vf - 1).astype(np.intp), v.shape))
+                    continue
+                # any suspect value falls through to the loop, so
+                # the exact error (and its precedence) is the
+                # pre-1030 one
             idx = []
             for x in v.ravel():
                 if float(x) != int(x) or x < 1:
@@ -15677,7 +15701,7 @@ class Interpreter:
                 if dim is not None and x > dim and not allow_grow:
                     raise IndexError("index out of bounds")
                 idx.append(int(x) - 1)  # 1-based -> 0-based
-            out.append((idx, v.shape))
+            out.append((np.asarray(idx, dtype=np.intp), v.shape))
         return out
 
     def _cell_positions(self, shape, argnodes, allow_grow=False):
@@ -15784,8 +15808,8 @@ class Interpreter:
             if raw.size != t.height:
                 raise EvalError(
                     f"ماسک سطرها {t.height} عنصر می‌خواهد")
-            return [i for i, keep in enumerate(
-                raw.ravel(order="F")) if keep]
+            return np.flatnonzero(
+                raw.ravel(order="F")).tolist()
         out = []
         for x in as_array(raw).ravel(order="F"):
             if float(x) != int(x) or x < 1 or \
@@ -16206,18 +16230,19 @@ class Interpreter:
             val = arr.mat[i, j]
             return _logical_scalar(val) if arr.dtype == bool \
                 else _scalar_array(val)
-        lists = self._index_lists(arr.shape, argnodes)
+        lists = self._index_arrays(arr.shape, argnodes)
         from scipy import sparse as _sp
         if len(lists) == 1:
             idx, ishape = lists[0]
-            if not idx:
+            if idx.size == 0:
                 return SparseArray(np.empty(ishape))
             pos = np.unravel_index(idx, arr.shape, order="F")
             vals = np.asarray(arr.mat[pos]).ravel()
             return SparseArray(_sp.csc_matrix(
                 vals.reshape(ishape)))
         if len(lists) > 2:
-            if any(idx != [0] for idx, _ in lists[2:]):
+            if any(not (idx.size == 1 and idx[0] == 0)
+                   for idx, _ in lists[2:]):
                 raise IndexError("index out of bounds")
             lists = lists[:2]
         sub = arr.mat[np.ix_(lists[0][0], lists[1][0])]
@@ -16231,15 +16256,14 @@ class Interpreter:
         from scipy import sparse as _sp
         deleting = type(raw_val) is np.ndarray and raw_val.size == 0
         if deleting:
-            lists = self._index_lists(existing.shape, argnodes)
+            lists = self._index_arrays(existing.shape, argnodes)
             dense = existing.full()
             if len(lists) == 1:
-                drop = set(lists[0][0])
-                if not drop:
+                if lists[0][0].size == 0:
                     return  # deleting nothing keeps the shape (D4)
-                kept = [x for k, x in
-                        enumerate(dense.ravel(order="F"))
-                        if k not in drop]
+                keep = np.ones(dense.size, dtype=bool)
+                keep[lists[0][0]] = False
+                kept = dense.ravel(order="F")[keep]
                 if existing.shape[1] == 1 and existing.shape[0] > 1:
                     self.env[name] = SparseArray(
                         np.array(kept).reshape(-1, 1))
@@ -16264,13 +16288,13 @@ class Interpreter:
             else as_array(raw_val)
         if isinstance(val, str):
             raise EvalError("در اندیس sparse فقط عدد می‌نشیند")
-        lists = self._index_lists(existing.shape, argnodes,
-                                  allow_grow=True)
+        lists = self._index_arrays(existing.shape, argnodes,
+                                   allow_grow=True)
         if len(lists) == 1:
             idx, ishape = lists[0]
             if argnodes[0][0] == "colon":
                 ishape = (len(idx), 1)
-            need = (max(idx) + 1) if idx else 0
+            need = (int(idx.max()) + 1) if idx.size else 0
             rows, cols = existing.shape
             if need > rows * cols:
                 if cols == 1:
@@ -16293,9 +16317,11 @@ class Interpreter:
             return
         if len(lists) > 2:
             raise EvalError("اندیس sparse دوبعدی است: S(i, j) = v")
-        need_r = max([max(lists[0][0]) + 1 if lists[0][0] else 0,
+        need_r = max([int(lists[0][0].max()) + 1
+                      if lists[0][0].size else 0,
                       existing.shape[0]])
-        need_c = max([max(lists[1][0]) + 1 if lists[1][0] else 0,
+        need_c = max([int(lists[1][0].max()) + 1
+                      if lists[1][0].size else 0,
                       existing.shape[1]])
         dense = np.zeros((need_r, need_c),
                          dtype=np.result_type(existing.dtype,
@@ -16495,11 +16521,23 @@ class Interpreter:
                 picked = arr[pos]
             return _logical_scalar(picked) if arr.dtype == bool \
                 else _scalar_array(picked)
-        lists = self._index_lists(arr.shape, argnodes)
+        lists = self._index_arrays(arr.shape, argnodes)
         if len(lists) == 1:
             idx, ishape = lists[0]
-            if not idx:
+            if idx.size == 0:
                 return np.empty(ishape, dtype=arr.dtype)
+            # Step 1030: gather on the flat column-major view when
+            # it is a view (vectors, F-contiguous), else unravel
+            # the index ARRAY (unravel_index(list) was the other
+            # half of the mask slowness).
+            if arr.flags["F_CONTIGUOUS"]:
+                picked = arr.ravel(order="F")[idx]
+                if arr.ndim == 2 and 1 in arr.shape \
+                        and arr.size > 1 and len(ishape) == 2 \
+                        and 1 in ishape:
+                    ishape = (idx.size, 1) if arr.shape[1] == 1 \
+                        else (1, idx.size)
+                return picked.reshape(ishape)
             pos = np.unravel_index(idx, arr.shape, order="F")
             # MATLAB: indexing a vector keeps the vector's own
             # orientation, whatever the index shape -- b(2:3) of a
@@ -16516,7 +16554,8 @@ class Interpreter:
                 arr.shape[:len(lists) - 1] + (-1,), order="F")
             return _trim_nd(eff[np.ix_(*[idx for idx, _ in lists])])
         if len(lists) > arr.ndim:  # trailing dimensions are 1
-            if any(idx != [0] for idx, _ in lists[arr.ndim:]):
+            if any(not (idx.size == 1 and idx[0] == 0)
+                   for idx, _ in lists[arr.ndim:]):
                 raise IndexError("index out of bounds")
             lists = lists[:arr.ndim]
         return _trim_nd(arr[np.ix_(*[idx for idx, _ in lists])])
@@ -17540,13 +17579,13 @@ class Interpreter:
                 _dim_size(_matlab_shape(val.shape), k)
                 if node[0] == "colon" else 0
                 for k, node in enumerate(argnodes))
-            lists = self._index_lists(provisional, argnodes,
-                                      allow_grow=True)
+            lists = self._index_arrays(provisional, argnodes,
+                                       allow_grow=True)
         else:
             # Index arguments are evaluated once here and reused by
             # both the in-place slice path and the copying/growing
             # path below, so a call inside an index never runs twice.
-            lists = self._index_lists(
+            lists = self._index_arrays(
                 None if existing is None
                 else as_array(existing).shape,
                 argnodes, allow_grow=True)
@@ -17556,19 +17595,24 @@ class Interpreter:
                 idx, ishape = lists[0]
                 if argnodes[0][0] == "colon":
                     ishape = (len(idx), 1)
-                if not idx or max(idx) < existing.size:
+                if idx.size == 0 or idx.max() < existing.size:
                     values = self._assign_values(val, ishape) \
                         .ravel(order="F") if val.size > 1 \
                         else val.item()
-                    pos = np.unravel_index(idx, existing.shape,
-                                           order="F") if idx else \
-                        tuple(np.empty(0, dtype=int)
-                              for _ in existing.shape)
-                    existing[pos] = values
+                    if existing.flags["F_CONTIGUOUS"]:
+                        existing.ravel(order="F")[idx] = values
+                    else:
+                        pos = np.unravel_index(
+                            idx, existing.shape, order="F") \
+                            if idx.size else tuple(
+                                np.empty(0, dtype=int)
+                                for _ in existing.shape)
+                        existing[pos] = values
                     self.env[name] = existing
                     return
             elif len(lists) >= existing.ndim and all(
-                    not idx or max(idx) < _dim_size(existing.shape, k)
+                    idx.size == 0
+                    or idx.max() < _dim_size(existing.shape, k)
                     for k, (idx, _s) in enumerate(lists)):
                 shape = tuple(len(idx) for idx, _s in lists) + \
                     (1,) * max(0, existing.ndim - len(lists))
@@ -17586,7 +17630,7 @@ class Interpreter:
             idx, ishape = lists[0]
             if argnodes[0][0] == "colon":
                 ishape = (len(idx), 1)
-            need = (max(idx) + 1) if idx else 0
+            need = (int(idx.max()) + 1) if idx.size else 0
             if arr is None or arr.shape == (1, 1) or arr.size == 0:
                 # a fresh, scalar or empty (v = []; v(end+1) = x)
                 # variable grows as a row vector, like MATLAB
@@ -17621,7 +17665,7 @@ class Interpreter:
             return
         if arr is None or arr.size == 0:
             dtype = arr.dtype if arr is not None else float
-            shape = tuple(max(idx) + 1 if idx else 0
+            shape = tuple(int(idx.max()) + 1 if idx.size else 0
                           for idx, _s in lists)
             arr = np.zeros(_matlab_shape(shape), dtype=dtype)
             lists = lists[:arr.ndim] if len(lists) > arr.ndim \
@@ -17630,7 +17674,8 @@ class Interpreter:
             # collapsed trailing subscripts: assign through the
             # combined view; growth here is ambiguous, so refuse it
             combined = _shape_numel(arr.shape[len(lists) - 1:])
-            if lists[-1][0] and max(lists[-1][0]) >= combined:
+            if lists[-1][0].size \
+                    and lists[-1][0].max() >= combined:
                 raise EvalError(
                     "رشد با اندیس ناقص نمی‌شود؛ اندیس کامل بنویس: "
                     "A(:,:,k) = v")
@@ -17643,7 +17688,8 @@ class Interpreter:
             return
         nd = max(len(lists), arr.ndim)
         base_shape = arr.shape + (1,) * (nd - arr.ndim)
-        needs = [max(idx) + 1 if idx else 0 for idx, _s in lists]
+        needs = [int(idx.max()) + 1 if idx.size else 0
+                 for idx, _s in lists]
         needs += [0] * (nd - len(needs))
         new_shape = tuple(max(base_shape[k], needs[k])
                           for k in range(nd))
@@ -17663,17 +17709,16 @@ class Interpreter:
         non-colon dimension, like MATLAB."""
         if type(existing) is not np.ndarray:
             raise EvalError("حذف با [] فقط روی ماتریس موجود می‌نشیند")
-        lists = self._index_lists(existing.shape, argnodes)
+        lists = self._index_arrays(existing.shape, argnodes)
         if len(lists) == 1:
-            drop = set(lists[0][0])
-            if not drop:
+            if lists[0][0].size == 0:
                 # deleting nothing (all-false mask, empty index)
                 # keeps the shape, like Octave and MATLAB before
                 # R2026b (step 997 D4)
                 return
-            kept = [x for k, x in
-                    enumerate(existing.ravel(order="F"))
-                    if k not in drop]
+            keep = np.ones(existing.size, dtype=bool)
+            keep[lists[0][0]] = False
+            kept = existing.ravel(order="F")[keep]
             if existing.ndim == 2 and existing.shape[1] == 1 \
                     and existing.shape[0] > 1:
                 # a column vector stays a column, even emptied
@@ -18376,6 +18421,12 @@ def _format_one(spec, value):
             if math.isfinite(x) and x == int(x) \
                     and 0 <= x <= 0x10FFFF:
                 text = chr(int(x))
+            elif not math.isfinite(x):
+                # step 1020 (fuzz1016 D3): MATLAB spells the
+                # non-finite values 'Inf'/'NaN' in every float
+                # conversion, the %s->%e override included.
+                text = "NaN" if math.isnan(x) else \
+                    "Inf" if x > 0 else "-Inf"
             else:
                 text = ("%." + (prec or "6") + "e") % x
         fmt = "%" + ("-" if "-" in flags else "") + width
@@ -18418,6 +18469,21 @@ def _format_one(spec, value):
                 return core[:1] + "0" * pad + core[1:]
             return " " * pad + core
         return (fmt + conv) % n
+    if not math.isfinite(x):
+        # step 1020 (fuzz1016 D3): MATLAB writes 'Inf'/'-Inf'/
+        # 'NaN' for %f/%e/%g and their uppercase forms alike --
+        # never Python's 'inf'/'INF'/'nan'.  Sign flags still
+        # apply ('%+f' of Inf is '+Inf'); the 0 flag does not
+        # zero-pad a non-finite value, width pads with spaces.
+        core = "NaN" if math.isnan(x) else \
+            "Inf" if x > 0 else "-Inf"
+        if core == "Inf" and "+" in flags:
+            core = "+" + core
+        elif core == "Inf" and " " in flags:
+            core = " " + core
+        pad = max(0, int(width or 0) - len(core))
+        return core + " " * pad if "-" in flags \
+            else " " * pad + core
     return (fmt + conv) % x
 
 
@@ -18658,28 +18724,84 @@ def _strcmp(args, ignore_case=False):
 
 
 def _strcat(args):
-    if any(isinstance(a, StringArray) for a in args):
-        result = StringArray([[""]])
-        for a in args:
-            if isinstance(a, str):
-                a = StringArray([[a.rstrip(" ")]])
-            elif isinstance(a, StringArray):
-                a = StringArray(
-                    [[None if x is None else x.rstrip(" ")
-                      for x in row] for row in a.data])
-            elif type(a) is np.ndarray and a.size == 1:
-                a = StringArray([[format_value(a)]])
-            result = _typed_binop("+", result, a)
-        return result
-    parts = []
+    # Step 1020 (fuzz1016 D1+D2, fuzz286 D2): documented MATLAB
+    # strcat -- trailing spaces are removed from CHAR inputs
+    # only; STRING inputs keep theirs (strcat("a ","b") is
+    # "a b", strcat('a ','b') is 'ab'), and a cell array of
+    # character vectors is a valid input class, concatenated
+    # elementwise with implicit expansion of scalar inputs
+    # (strcat({'a ','b '},'c') is {'ac','bc'}).  A string-array
+    # input makes the result a string array; otherwise a cell
+    # input makes it a cell array.  A missing string element
+    # stays missing.  Numeric inputs keep the existing Taraz
+    # extension (strcat('Q=',707), elementwise over an array
+    # beside a string/cell input).
+    operands = []  # (shape, rows of text-or-None)
     for a in args:
         if isinstance(a, str):
-            parts.append(a.rstrip(" "))  # MATLAB strcat trims char tails
-        elif as_array(a).size == 1:
-            parts.append(format_value(a))
+            operands.append(((1, 1), [[a.rstrip(" ")]]))
+        elif isinstance(a, StringArray):
+            operands.append((a.shape,
+                             [list(row) for row in a.data]))
+        elif isinstance(a, CellArray):
+            rows = []
+            for row in a.data:
+                out_row = []
+                for v in row:
+                    if isinstance(v, str):
+                        out_row.append(v.rstrip(" "))
+                    elif isinstance(v, StringArray) \
+                            and v.size == 1:
+                        out_row.append(v.data[0][0])
+                    elif type(v) is np.ndarray and v.size == 1:
+                        out_row.append(format_value(v))
+                    else:
+                        raise EvalError(
+                            "strcat: خانهٔ سلول باید رشته باشد")
+                rows.append(out_row)
+            operands.append((a.shape, rows))
+        elif type(a) is np.ndarray:
+            if a.size == 1:
+                operands.append(((1, 1), [[format_value(a)]]))
+            elif any(isinstance(x, (StringArray, CellArray))
+                     for x in args):
+                a2 = a.reshape(_matlab_shape(a.shape))
+                operands.append(
+                    (a2.shape,
+                     [[format_value(np.array([[a2[i, j]]]))
+                       for j in range(a2.shape[1])]
+                      for i in range(a2.shape[0])]))
+            else:
+                raise EvalError(
+                    "strcat: فقط رشته یا عدد تکی می‌گیرد")
         else:
             raise EvalError("strcat: فقط رشته یا عدد تکی می‌گیرد")
-    return "".join(parts)
+    shape = _broadcast_shape([s for s, _ in operands], "strcat")
+    if 0 in shape:
+        # an empty string/cell input: empty result of that
+        # shape (broadcast already refused a size mismatch)
+        if any(isinstance(a, StringArray) for a in args):
+            return StringArray([], ncols=shape[1]) \
+                if shape[0] == 0 else StringArray(
+                    [[] for _ in range(shape[0])])
+        return CellArray([], ncols=shape[1]) \
+            if shape[0] == 0 else CellArray(
+                [[] for _ in range(shape[0])])
+    expanded = [_expand_rows(rows, s, shape)
+                for s, rows in operands]
+    rows = []
+    for i in range(shape[0]):
+        row = []
+        for j in range(shape[1]):
+            pieces = [e[i][j] for e in expanded]
+            row.append(None if any(p is None for p in pieces)
+                       else "".join(pieces))
+        rows.append(row)
+    if any(isinstance(a, StringArray) for a in args):
+        return StringArray(rows)
+    if any(isinstance(a, CellArray) for a in args):
+        return CellArray(rows)
+    return rows[0][0]
 
 
 def _str_only(name, fn):
@@ -21056,33 +21178,215 @@ def _image_read_png(name, data):
     return img[:, :, 0]
 
 
+def _image_read_tiff(name, data):
+    """Baseline TIFF: gray / palette / RGB(A), 8/16-bit,
+    uncompressed or PackBits, chunky or planar, either byte
+    order, first image only.  Returns double in [0, 255]
+    (colour by BT.601 luma, 16-bit scaled by 1/257), matching
+    the PNG reader's contract.  Issue #8: the synthetic demo
+    substitutes cameraman.tif / pout.tif are TIFF, and user
+    TIFFs were previously unreadable at all."""
+    if len(data) < 8 or data[:2] not in (b"II", b"MM"):
+        raise EvalError(f"{name}: سربرگ TIFF خراب است")
+    endian = "<" if data[:2] == b"II" else ">"
+    magic, ifd_at = _struct_mod.unpack_from(endian + "HI", data, 2)
+    if magic != 42 or ifd_at + 2 > len(data):
+        raise EvalError(f"{name}: سربرگ TIFF خراب است")
+    count = _struct_mod.unpack_from(endian + "H", data, ifd_at)[0]
+    if ifd_at + 2 + count * 12 > len(data):
+        raise EvalError(f"{name}: فهرست برچسب TIFF بریده است")
+    type_size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1,
+                 8: 2, 9: 4, 10: 8, 11: 4, 12: 8}
+    type_fmt = {1: "B", 3: "H", 4: "I", 6: "b", 8: "h", 9: "i"}
+    tags = {}
+    for i in range(count):
+        at = ifd_at + 2 + i * 12
+        tag, typ, num = _struct_mod.unpack_from(
+            endian + "HHI", data, at)
+        if typ not in type_size or num < 0:
+            continue
+        size = type_size[typ] * num
+        raw = data[at + 8:at + 12] if size <= 4 else None
+        if raw is None:
+            off = _struct_mod.unpack_from(
+                endian + "I", data, at + 8)[0]
+            raw = data[off:off + size]
+            if len(raw) != size:
+                raise EvalError(f"{name}: برچسب TIFF بریده است")
+        if typ in type_fmt:
+            tags[tag] = list(_struct_mod.unpack(
+                endian + type_fmt[typ] * num, raw[:size]))
+        elif typ == 2:
+            tags[tag] = raw
+    def one(tag, default=None):
+        vals = tags.get(tag)
+        return vals[0] if vals else default
+    width, height = one(256), one(257)
+    bits = one(258, 1)
+    compression = one(259, 1)
+    photometric = one(262, 1)
+    samples = one(277, 1)
+    rows_per_strip = one(278, height or 0) or (height or 0)
+    planar = one(284, 1)
+    predictor = one(317, 1)
+    offsets, byte_counts = tags.get(273), tags.get(279)
+    if (not width or not height or width < 1 or height < 1
+            or bits not in (8, 16) or samples not in (1, 3, 4)
+            or photometric not in (0, 1, 2, 3)
+            or planar not in (1, 2) or not offsets
+            or not byte_counts
+            or len(offsets) != len(byte_counts)):
+        raise EvalError(
+            f"{name}: فقط TIFF خاکستری و پالتی و RGB هشت و "
+            "شانزده‌بیتی پشتیبانی می‌شود")
+    if compression not in (1, 32773):
+        raise EvalError(
+            f"{name}: فشرده‌سازی TIFF نوع {compression} "
+            "پشتیبانی نمی‌شود (فقط بی‌فشرده و PackBits)")
+    strips = []
+    for off, size in zip(offsets, byte_counts):
+        blob = data[off:off + size]
+        if len(blob) != size:
+            raise EvalError(f"{name}: دادهٔ TIFF بریده است")
+        if compression == 32773:      # PackBits RLE
+            out, pos = bytearray(), 0
+            while pos < len(blob):
+                head = blob[pos]
+                pos += 1
+                if head < 128:
+                    out += blob[pos:pos + head + 1]
+                    pos += head + 1
+                elif head > 128:
+                    if pos >= len(blob):
+                        raise EvalError(
+                            f"{name}: دادهٔ PackBits بریده است")
+                    out += bytes([blob[pos]]) * (257 - head)
+                    pos += 1
+            blob = bytes(out)
+        strips.append(blob)
+    dtype = np.uint8 if bits == 8 else np.dtype(endian + "u2")
+    planes = samples if planar == 2 else 1
+    per_plane = -(-height // rows_per_strip)
+    if len(strips) < planes * per_plane:
+        raise EvalError(f"{name}: نوارهای TIFF کم است")
+    rows = []
+    for plane in range(planes):
+        plane_rows = []
+        for s in range(per_plane):
+            blob = strips[plane * per_plane + s]
+            take = min(rows_per_strip, height - s * rows_per_strip)
+            step = samples if planar == 1 else 1
+            need = take * width * step
+            vals = np.frombuffer(blob, dtype=dtype,
+                                 count=need).astype(float)
+            if vals.size != need:
+                raise EvalError(f"{name}: دادهٔ TIFF ناقص است")
+            plane_rows.append(vals.reshape(take, width * step))
+        rows.append(np.vstack(plane_rows))
+    if planar == 2:
+        img = np.stack([r.reshape(height, width) for r in rows],
+                       axis=2)
+    else:
+        img = rows[0].reshape(height, width, samples)
+    if predictor == 2 and width > 1:
+        # horizontal differencing, undone per sample stride
+        flat = img.reshape(height, width * samples)
+        for j in range(samples, width * samples):
+            flat[:, j] = (flat[:, j] + flat[:, j - samples]) \
+                % (256 if bits == 8 else 65536)
+        img = flat.reshape(height, width, samples)
+    if bits == 16:
+        img = img / 257.0
+    if photometric == 3:              # palette index image
+        cmap = tags.get(320)
+        if not cmap or len(cmap) < 3:
+            raise EvalError(f"{name}: پالت TIFF نیست")
+        third = len(cmap) // 3
+        palette = np.array(cmap, dtype=float).reshape(3, third).T
+        palette = palette / 257.0     # palette entries are 16-bit
+        idx = np.clip(img[:, :, 0], 0, third - 1).astype(int)
+        return _image_luminance(palette[idx])
+    if samples >= 3:
+        return _image_luminance(img[:, :, :3])
+    gray = img[:, :, 0]
+    if photometric == 0:              # white is zero
+        gray = 255.0 - gray
+    return gray
+
+
+def _imread_candidates(it, filename):
+    """Search order for a bare file name, MATLAB-style: the
+    current folder first, then the user's addpath folders in
+    order, then Taraz's bundled demo-data folder (ext/data in
+    the source tree, taraz_ext/data in an installed wheel --
+    the same two shapes _ext_module_paths knows).  A name with
+    a directory part is taken as given, never redirected, so a
+    user's own cameraman.tif always wins over the synthetic
+    substitute and a corrupt user file errors instead of being
+    silently masked.  Issue #8."""
+    if os.path.dirname(filename):
+        return [filename]
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands = [filename]
+    cands += [os.path.join(d, filename)
+              for d in (getattr(it, "_path", None) or [])]
+    cands += [os.path.join(here, sub, "data", filename)
+              for sub in ("ext", "taraz_ext")]
+    seen, out = set(), []
+    for cand in cands:
+        key = os.path.abspath(cand)
+        if key not in seen:
+            seen.add(key)
+            out.append(cand)
+    return out
+
+
 def _imread_builtin(it, a):
     """imread(filename): grayscale image file (PGM/PPM P2/P3/
     P5/P6, BMP 8/24/32-bit uncompressed, PNG gray/RGB 8/16-bit
-    non-interlaced) as a double matrix in [0, 255]; colour
-    files convert by ITU-R BT.601 luma. The format is sniffed
-    from the file magic, not the extension."""
+    non-interlaced, TIFF gray/palette/RGB 8/16-bit) as a
+    double matrix in [0, 255]; colour files convert by ITU-R
+    BT.601 luma. The format is sniffed from the file magic,
+    not the extension. A bare name is searched in the current
+    folder, then the addpath folders, then the bundled
+    synthetic demo data (cameraman.tif, coins.png, pout.tif --
+    original Taraz substitutes, not MathWorks files; see
+    ext/data/README-fa.md)."""
     name = "imread"
     if len(a) != 1 or _text_of(a[0]) is None:
         raise EvalError("imread نام فایل می‌خواهد: "
                         "A = imread('img.pgm')")
     filename = _text_of(a[0])
-    try:
-        with open(filename, "rb") as handle:
-            data = handle.read()
-    except OSError as exc:
-        raise EvalError(f"imread: {filename!r} خوانده نشد: "
-                        f"{exc.strerror or exc}")
+    data, last_exc = None, None
+    for cand in _imread_candidates(it, filename):
+        if not os.path.isfile(cand):
+            continue
+        try:
+            with open(cand, "rb") as handle:
+                data = handle.read()
+        except OSError as exc:
+            last_exc = exc
+        break
+    if data is None:
+        if last_exc is not None:
+            raise EvalError(
+                f"imread: {filename!r} خوانده نشد: "
+                f"{last_exc.strerror or last_exc}")
+        raise EvalError(
+            f"imread: {filename!r} یافت نشد (پوشهٔ جاری، "
+            "مسیر addpath و دادهٔ نمایشی همراه تراز جست‌وجو شد)")
     if data[:2] in (b"P2", b"P3", b"P5", b"P6"):
         img = _image_read_pnm(name, data)
     elif data[:2] == b"BM":
         img = _image_read_bmp(name, data)
     elif data[:8] == b"\x89PNG\r\n\x1a\n":
         img = _image_read_png(name, data)
+    elif data[:2] in (b"II", b"MM"):
+        img = _image_read_tiff(name, data)
     else:
         raise EvalError(
             "imread: قالب فایل شناخته نشد؛ PGM و PPM و BMP "
-            "و PNG خاکستری پشتیبانی می‌شود")
+            "و PNG و TIFF خاکستری پشتیبانی می‌شود")
     return np.asarray(img, dtype=float)
 
 
@@ -24708,8 +25012,13 @@ def _set_options(name, args, allow_occurrence=False,
                 f"{name}: گزینه باید رشته باشد: 'rows'، 'stable' یا "
                 "'sorted'" + ("، 'first' یا 'last'"
                               if allow_occurrence else ""))
-        flag = arg.strip().lower()
-        if flag == "treatmissingasdistinct" and allow_missing:
+        # Step 1030 (D5): flag names are exact -- 'Stable',
+        # 'Rows' and ' stable ' raise, as in MATLAB.  Only the
+        # TreatMissingAsDistinct name-value name stays
+        # case-insensitive.
+        flag = arg
+        if flag.lower() == "treatmissingasdistinct" \
+                and allow_missing:
             if pos >= len(args):
                 raise EvalError(
                     f"{name}: TreatMissingAsDistinct=false")
@@ -24760,6 +25069,10 @@ def _set_operand(name, v, rows, missing_equal=False):
     the 1-based linear (or row) index in the operand. Kinds:
     numeric/logical matrices, cellstr, and char strings (each
     character an element)."""
+    if isinstance(v, SparseArray):
+        # Step 1030 (D4): a sparse operand densifies; the
+        # result is full, as in MATLAB.
+        v = v.full()
     if isinstance(v, _GRID):
         if rows:
             raise EvalError(
@@ -24870,7 +25183,7 @@ def _set_operand(name, v, rows, missing_equal=False):
         return {"kind": kind, "items": items,
                 "shape": _matlab_shape(v.shape),
                 "is_row": v.shape[0] == 1, "ncols": v.shape[1],
-                "complex": cx}
+                "complex": cx, "dtype": v.dtype}
     flat = v.ravel(order="F")  # linear indices run column-major
     items = []
     for i, x in enumerate(flat):
@@ -24888,7 +25201,7 @@ def _set_operand(name, v, rows, missing_equal=False):
     shape = _matlab_shape(v.shape)
     return {"kind": kind, "items": items, "shape": shape,
             "is_row": len(shape) == 2 and shape[0] == 1,
-            "ncols": None, "complex": cx}
+            "ncols": None, "complex": cx, "dtype": v.dtype}
 
 
 def _set_groups(items):
@@ -24918,20 +25231,74 @@ def _set_ordered(groups, order):
     return sorted(groups, key=lambda g: g["first"][2])
 
 
-def _set_result(kind, values, row, rows, ncols, empty_shape=None,
-                proto=None, complex_=False):
-    """Pack result values: rows mode is a matrix of rows, cellstr
-    is always a column cell (MATLAB), char a string, numeric and
-    logical follow the row/column rule of the caller."""
+def _set_dtype(left, right=None):
+    """Result numeric class (step 1030, D3): one operand, or the
+    same class on both sides, keeps that class (single, int8,
+    uint8, int16, ...).  A mixed-class pair widens to double
+    (complex double when either side is complex) -- a labelled
+    remainder: MATLAB promotes some mixed pairs to the integer
+    or single class instead."""
+    ld = left.get("dtype")
+    if right is None:
+        return ld
+    rd = right.get("dtype")
+    if ld == rd:
+        return ld
+    if ld is not None and rd is not None and (
+            np.issubdtype(ld, np.complexfloating)
+            or np.issubdtype(rd, np.complexfloating)):
+        return np.dtype(complex)
+    return np.dtype(float)
+
+
+def _set_pack(values, dtype, row, rows, ncols, empty_shape=None,
+              complex_=False):
+    """Pack numeric/logical result values in dtype (step 1030,
+    D3), with MATLAB integer saturation: values are held as
+    float/complex in the operand items, so clip to the integer
+    range instead of wrapping on cast."""
+    if dtype is None:
+        dtype = np.dtype(complex if complex_ else float)
     if rows:
-        dtype = bool if kind == "logical" else \
-            complex if complex_ else float
         if not values:
             return np.empty((0, ncols), dtype=dtype)
-        return np.array([list(r) for r in values], dtype=dtype)
+        mat = [list(r) for r in values]
+    elif not values and empty_shape is not None:
+        return np.empty(empty_shape, dtype=dtype)
+    elif row:
+        mat = [list(values)]
+    else:
+        mat = [[v] for v in values]
+    if np.issubdtype(dtype, np.integer):
+        info = np.iinfo(dtype)
+        mat = [[min(max(float(x), info.min), info.max)
+                for x in r] for r in mat]
+    if mat:
+        shape = (len(mat), len(mat[0]))
+    elif rows:
+        shape = (0, ncols)
+    else:
+        shape = (0, 1)  # empty column result
+    return np.array(mat, dtype=dtype).reshape(shape)
+
+
+def _set_result(kind, values, row, rows, ncols, empty_shape=None,
+                proto=None, complex_=False, dtype=None):
+    """Pack result values: rows mode is a matrix of rows, char a
+    string, and cellstr, string, numeric and logical all follow
+    the row/column rule of the caller (step 1030, D1: a row
+    cellstr input gives a row result; an empty cellstr result
+    stays 0x0)."""
+    if rows:
+        return _set_pack(values, dtype, row, rows, ncols,
+                         empty_shape, complex_)
     if kind == "char":
         return "".join(values)
     if kind == "cellstr":
+        if not values:
+            return CellArray([])
+        if row:
+            return CellArray([list(values)])
         return CellArray([[s] for s in values])
     if kind == "categorical":
         cats = proto.cats if proto is not None else tuple(
@@ -24946,13 +25313,8 @@ def _set_result(kind, values, row, rows, ncols, empty_shape=None,
         if row:
             return cls([list(values)])
         return cls([[v] for v in values])
-    dtype = bool if kind == "logical" else \
-        complex if complex_ else float
-    if not values and empty_shape is not None:
-        return np.empty(empty_shape, dtype=dtype)
-    if row:
-        return np.array([values], dtype=dtype).reshape(1, -1)
-    return np.array(values, dtype=dtype).reshape(-1, 1)
+    return _set_pack(values, dtype, row, rows, ncols,
+                     empty_shape, complex_)
 
 
 def _index_column(indices):
@@ -24999,7 +25361,8 @@ def _unique_builtin(it, a):
     result = _set_result(op["kind"], values, op["is_row"],
                          opts["rows"], op["ncols"], empty_shape,
                          op.get("proto"),
-                         complex_=op.get("complex", False))
+                         complex_=op.get("complex", False),
+                         dtype=_set_dtype(op))
     ia = _index_vector([g[pick][3] for g in ordered], legacy)
     place = {id(g): i + 1 for i, g in enumerate(ordered)}
     group_of = {}
@@ -25098,13 +25461,14 @@ def _set_binary_builtin(name):
         elif len(kinds) == 1:
             kind = left["kind"]
         elif kinds == {"char", "cellstr"}:
-            # Step 381 (D2): documented combination; the result
-            # is a column cellstr, as for cellstr alone.
+            # Documented combination; the result is a cellstr
+            # following the same orientation rule as cellstr
+            # alone (step 1030, D1 -- step 381 pinned it column).
             kind = "cellstr"
         elif kinds == {"cellstr", "string"}:
-            # Step 381 (D2): documented combination; the result
-            # is a string array, column (the cellstr side pins
-            # the orientation).  Cellstr sortkeys are plain
+            # Documented combination; the result is a string
+            # array following the same orientation rule
+            # (step 1030, D1).  Cellstr sortkeys are plain
             # strings while string sortkeys are (missing, text)
             # tuples, so lift the cellstr side to the tuple form
             # or the sorted order cannot compare them.
@@ -25130,7 +25494,16 @@ def _set_binary_builtin(name):
         # entries: (group, source) in stable order; the result
         # value and ia/ib come from the first occurrence, or the
         # last under 'legacy' (pre-R2012b)
-        if name == "union":
+        if name == "union" and legacy:
+            # Step 1030 (D6): pre-R2012b union sources common
+            # elements from B -- ia holds only the A-only
+            # groups, ib every B group, both at their last
+            # occurrence (pick below), in 'rows' mode too.
+            entries = [(g, "a") for g in a_groups
+                       if g["key"] is None
+                       or g["key"] not in b_by_key] + [
+                (g, "b") for g in b_groups]
+        elif name == "union":
             entries = [(g, "a") for g in a_groups] + [
                 (g, "b") for g in b_groups
                 if g["key"] is None or g["key"] not in a_by_key]
@@ -25153,10 +25526,14 @@ def _set_binary_builtin(name):
                              key=lambda e: e[0]["first"][2])
         pick = "last" if legacy else "first"
         values = [g[pick][1] for g, _src in entries]
-        # Step 381 (D3): setdiff follows the same documented
-        # rule as the other binary ops -- C is a row only when
-        # both inputs are row vectors.
-        row = left["is_row"] and right["is_row"]
+        # Step 1030 (D2): setdiff's C is a row iff A is a row
+        # vector; intersect, union and setxor need both inputs
+        # row.  (Step 381's comment claimed setdiff shared the
+        # both-row rule; documented MATLAB says otherwise.)
+        if name == "setdiff":
+            row = left["is_row"]
+        else:
+            row = left["is_row"] and right["is_row"]
         if legacy and name == "union" and (
                 not left["items"] or not right["items"]) and (
                 left["is_row"] or right["is_row"]):
@@ -25164,8 +25541,6 @@ def _set_binary_builtin(name):
             # input and a row-vector other side stayed a row;
             # that change is what 'legacy' exists to undo.
             row = True
-        if kinds == {"cellstr", "string"}:
-            row = False
         empty_shape = (0, 0) if left["shape"] == (0, 0) \
             and right["shape"] == (0, 0) else None
         _proto = left.get("proto") or right.get("proto")
@@ -25182,15 +25557,24 @@ def _set_binary_builtin(name):
             kind, values, row, opts["rows"], left["ncols"],
             empty_shape, _proto,
             complex_=bool(left.get("complex")
-                          or right.get("complex")))
+                          or right.get("complex")),
+            dtype=_set_dtype(left, right)
+            if kind in ("num", "logical") else None)
+        # Step 1030 (D6): legacy union's index vectors follow
+        # C's orientation in element mode; in 'rows' mode they
+        # stay legacy row vectors.
+        index_row = legacy
+        if legacy and name == "union" and not opts["rows"]:
+            index_row = row
         ia = _index_vector([g[pick][3] for g, src in entries
-                            if src in ("a", "ab")], legacy)
+                            if src in ("a", "ab")], index_row)
         if name == "setdiff":
             return _multi_out(it, [result, ia])
         ib = _index_vector([
             (b_by_key[g["key"]][pick][3] if src == "ab"
              else g[pick][3])
-            for g, src in entries if src in ("b", "ab")], legacy)
+            for g, src in entries if src in ("b", "ab")],
+            index_row)
         return _multi_out(it, [result, ia, ib])
     return run
 
@@ -25831,7 +26215,9 @@ def _ismember_builtin(it, a):
     while pos < len(rest):
         arg = rest[pos]
         pos += 1
-        flag = arg.strip().lower() if isinstance(arg, str) else ""
+        # Step 1030 (D5): flag names exact ('Rows' raises);
+        # only TreatMissingAsDistinct is case-insensitive.
+        flag = arg if isinstance(arg, str) else ""
         if flag == "rows" and not rows:
             rows = True
         elif flag == "legacy" and not legacy:
@@ -25839,7 +26225,7 @@ def _ismember_builtin(it, a):
             # Locb holds the highest index in B, and the flag
             # combines with 'rows'.
             legacy = True
-        elif flag == "treatmissingasdistinct":
+        elif flag.lower() == "treatmissingasdistinct":
             if pos >= len(rest):
                 raise EvalError(
                     "ismember: TreatMissingAsDistinct=false")
@@ -29533,7 +29919,8 @@ def _residue_builtin(it, a):
     """[r, p, k, e] = residue(b, a): partial-fraction expansion of
     b(s)/a(s) = sum r(i)/(s - p(i))^e(i) + k(s), poles p, residues
     r and multiplicity orders e as columns, direct term k a row
-    (empty when deg b < deg a). Repeated poles give the
+    of length length(b) - length(a) + 1, a zero direct term kept
+    (empty when length(b) < length(a)). Repeated poles give the
     higher-order terms in MATLAB's order. The inverse
     [b, a] = residue(r, p, k[, e]) rebuilds the ratio; a scalar
     fourth (or, with three outputs, third) argument is the
@@ -29573,9 +29960,19 @@ def _residue_builtin(it, a):
             return _multi_out(it, [k.reshape(1, -1),
                                    np.array([[1.0]])])
         b, den = _signal.invres(r, p, k, tol=tol or 1e-3)
-        nz = np.flatnonzero(np.abs(b) > 1e-12 * max(
-            1.0, float(np.max(np.abs(b))) if len(b) else 1.0))
-        b = b[nz[0]:] if len(nz) else b[-1:]
+        # The rebuilt numerator keeps its full length, leading
+        # zeros included: length(b) = length(a) - 1 + length(k)
+        # for a nonempty direct term (residue([2], [5], [0])
+        # rebuilds b = [0 2], not [2]) and length(b) = length(a)
+        # - 1 for an empty one (a zero sum of residues still
+        # gives the leading zero).  scipy trims those zeros;
+        # restore them so forward and inverse round-trip
+        # (fuzz1021 D2).
+        nb = len(den) + len(k) - 1 if len(k) else len(den) - 1
+        if len(b) < nb:
+            padded = np.zeros(nb, dtype=np.result_type(b, float))
+            padded[nb - len(b):] = b
+            b = padded
         return _multi_out(it, [
             _maybe_real(np.asarray(b)).reshape(1, -1),
             _maybe_real(np.asarray(den)).reshape(1, -1)])
@@ -29584,6 +29981,19 @@ def _residue_builtin(it, a):
     if not np.any(den):
         raise EvalError("residue: مخرج نمی‌تواند صفر باشد")
     r, p, k = _signal.residue(b, den, tol=tol or 1e-3)
+    # Documented length(k) = length(b) - length(a) + 1 whenever
+    # length(b) >= length(a), so a zero direct term is kept:
+    # residue([0 2], [1 -5]) gives k = [0], not [] (fuzz1021 D2).
+    # scipy trims leading zeros of k; restore them by left-padding.
+    # Padding only, never truncation: a denominator with leading
+    # zeros can make scipy's k longer than the formula, and that
+    # unverified corner keeps its current behaviour.
+    nk = len(b) - len(den) + 1
+    if nk > len(k):
+        padded = np.zeros(nk, dtype=np.result_type(k, float))
+        if len(k):
+            padded[nk - len(k):] = k
+        k = padded
     # MATLAB orders pole groups by descending multiplicity
     # (repeated poles first, e.g. residue([1 1 1], [1 -5 8 -4])
     # gives p = [2; 2; 1]); scipy returns singles first.
@@ -33844,9 +34254,10 @@ def _fftshift_builtin(name):
 
 def _conv_builtin(it, a):
     """conv(u, v[, shape]): convolution of two vectors. shape is
-    'full' (default, length m+n-1), 'same' (central part, length of
-    u) or 'valid' (only where v fully overlaps u). The result is a
-    column only when both inputs are columns, else a row."""
+    'full' (default, length m+n-1), 'same' (central part, same size
+    as u, orientation included) or 'valid' (only where v fully
+    overlaps u). The 'full'/'valid' result is a column only when
+    both inputs are columns, else a row."""
     if len(a) not in (2, 3):
         raise EvalError(
             "conv دو یا سه ورودی می‌خواهد: w = conv(u, v) یا "
@@ -33887,6 +34298,11 @@ def _conv_builtin(it, a):
         out = full[start:start + max(u.size - v.size + 1, 0)]
     else:
         out = full
+    if shape == "same":
+        # Documented 'same' is the central part of the same size as
+        # u, so a column u keeps a column result even when v is a
+        # row (fuzz1021 D1).
+        return out.reshape(u.shape)
     both_col = u.shape[1] == 1 and v.shape[1] == 1 \
         and not (u.shape[0] == 1 and v.shape[0] == 1)
     return out.reshape(-1, 1) if both_col else out.reshape(1, -1)
@@ -38581,11 +38997,26 @@ def _hsv_to_rgb(p):
     return out
 
 
+def _unit_image(img):
+    """Image on the [0, 1] scale: values above 1 are read as
+    the 0..255 double scale Taraz's imread returns (and as
+    uint8-class data, which _img_real has already floated),
+    so graythresh/imbinarize on an imread result behave as
+    they do on MATLAB's uint8.  Issue #8: without this,
+    graythresh(imread('coins.png')) clipped every pixel to
+    bin 255 and returned level 0.  In-unit input is returned
+    untouched, so every [0, 1] contract is unchanged."""
+    img = np.asarray(img, dtype=float)
+    if img.size and img.max() > 1.0:
+        return img / 255.0
+    return img
+
+
 def _otsu_level(img):
     """(level, effectiveness) by Otsu on 256 bins over the
     double range [0, 1]; tied maxima are averaged, as
     MATLAB's graythresh does."""
-    x = np.clip(img.ravel(), 0.0, 1.0)
+    x = np.clip(_unit_image(img).ravel(), 0.0, 1.0)
     bins = np.minimum((x * 256).astype(int), 255)
     counts = np.bincount(bins, minlength=256).astype(float)
     p = counts / counts.sum()
@@ -38745,7 +39176,7 @@ def _color_builtin(name):
                     level = float(t.ravel()[0])
             else:
                 level, _ = _otsu_level(m)
-            return m > level
+            return _unit_image(m) > level
 
         if name in ("immse", "psnr"):
             if not 2 <= len(a) <= 3 or name == "immse" \
@@ -39061,7 +39492,7 @@ def _colorconv_builtin(name):
                 level, em = _otsu_level(m)
                 return _multi_out(it, [
                     np.array([[level]]), np.array([[em]])])
-            x = np.clip(m.ravel(), 0.0, 1.0)
+            x = np.clip(_unit_image(m).ravel(), 0.0, 1.0)
             bins = np.minimum((x * 256).astype(int), 255)
             counts = np.bincount(
                 bins, minlength=256).astype(float)
@@ -53217,6 +53648,13 @@ def _imgeom_builtin(name):
                     raise EvalError(
                         "imnoise: پارامترها اسکالرند")
             params = [float(p[0]) for p in params]
+            # 0..255 double scale (the imread contract, issue
+            # #8): noise parameters are unit-scale, so work in
+            # [0, 1] and map back instead of clipping the whole
+            # image to 1.  Integer classes arrive already
+            # normalised by ext_compat329 and are untouched.
+            scale = 255.0 if img.size and img.max() > 1.0 else 1.0
+            img = img / scale
             shape = img.shape
             count = int(np.prod(shape))
             if kind == "gaussian":
@@ -53264,6 +53702,7 @@ def _imgeom_builtin(name):
             if type(raw) is np.ndarray and raw.dtype == bool:
                 out = out > 0.5
                 return out[:, :, 0] if was2d else out
+            out = out * scale
             return out[:, :, 0] if was2d else out
 
         if name == "wiener2":
@@ -79567,7 +80006,7 @@ BUILTIN_HELP = {
              "فیلترهای موجک به‌صورت بردار سطری: LoD و HiD تجزیه و LoR و HiR بازسازی (وارون ترتیبی فیلترهای تجزیه)؛ ورودی دوم 'd' فقط جفت تجزیه و 'r' فقط جفت بازسازی را می‌دهد.\n"
              "مثال: [LoD, HiD, LoR, HiR] = wfilters('db2')",
     "imread": "A = imread('img.pgm')\n"
-             "تصویر خاکستری را ماتریس double در بازهٔ 0 تا 255 می‌خواند؛ قالب از جادوی فایل شناخته می‌شود نه پسوند: PGM و PPM (P2 و P3 و P5 و P6) و BMP بی‌فشردهٔ ۸ و ۲۴ و ۳۲ بیتی و PNG خاکستری و رنگی ۸ و ۱۶ بیتی بی‌درهم‌تنیدگی. فایل رنگی با روشنایی ITU-R BT.601 خاکستری می‌شود و maxval هر PNM به 255 مقیاس می‌شود.\n",
+             "تصویر خاکستری را ماتریس double در بازهٔ 0 تا 255 می‌خواند؛ قالب از جادوی فایل شناخته می‌شود نه پسوند: PGM و PPM (P2 و P3 و P5 و P6) و BMP بی‌فشردهٔ ۸ و ۲۴ و ۳۲ بیتی و PNG خاکستری و رنگی ۸ و ۱۶ بیتی بی‌درهم‌تنیدگی و TIFF خاکستری و پالتی و RGB هشت و شانزده‌بیتی بی‌فشرده یا PackBits. فایل رنگی با روشنایی ITU-R BT.601 خاکستری می‌شود و maxval هر PNM به 255 مقیاس می‌شود. نام بی‌پوشه نخست در پوشهٔ جاری، سپس در مسیر addpath و سرانجام در دادهٔ نمایشی همراه تراز جست‌وجو می‌شود؛ cameraman.tif و coins.png و pout.tif همراه، جایگزین مصنوعی خود ترازند نه فایل MathWorks و فایل خود کاربر همیشه مقدم است.\n",
     "imwrite": "imwrite(A, 'img.pgm')  یا  imwrite(A, 'img', 'png')\n"
              "ماتریس خاکستری را می‌نویسد؛ مقدارهای در [0,1] تصویر double متلب‌اند و در 255 ضرب می‌شوند و بقیه به [0,255] بریده و گرد می‌شوند. قالب از پسوند یا ورودی سوم است: 'pgm' و 'ppm' و 'bmp' (۸ بیتی با پالت خاکستری) و 'png' (خاکستری ۸ بیتی).\n",
     "imfilter": "B = imfilter(A, ones(3)/9, 'replicate')  یا  B = imfilter(A, h, 'full', 'conv')\n"
@@ -83194,9 +83633,10 @@ def _cum_builtin(name):
     """cumsum/cumprod(A[, dim][, 'omitnan'|'includenan'|'reverse']):
     cumulative along dim (default: first non-singleton dimension,
     as MATLAB), one numpy accumulate -- vectorized, no loop.
-    'omitnan' carries the running value through a NaN position
-    (the identity element before the first non-NaN), as MATLAB
-    does: cumsum([1 NaN 3], 'omitnan') is [1 1 4]."""
+    'omitnan' ignores NaN: the running value stands at the NaN
+    position itself (the identity 0/1 when NaN leads), as the
+    MathWorks cumsum example documents (step 1015, closing the
+    step-1007 defect D1; before, NaN was written at the slot)."""
     def run(it, a):
         if a and isinstance(a[0], ChebfunObject):
             if name != "cumsum" or len(a) > 1:
@@ -83260,10 +83700,10 @@ def _cum_builtin(name):
         if omitnan and work.size:
             bad = _nan_mask(work)
             fill = 0 if name == "cumsum" else 1
-            # Filling NaN with the identity element already gives
-            # MATLAB's result at the NaN position: the running
-            # value carried through (identity before the first
-            # non-NaN). Do not put NaN back there.
+            # step 1015: the filled identity makes the running
+            # value stand at the NaN position (identity when
+            # leading) -- MATLAB semantics; no NaN is written
+            # back over the slot
             out = accumulate(np.where(bad, fill, work))
         else:
             out = accumulate(work)
@@ -83280,7 +83720,10 @@ def _cum_builtin(name):
 # an odd window centres on the current element, an even window on
 # the current and previous elements, [kb kf] reaches kb back and
 # kf forward; endpoints shrink by default, or discard / fill
-# (NaN, except +Inf for movmin and -Inf for movmax) / a numeric
+# (NaN for every mov* -- step 1015: movmin/movmax once padded
+# with +Inf/-Inf, which hid the fill from 'includenan'; under
+# their omit-by-default the NaN pad is dropped and the result
+# is unchanged) / a numeric
 # fill value; movmin/movmax and cummin/cummax omit NaN by
 # default, the rest include it; movstd/movvar take the weight w
 # (0: divide by count-1, 1: by count) before dim.  'SamplePoints'
@@ -83619,8 +84062,10 @@ def _mov_builtin(name):
                 starts = range(n)
                 pad_left, pad_right = kb, kf
                 if endpoints == "fill":
-                    fill_value = np.inf if name == "movmin" else \
-                        -np.inf if name == "movmax" else np.nan
+                    # step 1015 (defect D2): 'fill' pads NaN for
+                    # movmin/movmax too, so 'includenan' poisons
+                    # endpoint windows as documented
+                    fill_value = np.nan
                 elif endpoints == "shrink":
                     fill_value = np.nan
                 else:
