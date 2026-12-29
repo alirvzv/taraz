@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taraz-ie"  # "taraz" on PyPI belongs to an unrelated accounting engine (checked 2026-12-22); console script stays `taraz`
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 description = "تراز — MATLAB successor prototype for Industrial Engineering (MATLAB-like syntax, IE toolbox)"
 readme = "README-public.md"
 requires-python = ">=3.10"

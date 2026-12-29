@@ -356,7 +356,7 @@ class TestAotPsi29_763(unittest.TestCase):
         # the interpreter and its exact
         # answers.
         self.check("r=psi(0,2);", path="interpreter")
-        self.check("r=psi(82,2);", path="interpreter")
+        self.check("r=psi(85,2);", path="interpreter")
         self.check("r=psi(29,2);")  # compiled since step 763
         self.check("r=psi(28,2);")  # compiled since step 759
         self.check("r=psi(27,2);")  # compiled since step 755
