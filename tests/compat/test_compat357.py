@@ -329,7 +329,12 @@ class TestD7DateshiftDow(unittest.TestCase):
         for args, want in cases.items():
             got = val(f"x=dateshift(datetime(2023,1,15,6,13,4),"
                       f"'dayofweek',{args});")[0, 0]
-            self.assertEqual(got, dn(want), args)
+            # step 1061 (fuzz1057 D4): the time of day is
+            # preserved, as MathWorks documents; this pin once
+            # expected midnight
+            self.assertEqual(
+                got, dn(want) + (6 * 3600 + 13 * 60 + 4) / 86400,
+                args)
 
     def test_default_next_and_numeric_rule_kept(self):
         self.assertEqual(
@@ -369,8 +374,11 @@ class TestOldFormsKept(unittest.TestCase):
         self.assertEqual(e["nm"].data[0][0], "Thursday")
         self.assertEqual(
             val("x=posixtime(datetime(1970,1,2));")[0, 0], 86400)
-        with self.assertRaises(mr.EvalError):
-            env("x=datetime(2026,13,1);")
+        # step 1061 (fuzz1057 D1): out-of-range components
+        # normalize into adjacent units, as documented; this
+        # pin once expected an error
+        self.assertEqual(val("x=datenum(datetime(2026,13,1));")
+                         [0, 0], dn(datetime.date(2027, 1, 1)))
         with self.assertRaises(mr.EvalError):
             env("x=duration(1,2);")
 

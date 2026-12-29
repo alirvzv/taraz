@@ -106,13 +106,28 @@ def register(H):
         return np.array(flat, dtype=float).reshape(arr.shape)
 
     def round_(it, a):
-        if len(a) not in (1, 2, 3):
+        if len(a) not in (1, 2, 3, 4, 5):
             raise EvalError(
-                "round یک تا سه ورودی می‌خواهد: "
-                "B = round(A, n, 'significant')")
+                "round یک تا پنج ورودی می‌خواهد: "
+                "B = round(A, n, 'significant', "
+                "TieBreaker=\"even\")")
+        if isinstance(a[0], _mr.DurationArray):
+            # step 1061 (fuzz1057 D2): round(duration[, unit])
+            # is the core's documented form
+            return ORIG["round"](it, a)
         numeric("round", a[0])
+        # Step 1056: a TieBreaker pair (name=value desugars to
+        # 'TieBreaker', direction) is the core's documented
+        # form; delegate the whole call, type included.
+        if any((text_of(v) or "").strip().lower() == "tiebreaker"
+               for v in a[1:]):
+            return ORIG["round"](it, a)
         if len(a) < 3:
             return ORIG["round"](it, a)
+        if len(a) > 3:
+            raise EvalError(
+                "round: ورودی چهارم فقط جفت TieBreaker است: "
+                "round(A, n, 'significant', TieBreaker=\"even\")")
         kind = text_of(a[2])
         if kind is None or kind.strip().lower() not in (
                 "significant", "decimals"):
@@ -136,6 +151,9 @@ def register(H):
     def abs_(it, a):
         if len(a) != 1:
             raise EvalError("abs یک ورودی می‌خواهد: B = abs(A)")
+        if isinstance(a[0], _mr.DurationArray):
+            # step 1061 (fuzz1057 D2): abs(duration) is core
+            return ORIG["abs"](it, a)
         numeric("abs", a[0])
         return ORIG["abs"](it, a)
 
@@ -223,8 +241,11 @@ def register(H):
             "صورت سه‌ورودی round(A, n, 'significant') به n رقم "
             "معنادار و round(A, n, 'decimals') به n رقم پس از "
             "ممیز گرد می‌کند؛ در 'significant' مقدار n صحیح "
-            "مثبت است. مثال: round(123.456, 2, 'significant')",
-            arity=(-3, 1)),
+            "مثبت است. TieBreaker جهت شکستن تساوی دقیق است: "
+            "'fromzero' (پیش‌فرض) و 'tozero' و 'even' و 'odd' "
+            "و 'plusinf' و 'minusinf'. مثال: "
+            "round(2.5, TieBreaker=\"even\")",
+            arity=(-5, 1)),
         "abs": entry(
             "abs", abs_,
             "ورودی رشته‌ای خطاست، نه نشت خام پایتون."),

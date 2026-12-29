@@ -17,7 +17,8 @@ on this machine (`which octave` empty, 2026-12-29), so no Octave
 oracle.
 
 TestIndexingGreen pins correct behaviour.  TestIndexingDefects1031
-pins D1-D4 as expectedFailure; lane 2 may not patch product code:
+pinned D1-D4 as expectedFailure until step 1035 (lane 1) closed
+all four in mr.py; the same fuzz script then read 0 mismatches:
   D1 scalar trailing-singleton subscripts error: A=[1 2;3 4];
      A(2,1,1) errors although trailing dimensions are singleton and
      MATLAB returns 3 (A(:,:,1) and A(1:2,1:2,1) work); assignment
@@ -109,29 +110,24 @@ class TestIndexingGreen(unittest.TestCase):
 
 
 class TestIndexingDefects1031(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d1_trailing_scalar_read(self):
         assert_arr(self, "A=[1 2;3 4]; x=A(2,1,1)", [[3]])
         assert_arr(self, "A=[1 2;3 4]; x=A(2,1,1,1)", [[3]])
         assert_arr(self, "A=[1 2;3 4]; x=A(end,end,end)", [[4]])
 
-    @unittest.expectedFailure
     def test_d1_trailing_scalar_assign(self):
         assert_arr(self, "A=[1 2;3 4]; A(2,1,1)=99; x=A(2,1)", [[99]])
 
-    @unittest.expectedFailure
     def test_d2_logical_empty_orientation(self):
         assert_arr(self, "A=[1 2 3]; x=size(A(A>10))", [[1, 0]])
         assert_arr(self, "A=[1 2 3]; x=size(A([false false false]))",
                    [[1, 0]])
 
-    @unittest.expectedFailure
     def test_d3_find_multioutput_orientation(self):
         assert_arr(self, "[r,c,v]=find([0 5 0 7]); x=[size(r) size(c) size(v)]",
                    [[1, 2, 1, 2, 1, 2]])
         assert_arr(self, "[r,c]=find([0 0]); x=size(r)", [[1, 0]])
 
-    @unittest.expectedFailure
     def test_d4_inf_index_raw_leak(self):
         with self.assertRaises(mr.EvalError):
             val("A=[1 2 3]; x=A(Inf)")

@@ -680,6 +680,12 @@ def register(H):
             raise EvalError("cellstr یک ورودی می‌گیرد: "
                             "cellstr(x)")
         v = a[0]
+        if isinstance(v, (_mr.CharArray, _mr.DateTimeArray,
+                          _mr.DurationArray,
+                          _mr.CalendarDurationArray)):
+            # step 1061 (fuzz1057 D5/D6): char-matrix rows and
+            # date/time texts are the core's documented form
+            return ORIG["cellstr"](it, a)
         if isinstance(v, str):
             if v == "":
                 return CellArray([[""]])

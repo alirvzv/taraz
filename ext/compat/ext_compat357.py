@@ -272,11 +272,11 @@ def register(H):
         2: "mm/dd/yy", 3: "mmm", 4: "m", 5: "mm", 6: "mm/dd",
         7: "dd", 8: "ddd", 9: "d", 10: "yyyy", 11: "yy",
         12: "mmmyy", 13: "HH:MM:SS", 14: "HH:MM:SS PM",
-        15: "HH:MM", 16: "HH:MM PM", 17: "QQ-YY", 18: "QQ",
+        15: "HH:MM", 16: "HH:MM PM", 17: "QQ-yy", 18: "QQ",
         19: "dd/mm", 20: "dd/mm/yy",
         21: "mmm.dd,yyyy HH:MM:SS", 22: "mmm.dd,yyyy",
         23: "mm/dd/yyyy", 24: "dd/mm/yyyy", 25: "yy/mm/dd",
-        26: "yyyy/mm/dd", 27: "QQ-YYYY", 28: "mmmyyyy",
+        26: "yyyy/mm/dd", 27: "QQ-yyyy", 28: "mmmyyyy",
         29: "yyyy-mm-dd", 30: "yyyymmddTHHMMSS",
         31: "yyyy-mm-dd HH:MM:SS"}
 
@@ -738,7 +738,9 @@ def register(H):
                 texts.append(format_legacy(x, fmt))
         if single:
             return texts[0]
-        return CellArray([[t] for t in texts])
+        # step 1061 (fuzz1057 D5): a vector datestr is a char
+        # matrix, one row per date, not a cellstr column
+        return _mr.CharArray(texts)
 
     # ------------------------------------------------------- D2
     def datetime_fn(it, a):
@@ -890,14 +892,14 @@ def register(H):
                     if any(v != int(v)
                            for v in (y, mo, d, hh, mi)):
                         err(name, "مؤلفه‌ها صحیح‌اند جز ثانیه")
-                    if not 1 <= mo <= 12 or not 1 <= d \
-                            <= month_last(int(y), int(mo)) \
-                            or not 0 <= hh <= 23 \
-                            or not 0 <= mi <= 59 \
-                            or not 0 <= ss < 61:
-                        err(name, "تاریخ نامعتبر است")
-                    row.append(serial_ymd(int(y), int(mo),
-                                          int(d))
+                    # step 1061 (fuzz1057 D1): out-of-range
+                    # components normalize into adjacent units
+                    # here too, fractional seconds included;
+                    # unlike datenum, month < 1 rolls back
+                    y, mo, d = int(y), int(mo), int(d)
+                    y += (mo - 1) // 12
+                    mo = (mo - 1) % 12 + 1
+                    row.append(serial_ymd(y, mo, 1) + (d - 1)
                                + (hh * 3600 + mi * 60 + ss)
                                / 86400)
                 rows.append(row)
@@ -1492,28 +1494,32 @@ def register(H):
                         row.append(np.nan)
                         continue
                     base = math.floor(x)
+                    # step 1061 (fuzz1057 D4): the time of day
+                    # is preserved, not dropped to midnight
+                    frac = x - base
                     y, mo, d = from_serial(base)[:3]
                     cur = civil_weekday(y, mo, d) + 1
                     if rules is not None:
                         back = (cur - next(iter(targets))) % 7
                         row.append(float(
                             base - back
-                            + 7 * int(rules[i, j])))
+                            + 7 * int(rules[i, j])) + frac)
                     elif rule == "next":
                         delta = min((t - cur) % 7
                                     for t in targets)
-                        row.append(float(base + delta))
+                        row.append(float(base + delta) + frac)
                     elif rule == "previous":
                         delta = min((cur - t) % 7
                                      for t in targets)
-                        row.append(float(base - delta))
+                        row.append(float(base - delta) + frac)
                     else:
                         fwd = min((t - cur) % 7 for t in targets)
                         back = min((cur - t) % 7
                                    for t in targets)
                         row.append(float(base + fwd
                                          if fwd <= back
-                                         else base - back))
+                                         else base - back)
+                                   + frac)
                 rows.append(row)
             return make_datetime(rows, dt.fmt, tz_of(dt),
                                  ncols=shape[1])

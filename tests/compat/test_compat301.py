@@ -157,20 +157,28 @@ class TestGriddedVOnly301(unittest.TestCase):
         np.testing.assert_allclose(
             val("F=griddedInterpolant([1 2;3 4]);"
                 "x=F(1.5,1.5);"), [[2.5]])
-        # meshgrid order: x is the column, y the row
+        # ndgrid order (step 1066, D1 of fuzz1062): the
+        # default grid is 1:size(V,i) per dimension, so
+        # x runs down the rows and y across the columns;
+        # V(i,j)=3(i-1)+j gives F(3,2)=8 by extrapolation
         np.testing.assert_allclose(
             val("F=griddedInterpolant([1 2 3;4 5 6]);"
-                "x=F(3,2);"), [[6]])
+                "x=F(3,2);"), [[8]])
+        np.testing.assert_allclose(
+            val("F=griddedInterpolant([1 2 3;4 5 6]);"
+                "x=F(2,3);"), [[6]])
         np.testing.assert_allclose(
             val("F=griddedInterpolant([10 20 30]);"
                 "x=F(1.5);"), [[15]])
+        # ndgrid V-only 3-D: F(2,1,2) is V(2,1,2)=7
         np.testing.assert_allclose(
             val("F=griddedInterpolant("
                 "cat(3,[1 2;3 4],[5 6;7 8])); x=F(2,1,2);"),
-            [[6]])
+            [[7]])
+        # ndgrid: nearest node to (1.4,1.6) is (1,2), V(1,2)=2
         np.testing.assert_allclose(
             val("F=griddedInterpolant([1 2;3 4],'nearest');"
-                "x=F(1.4,1.6);"), [[3]])
+                "x=F(1.4,1.6);"), [[2]])
         got = val("F=griddedInterpolant([10;20;30],"
                   "'linear','none'); x=F(4);")
         self.assertTrue(np.isnan(got[0, 0]))
@@ -182,14 +190,15 @@ class TestGriddedND301(unittest.TestCase):
         gx = np.array([0., 1, 3])
         gy = np.array([0., 2])
         gz = np.array([-1., 0.5, 2])
-        V = rng.normal(0, 2, (2, 3, 3))  # axes (y, x, z)
+        # ndgrid axes (x, y, z), step 1066 (D1 of fuzz1062)
+        V = rng.normal(0, 2, (3, 2, 3))
         # build V in Taraz via cat over z pages
         pages = (f"cat(3,{fmt(V[:, :, 0])},{fmt(V[:, :, 1])},"
                  f"{fmt(V[:, :, 2])})")
         src = (f"F=griddedInterpolant({{{fmt(gx)},{fmt(gy)},"
                f"{fmt(gz)}}},{pages}); x=F(0.7,1.1,0.2);")
         ref = RegularGridInterpolator(
-            (gy, gx, gz), V)([[1.1, 0.7, 0.2]])
+            (gx, gy, gz), V)([[0.7, 1.1, 0.2]])
         np.testing.assert_allclose(val(src), ref.reshape(1, 1),
                                    atol=1e-12)
         # exact corner and the fuzz298 symmetric case
@@ -198,7 +207,7 @@ class TestGriddedND301(unittest.TestCase):
                 "cat(3,[1 2;3 4],[5 6;7 8]));"
                 "x=F(0.5,0.5,0.5);"), [[4.5]])
         np.testing.assert_allclose(
-            val("V=zeros(2,3,2); V(1,3,2)=12;"
+            val("V=zeros(3,2,2); V(3,1,2)=12;"
                 "F=griddedInterpolant({[0 1 2],[0 10],"
                 "[0 100]},V); x=F(2,0,100);"), [[12]])
 
@@ -212,13 +221,14 @@ class TestGriddedND301(unittest.TestCase):
             val("F=griddedInterpolant({[0 1],[0 1],[0 1]},"
                 "cat(3,[1 2;3 4],[5 6;7 8]));"
                 "x=F([0.5 0.5 0.5;0 0 0]);"), [[4.5], [1]])
-        # grid-vector query: result axes (y, x, z)
+        # grid-vector query: result axes (x, y, z), ndgrid
+        # (step 1066); V(i,j,k)=1+2(i-1)+(j-1)+4(k-1)
         got = val("F=griddedInterpolant({[0 1],[0 1],[0 1]},"
                   "cat(3,[1 2;3 4],[5 6;7 8]));"
                   "x=F({[0 0.5],[0 1],[0.5]});")
         self.assertEqual(got.shape, (2, 2, 1))
         np.testing.assert_allclose(
-            got[:, :, 0], [[3, 3.5], [5, 5.5]])
+            got[:, :, 0], [[3, 4], [4, 5]])
         # 4-D cell form
         np.testing.assert_allclose(
             val("F=griddedInterpolant({[0 1],[0 1],[0 1],"

@@ -35,13 +35,22 @@ method is 'nearest'; nearest boundary tetrahedron's
 affine extension, the 3-D analogue of the core 2-D rule),
 'nearest', 'none'.
 
-Conventions kept from the existing 2-D forms (the fuzz298
-reference encodes them): the first two query dimensions
-are (x, y) against Values axes (y, x, z, ...) -- the
-meshgrid/interp3 order -- and descending grid vectors are
-flipped.  The established 2-D forms delegate untouched to
-the captured core builtins, so their behaviour, errors
-included, is unchanged.
+Conventions: descending grid vectors are flipped.  The
+separate-vector form (x, y, z, ..., V) keeps the meshgrid
+order of the existing 2-D form -- query dimensions (x, y)
+against Values axes (y, x, z, ...), axis_order (1, 0, 2,
+...).  Step 1066 (D1 of fuzz1062) corrected the cell form
+griddedInterpolant({x, y, ...}, V) and the V-only form to
+the documented ndgrid orientation -- size(V) is
+[numel(x) numel(y) ...], the V-only grid is 1:size(V, i)
+per dimension, axis_order is the identity and Values is
+stored exactly as given; before that both read meshgrid,
+so real MATLAB code either errored or was silently
+transposed.  The 2-D separate-vector form still delegates
+to the captured core builtin; the 2-D cell form is built
+here (core _gridded_builtin agrees) and evaluated by core
+_call_interpolant, which transposes ndgrid Values for
+_eval_grid and answers F({xq, yq}) as [numel(xq) numel(yq)].
 
 Registration: ext_compat* modules load after ext_phase*
 and may override a builtin (mr.py _load_extensions, step
@@ -91,9 +100,9 @@ def register(H):
     def err(name, msg):
         raise EvalError(f"{name}: {msg}")
 
-    def axis_order(ndim):
-        if ndim == 1:
-            return (0,)
+    def axis_order(ndim, ndgrid=False):
+        if ndim == 1 or ndgrid:
+            return tuple(range(ndim))
         return (1, 0) + tuple(range(2, ndim))
 
     def strip_texts(name, a):
@@ -118,11 +127,13 @@ def register(H):
             err(name, "بردار شبکه متناهی است")
         return vec
 
-    def make_gridded(name, vecs_query, V, method, extrap):
+    def make_gridded(name, vecs_query, V, method, extrap,
+                     ndgrid=False):
         """vecs_query in query order; V in Values-axis order
-        (axis_order).  Descending vectors flip V, as core."""
+        (axis_order; identity for the ndgrid cell/V-only
+        forms).  Descending vectors flip V, as core."""
         ndim = len(vecs_query)
-        order = axis_order(ndim)
+        order = axis_order(ndim, ndgrid)
         if method not in GRID_METHODS_1D:
             err(name, "روش یکی از 'linear'، 'nearest'، "
                 "'cubic'، 'spline'، 'makima'، 'pchip'، "
@@ -195,24 +206,23 @@ def register(H):
                                     extrap)
             if min(V.shape) < 2:
                 err(name, "هر بُعد V دست‌کم دو نقطه می‌خواهد")
+            # ndgrid default grid: dimension i runs
+            # 1:size(V, i), V(i, j, ...) at (i, j, ...)
             ndim = V.ndim
-            order = axis_order(ndim)
-            vecs_query = [np.arange(1, V.shape[order[q]] + 1,
+            vecs_query = [np.arange(1, V.shape[q] + 1,
                                     dtype=float)
                           for q in range(ndim)]
             return make_gridded(name, vecs_query, V, method,
-                                extrap)
+                                extrap, ndgrid=True)
         if len(rest) == 2 and isinstance(rest[0], CellArray):
             vec_args = rest[0].flat_column_major()
-            if len(vec_args) == 2:
-                return ORIG[name](it, list(a))
             if not vec_args:
                 err(name, "سلول بردارهای شبکه تهی نیست")
             vecs_query = [grid_vector(name, v)
                           for v in vec_args]
             V = numeric_arg(name, rest[1])
             return make_gridded(name, vecs_query, V, method,
-                                extrap)
+                                extrap, ndgrid=True)
         if len(rest) == 2:
             # 1-D: griddedInterpolant(x, v)
             x = grid_vector(name, rest[0])
