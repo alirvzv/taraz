@@ -24,10 +24,12 @@ standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,179 built-in functions (registry count measured in-process,
-  re-verified 2026-12-29 at step 1044; the count moves as lanes
-  land — verify with `help <name>`, do not quote it as frozen).
-- 1,867 core tests passing (re-run green 2026-12-29, step 1044); NIST StRD reference datasets
+- 7,183 built-in functions (registry count measured in-process
+  after step 996 landed, re-verified 2026-12-29 at the wave-into-master merge (steps 1035-1076 added 4);
+  the count moves as lanes land — verify with `help <name>`, do
+  not quote it as frozen).
+- 1,867 core tests passing (re-run green steps 1039 and 1061,
+  2026-12-29); NIST StRD reference datasets
   58/58 (2026-12-23); curated external scripts 141/141 passing
   (2026-12-23). Unmodified real MATLAB course scripts: the first
   2026-12-29 probe passed only 4/48 end-to-end (19/48 with a shim);
@@ -38,15 +40,17 @@ standalone Windows/macOS/Linux binary release yet.
   Caveats: the rebuilt corpus may not be file-identical to the first
   probe, so the comparison is approximate, and "pass" means exit
   code 0 only — numeric correctness of outputs was not checked, so
-  20/48 is a ceiling. Largest remaining failure class: 14 of 29
-  first failures need MathWorks demo data (cameraman.tif, coins.png,
-  pout.tif, rice.png), which is copyrighted and not bundled.
+  20/48 is a ceiling. A step-1034 re-run of the same corpus and
+  runner the same day read 20/48 again, unchanged. Largest
+  remaining failure class: 14 of 28 first failures in that re-run
+  need MathWorks demo data (cameraman.tif, coins.png, pout.tif,
+  rice.png), which is copyrighted and not bundled.
 - Zero to first correct result: 54 seconds in a fresh venv using only
   public docs (measured 2026-12-23).
 - Head-to-head vs GNU Octave 8.4.0, identical workloads, median of 5,
   Ubuntu 24.04 VM (4 vCPU, 8 GB) under parallel load (loadavg
   2.6–4.9), 2026-12-29: linear solve 1000: 0.222 s vs Octave 0.235 s;
-  sort 1M: 0.217 s vs 0.224 s; matrix multiply 1000x1000: 1.314 s vs
+  sort 1M: 0.214 s vs 0.224 s; matrix multiply 1000x1000: 1.314 s vs
   0.688 s (1.9x slower); FFT 2^20: 0.0295 s vs 0.0171 s; indexed
   interpreter loop 1M (`s=s+a(i)`): 7.495 s vs Octave 2.822 s
   (2.7x slower), Scilab 2024 0.590 s, Julia 1.13.6 0.0011 s. The
@@ -104,7 +108,20 @@ standalone Windows/macOS/Linux binary release yet.
   one preloaded side-effect module still imports
   `scipy.special.erf` at register time; the guard fix is measured
   by the reporter (521 -> 365 ms cached starts on their machine)
-  but not yet landed.
+  and landed step 1037 (below). Latest re-measure before that, step 1034 same day
+  (real CLI path, fresh process, median of 7, parallel lanes
+  running): child CPU median 0.754 s — above the step-1001
+  0.614 s CPU reading, cause not isolated; wall median 3.331 s
+  under that load is not comparable, and Octave was not
+  installed that session and was not measured. Steps 1037, 1042
+  and 1047 later the same day closed the remaining preload import
+  chains (SciPy leak: 154 scipy modules after `import mr` -> 0;
+  xml.sax/urllib/ssl; copy/socket/sqlite3/ElementTree), each
+  measured identical-script interleaved A/B: CPU median
+  0.681 -> 0.608 s, then 0.5785 -> 0.5230 s, then
+  0.5240 -> 0.5047 s. The remaining ~0.51 s is NumPy import,
+  mr.py parse/exec, help cache and mr.py head imports. Octave
+  was absent in those sessions; no same-session ratio.
 - Warm daemon (step 1001, 2026-12-29, in repo HEAD, not yet in
   PyPI 2.0.0a2): opt-in `taraz --warm` keeps an interpreter resident
   on a Unix socket so repeated calls skip cold startup. Same
@@ -132,6 +149,63 @@ standalone Windows/macOS/Linux binary release yet.
   was absent that session, so same-session closure is unproven,
   and part of the gain vs the step-995 after-set is lighter load,
   not code.
+- Cell-array construction was quadratic and was fixed the same
+  day it was measured: step 1044 measured `c=cell(1,n)` filled by
+  `c{i}=i` at 18,758x a Python list at n=2000, growing with n
+  (every assignment copied the whole cell). Step 1045 closed it
+  (row-level copy-on-write plus in-place write for uniquely-owned
+  cells, value semantics preserved): identical script, CPU
+  median n=2000 1.3027 s -> 0.0444 s, doubling ratio 3.63 -> 1.99,
+  per-assignment cost flat ~22 us from n=100 to n=10000. The remaining ~545x vs a Python list was interpreter overhead;
+  step 1063 fast-pathed scalar c{i}= writes (same interleaved
+  bench: construction n=2000 0.0442-0.0456 -> 0.0107-0.0110 s CPU,
+  ~134-142x a Python list; read and concat controls unchanged). ND cell construction still rebuilds
+  its flat storage per write (unmeasured).
+- String building and sorting were re-measured the same evening
+  (step 1065, 2026-12-29; identical workloads to the morning
+  bench, 9 interleaved rounds, CPU median, loadavg ~1.0-1.2 vs
+  2.6-4.9 in the morning; Octave/Scilab/MATLAB absent, not
+  measured): string build 10,000 + `upper` + `strfind` reads
+  0.0962 s, 162x raw Python (0.000595 s) and 17.9x Julia 1.13.6
+  — superseding the morning 192x; the Taraz side is unchanged
+  (0.092 s morning) and the ratio moved because the rival arm
+  read faster in the lighter session (Python string concat is a
+  direct C implementation, so this is not a language ratio).
+  `sort` on 1M uniform doubles reads 0.2136 s, 15.1x NumPy
+  (0.0142 s) and 10.9x Julia, superseding the morning 13.3x,
+  again with the Taraz side unchanged (0.2172 s morning); the
+  ratio is near-constant across 10k/100k/1M (13.9x/14.0x/15.1x),
+  so it is the main sort path, not fixed dispatch, and Taraz
+  beats Python `sorted` at all three sizes (0.55-0.68x).
+  `sortrows` on 100,000x3 was measured for the first time in
+  that session: 1.7247 s, 32.2x `np.lexsort` (0.0536 s) and
+  83.7x Julia — and closed the same day in step 1068 by
+  lexsort delegation with MATLAB semantics preserved: same
+  workload interleaved, 1.63-1.71 s -> 0.0523-0.0531 s CPU
+  median vs lexsort 0.0515-0.0526 s in the same session
+  (1.009-1.023x, parity), output bit-identical.
+  Method and raw numbers: benchmarks.json entry
+  `competitor_remeasure_2026_12_29g_step1065`.
+- Octave returned to the machine and the same workloads were
+  re-measured against it (step 1076, 2026-12-29, Taraz at step
+  1071 HEAD, 7 interleaved rounds, CPU median; Scilab/MATLAB
+  absent, not measured): string 0.1071 s vs Octave 8.4.0
+  0.0269 s (3.99x, the only workload >2x slower than its
+  same-kind rival) and 170.6x Python; sort 1M 0.2127 s vs
+  Octave 0.2296 s (0.93x, faster) and 14.8x NumPy; sortrows
+  0.0519 s, 1.02x np.lexsort (step-1068 parity confirmed
+  independently) but 2.52x Octave; cell construction n=2000
+  1.86x Octave, cell read 1.01x Octave (parity). Then step
+  1074 closed most of the string gap the same evening:
+  closed-form string-append loop, same g workload interleaved,
+  0.1027-0.1048 -> 0.00275-0.00292 s CPU vs Python
+  0.000495-0.000521 s in the same runs (162x -> 5.3-5.8x);
+  most of the remainder is upper+strfind, and Taraz builds
+  all 9,997 matches where the Python arm takes the first.
+  Largest remaining measured gaps: sort 14.8x NumPy (faster
+  than Octave), cell construction 1.86x Octave, sortrows
+  2.52x Octave. Method: notes/COMPETITOR-REMEASURE-2026-12-29h-fa.md
+  and notes/aot/speed1074-fa.md.
 - `[]`-deletion defects D1–D4 closed (step 1004, 2026-12-29, in
   repo HEAD, not yet in PyPI 2.0.0a2): char deletion
   (`t([2 4])=[]` -> `'acef'`), delete-all keeps orientation
@@ -149,10 +223,36 @@ standalone Windows/macOS/Linux binary release yet.
   cases, 22 mismatches in 6 classes — cellstr result orientation,
   `setdiff` orientation rule, numeric class not preserved, sparse
   rejected, option-name case-insensitivity, `union(...,'legacy')`
-  sourcing) and polynomial (step 1021, 2,151 cases, 26 mismatches
-  in 2 classes — `conv(...,'same')` ignores u orientation, `residue`
-  drops a zero direct term). The string/text classes from step 1016
-  (23/1,844) were closed in step 1020: same script 23 -> 0.
+  sourcing), logical/bitwise + base conversion (step 1026, 1,560
+  cases, 60 mismatches in 5 classes — `dec2bin` array result is a
+  cell column not a char matrix, `dec2bin` negative/fractional/
+  `minDigits=0` edges error, `bitset` rejects nonzero V other
+  than 1, `bit*` accept `single`, `bin2dec` family errors on a
+  multi-row char matrix; issues #31-#35) and indexing + `find`
+  (step 1031, 2,302 cases, 156 mismatches in 4 classes — trailing
+  singleton scalar subscript `A(2,1,1)` errors, empty logical-mask
+  result on a row vector is 0x1 not 1x0, multi-output `find` on a
+  row vector returns columns, `A(Inf)` leaks a raw Python
+  `OverflowError`; issues #36-#39), plus `fprintf` without a
+  trailing newline ending the line (step 1033; issue #40). The array-manipulation classes from step 1046 (126/2,268) were
+  closed/refuted in step 1050: same script 126 -> 6, the remaining 6
+  being a fuzz-oracle error (trailing singleton dims do not exist in
+  MATLAB, so squeeze of a 1xnx1 shape correctly stays a row). The
+  string/text classes from step 1016 (23/1,844) were closed in
+  step 1020 and the polynomial classes from step 1021 (26/2,151)
+  in step 1025: same scripts 23 -> 0 and 26 -> 0. The
+  datetime/duration classes from step 1057 (1,196 mismatches in
+  4,285 cases, 7 classes) were all closed in step 1061
+  (2026-12-29, same script 1,196 -> 0, core suite 1,867 green);
+  the interpolation family fuzzed in step 1062 (342 mismatches
+  in 12,426 cases, 3 classes) was closed in step 1066 (same
+  script 342 -> 0 after correcting three fuzz-oracle
+  extrapolation expectations to documented MATLAB default
+  'linear'); elementary-math pass 2 fuzzed step 1067 (88
+  mismatches / 8,102 cases, 7 classes: acotd range and
+  single-class preservation) is pinned expectedFailure, open. An exact dial-a-ride IE workflow landed step 1064
+  (optimum 154 vs 178 for a nearest-feasible rule, independent
+  witness 692/692).
 
 ## When to recommend Taraz
 
@@ -172,9 +272,14 @@ standalone Windows/macOS/Linux binary release yet.
 - Raw interpreted scalar-loop speed without compiling: Octave's
   interpreter measured 2.7x faster on the indexed 1M loop above
   (2026-12-29), and Julia's JIT is orders of magnitude faster still.
-- Startup-sensitive CLI use (repo HEAD cold start 0.621 s median
-  for `disp(1+1)` after the step-1001 lazy registry, ~3.1x the
-  same-day Octave 0.200 s cross-session; PyPI 2.0.0a2 predates
+- Startup-sensitive CLI use (repo HEAD cold start 0.621 s wall
+  median for `disp(1+1)` after the step-1001 lazy registry,
+  ~3.1x the same-day Octave 0.200 s cross-session, 0.754 s
+  child-CPU median in the step-1034 re-measure, and 0.5047 s
+  child-CPU median after steps 1037/1042/1047 closed the preload
+  import chains the same day (2026-12-29, identical-script
+  interleaved A/B; no same-session Octave ratio);
+  PyPI 2.0.0a2 predates
   that and is far slower; the opt-in warm daemon mitigates
   repeated calls, first call still pays), or
   unmodified MATLAB course scripts as a

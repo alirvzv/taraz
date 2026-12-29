@@ -1292,7 +1292,7 @@ check("&& and || short-circuit and stay logical",
 check("mask indexing keeps vector orientation, matrix gives column",
       val("A=[1 2 3 4]; x=A(A>2);", "x").tolist() == [[3.0, 4.0]]
       and val("A=[1 2;3 4]; x=A(A>2);", "x").tolist() == [[3.0], [4.0]]
-      and val("A=[1 2 3]; x=A(A>9);", "x").shape == (0, 1))
+      and val("A=[1 2 3]; x=A(A>9);", "x").shape == (1, 0))
 check("row and column masks A(mask,:) and A(:,mask)",
       val("A=[1 2;3 4;5 6]; x=A([true;false;true],:);", "x").tolist()
       == [[1.0, 2.0], [5.0, 6.0]]
@@ -2717,12 +2717,12 @@ check("find linear indices column-major, row in row out",
       and np.allclose(_e["c"], [[2], [4]]))
 _e = _env22("[row, col, v] = find([0 5; 3 0]);"
             " [r2, c2] = find([0 5 0 7]);")
-check("find row/col/v are column vectors",
+check("find row/col/v keep input orientation",
       np.allclose(_e["row"], [[2], [1]])
       and np.allclose(_e["col"], [[1], [2]])
       and np.allclose(_e["v"], [[3], [5]])
-      and np.allclose(_e["r2"], [[1], [1]])
-      and np.allclose(_e["c2"], [[2], [4]]))
+      and np.allclose(_e["r2"], [[1, 1]])
+      and np.allclose(_e["c2"], [[2, 4]]))
 _e = _env22("a = find([1 0 1 1], 2); b = find([1 0 1 1], 2, 'last');"
             " c = find([1 0 1], 10); d = find([0/0 0 2]);")
 check("find n first/last ascending, n past count, NaN nonzero",
@@ -5670,8 +5670,12 @@ check("string/sprintf of datetime and duration",
       and val("s = string(days(2));", "s").data == [["2 days"]]
       and val("s = sprintf('%s', datetime(2026, 1, 1));", "s")
       == "01-Jan-2026")
-for _bad59 in ("dt = datetime(2026, 13, 1);",
-               "d = days('x');",
+# step 1061: datetime component overflow normalizes (documented
+# MATLAB), so datetime(2026,13,1) is 01-Jan-2027, not an error.
+check("datetime overflow normalizes (step 1061)",
+      val("s = string(datetime(2026, 13, 1));", "s").data
+      == [["01-Jan-2027"]])
+for _bad59 in ("d = days('x');",
                "dt = datetime(2026, 1, 1) + datetime(2026, 1, 1);",
                "d = duration(1, 2);",
                "y = year(3);"):

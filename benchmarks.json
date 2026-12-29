@@ -1,4 +1,55 @@
 {
+    "cell_construction_closed_step1045_2026_12_29": {
+        "construction_cpu_seconds": {
+            "doubling_ratio_after": 1.99,
+            "doubling_ratio_before": 3.63,
+            "n1000_after": 0.0223,
+            "n1000_before": 0.3589,
+            "n2000_after": 0.0444,
+            "n2000_before": 1.3027
+        },
+        "date": "2026-12-29",
+        "method": "Identical script before/after (competitor2026-12-29e workload: c=cell(1,n); for i=1:n; c{i}=i; end), 5 interleaved rounds, CPU median, checksums 500500/2001000 correct in both readings. Gap first measured step 1044: construction quadratic, 18758x Python list at n=2000. Report: notes/compat/compat1045-fa.md.",
+        "per_assignment_microseconds": {
+            "after": {
+                "n100": 22.2,
+                "n1000": 22.3,
+                "n10000": 22.0,
+                "n2000": 21.7
+            },
+            "before": {
+                "n100": 52.3,
+                "n1000": 345.0,
+                "n10000": 3385.3,
+                "n2000": 683.8
+            }
+        },
+        "ratio_vs_python_list": {
+            "n2000_after": 545,
+            "n2000_before": 17294
+        },
+        "step1063_fast_path": {
+            "construction_n2000_cpu_seconds_after_range": [
+                0.0107,
+                0.011
+            ],
+            "construction_n2000_cpu_seconds_before_range": [
+                0.0442,
+                0.0456
+            ],
+            "date": "2026-12-29",
+            "method": "Same interleaved bench as step 1045 (c=cell(1,n); for i=1:n; c{i}=i; end), scalar c{i}= writes fast-pathed in ext_speed1063; read and concat controls unchanged; guard 9 tests. Report: notes/aot/aot1063-fa.md.",
+            "ratio_vs_python_list_after_range": [
+                134,
+                142
+            ],
+            "ratio_vs_python_list_before_range": [
+                541,
+                580
+            ]
+        },
+        "verdict": "Quadratic defect closed in repo HEAD (step 1045, not yet in PyPI 2.0.0a2): row-level copy-on-write plus in-place write for uniquely-owned cells, MATLAB value semantics preserved (34 guard checks incl. aliasing). Remaining ~545x vs Python list was interpreter overhead; step 1063 fast-pathed scalar c{i}= writes: same interleaved bench construction n=2000 0.0442-0.0456 -> 0.0107-0.0110 s CPU, ~134-142x Python list, read/concat controls unchanged (notes/aot/aot1063-fa.md). String re-measured step 1065: 162x Python; sort 1M 15.1x NumPy; sortrows 32.2x np.lexsort (notes/COMPETITOR-REMEASURE-2026-12-29g-fa.md). ND cell construction still rebuilds nd_flat per write (unmeasured)."
+    },
     "cold_start_lazy_registry_step1001_2026_12_29": {
         "date": "2026-12-29",
         "disp_1plus1_cpu_seconds": {
@@ -20,7 +71,7 @@
             "lazy": 0.722
         },
         "status": "In repo HEAD (step 1001); not yet in PyPI taraz-ie 2.0.0a2. First run after install or any ext edit pays the eager index build; TARAZ_EXT_EAGER=1 forces eager.",
-        "verdict": "Cold-start gap to Octave shrunk from 25-33x (pre-lazy, python3 mr.py path) to ~3.1x cross-session on the real CLI path; not closed. Known remaining leak verified 2026-12-29 step 1024: import mr still loads 154 scipy modules on this machine via scipy.special.erf imported at register time in preloaded ext/compat/ext_compat449.py (external report on issue #15 measured 112 modules and 521 -> 365 ms cached starts with the guard on their machine; guard not yet landed)."
+        "verdict": "Cold-start gap to Octave shrunk from 25-33x (pre-lazy, python3 mr.py path) to ~3.1x cross-session on the real CLI path; not closed. Known remaining leak verified 2026-12-29 step 1024: import mr still loads 154 scipy modules on this machine via scipy.special.erf imported at register time in preloaded ext/compat/ext_compat449.py (external report on issue #15 measured 112 modules and 521 -> 365 ms cached starts with the guard on their machine; guard landed step 1037 — see cold_start_steps1037_1042_1047_2026_12_29; this verdict is the step-1001 reading)."
     },
     "cold_start_lazy_scipy_step1005_2026_12_29": {
         "cpu_median_seconds": {
@@ -38,16 +89,90 @@
             "lazy_after": 11.3
         }
     },
+    "cold_start_remeasure_step1034_2026_12_29": {
+        "cpu_median_seconds": 0.754,
+        "cpu_reps_seconds": [
+            0.937,
+            0.793,
+            0.732,
+            0.683,
+            0.754,
+            0.743,
+            0.814
+        ],
+        "date": "2026-12-29",
+        "method": "Real CLI path ./taraz -e \"disp(1+1)\", fresh process per rep, median of 7, all outputs 2 rc=0; child CPU (getrusage) is the reading because parallel lanes inflated wall time. Script notes/bench/competitor1034.py; report notes/COMPETITOR-REMEASURE-2026-12-29d-fa.md. Octave not installed that session, not measured; morning Octave 0.200 s is cross-session.",
+        "verdict": "Cold-start gap not closed: CPU 0.754 s vs 0.614 s at step 1001 same command (cause not isolated in this measure; ext growth and the scipy import leak of issue #15 are both candidates). Wall median is not comparable under parallel load.",
+        "wall_median_seconds_under_load": 3.331
+    },
+    "cold_start_steps1037_1042_1047_2026_12_29": {
+        "cpu_median_seconds": {
+            "step1037_after": 0.608,
+            "step1037_before": 0.681,
+            "step1042_after": 0.523,
+            "step1042_before": 0.5785,
+            "step1047_after": 0.5047,
+            "step1047_before": 0.524
+        },
+        "date": "2026-12-29",
+        "method": "Each step identical script, interleaved A/B fresh processes, CPU median. Step 1037 closed the SciPy preload leak (scipy modules after import mr 154 -> 0). Step 1042 closed the xml.sax/urllib/ssl chain. Step 1047 closed copy/socket/sqlite3/ElementTree preload chains (A/B toggling only that patch). Reports: notes/aot/speed1037-fa.md, notes/aot/aot1042-fa.md, notes/aot/aot1047-fa.md.",
+        "verdict": "In repo HEAD, not yet in PyPI 2.0.0a2. Remaining ~0.51 s is NumPy import, mr.py parse/exec, help cache and mr.py head imports. Octave was not installed in these sessions and was not measured; no same-session Octave ratio."
+    },
+    "competitor_remeasure_2026_12_29g_step1065": {
+        "date": "2026-12-29",
+        "method": "Step 1065 re-measure of the morning string/sort workloads, word-for-word identical loads, 9 interleaved rounds with rotated arm order, CPU time (time.process_time) median; Taraz at repo HEAD b9c62ad (step 1060) run from a git-archive copy so parallel lanes could not contaminate it; Python 3.12.3, NumPy 1.26.4, Julia 1.13.6 (own process, 1 warmup + 9 timed, single-thread wall). Ubuntu 24.04 VM, 4 vCPU, AMD EPYC 9D25, loadavg ~1.0-1.2 (lighter than the morning session 2.6-4.9), so cross-session absolutes are not comparable and the within-session ratio is the reading. Checksums equal across arms. Octave, Scilab and MATLAB were not installed and were NOT measured; the morning Octave ratios (string 3.41x, sort at parity) are stale. Scripts: notes/bench/competitor2026-12-29g.py and .jl; raw: notes/bench/competitor2026-12-29g-results.json. Report: notes/COMPETITOR-REMEASURE-2026-12-29g-fa.md.",
+        "sortrows_100000x3_cpu_seconds_median": {
+            "julia_sortslices": 0.0206,
+            "numpy_lexsort": 0.0536,
+            "ratio_vs_julia": 83.7,
+            "ratio_vs_numpy_lexsort": 32.2,
+            "taraz": 1.7247
+        },
+        "sort_cpu_seconds_median": {
+            "n10000": {
+                "julia": 0.00013,
+                "numpy": 0.0001,
+                "python_sorted": 0.00205,
+                "ratio_vs_numpy": 13.9,
+                "taraz": 0.00138
+            },
+            "n100000": {
+                "julia": 0.00296,
+                "numpy": 0.0012,
+                "python_sorted": 0.0267,
+                "ratio_vs_numpy": 14.0,
+                "taraz": 0.0168
+            },
+            "n1000000": {
+                "julia": 0.0196,
+                "numpy": 0.0142,
+                "python_sorted": 0.3886,
+                "ratio_vs_julia": 10.9,
+                "ratio_vs_numpy": 15.1,
+                "ratio_vs_python_sorted": 0.55,
+                "taraz": 0.2136
+            }
+        },
+        "string10k_cpu_seconds_median": {
+            "julia": 0.00536,
+            "python": 0.000595,
+            "ratio_vs_julia": 17.9,
+            "ratio_vs_python": 162,
+            "taraz": 0.0962,
+            "workload": "s=''; for i=1:10000; s=[s 'x']; end; u=upper(s); p=strfind(u,'XXXX'); and native equivalents"
+        },
+        "verdict": "Taraz side unchanged in both re-measured gaps; the ratios moved because the rival arms read faster in the lighter session, not because Taraz changed: string 192x (morning) -> 162x vs Python (Taraz 0.0962 s vs 0.092 s morning; Python concat is a direct C implementation, so this is not a language-vs-language ratio; nearest same-kind rival Octave not measured), sort 1M 13.3x -> 15.1x vs NumPy (Taraz 0.2136 s vs 0.2172 s morning; ratio near-constant 13.9-15.1x across 10k/100k/1M, so it is the main sort path, not fixed dispatch; Taraz is faster than Python sorted at all three sizes, 0.55-0.68x). sortrows 100000x3 measured for the first time: 32.2x vs np.lexsort, 83.7x vs Julia - a newly measured gap larger than sort. The morning head_to_head_2026_12_29 string10k/sort1e6 values are superseded by this entry for ratio purposes and kept as the dated morning reading. Cell construction after step 1063 reads 134-142x a Python list at n=2000 (see cell_construction_closed_step1045_2026_12_29.step1063_fast_path); cell was not re-measured in this session because lane 3 was changing it concurrently."
+    },
     "counts": [
         {
             "date": "2026-12-29",
-            "method": "Registry length measured in-process (len(mr.BUILTINS)) = 7,179, re-verified 2026-12-29 step 1044 (first counted after step 996 landed the same day). The count moves as development lanes land; re-count after each run before quoting.",
+            "method": "Registry length measured in-process (len(mr.BUILTINS)) = 7,183, re-verified 2026-12-29 at merge of wave into master (steps 1035-1076 added 4) (first counted after step 996 landed the same day). The count moves as development lanes land; re-count after each run before quoting.",
             "name": "built_in_functions",
-            "value": 7179
+            "value": 7183
         },
         {
             "date": "2026-12-29",
-            "method": "python3 test_mr.py core suite, 1,867 tests passed, re-run and green 2026-12-29 step 1044 (rc=0).",
+            "method": "python3 test_mr.py core suite, 1,867 tests passed, re-run and green 2026-12-29 step 1039 (rc=0).",
             "name": "core_tests_passing",
             "value": 1867
         },
@@ -65,7 +190,7 @@
         },
         {
             "date": "2026-12-29",
-            "method": "48 unmodified real MATLAB course scripts run end-to-end, re-measured 2026-12-29 (step 1006, notes/COMPETITOR-COMPAT-REMEASURE-2026-12-29c-fa.md): 19/48 before the figure('Name',...) fix, 20/48 reproducible after it (a recorded 21/48 included one transient pass while mr.py was being edited in parallel and is not claimed). Corpus rebuilt from the same 8 public repos as the first probe (4/48, 19/48 with shim, notes/COMPETITOR-COMPAT-2026-12-29-fa.md); file selection may differ, so the comparison is approximate. Pass = exit code 0 only; numeric correctness unchecked, so 20/48 is a ceiling. Largest first-failure class: 14/29 need copyrighted MathWorks demo data (cameraman.tif, coins.png, pout.tif, rice.png), not bundled. Fixes in repo HEAD, not yet in PyPI taraz-ie 2.0.0a2.",
+            "method": "48 unmodified real MATLAB course scripts run end-to-end, re-measured 2026-12-29 (step 1006, notes/COMPETITOR-COMPAT-REMEASURE-2026-12-29c-fa.md): 19/48 before the figure('Name',...) fix, 20/48 reproducible after it (a recorded 21/48 included one transient pass while mr.py was being edited in parallel and is not claimed). Corpus rebuilt from the same 8 public repos as the first probe (4/48, 19/48 with shim, notes/COMPETITOR-COMPAT-2026-12-29-fa.md); file selection may differ, so the comparison is approximate. Pass = exit code 0 only; numeric correctness unchecked, so 20/48 is a ceiling. Largest first-failure class: 14/29 need copyrighted MathWorks demo data (cameraman.tif, coins.png, pout.tif, rice.png), not bundled. Fixes in repo HEAD, not yet in PyPI taraz-ie 2.0.0a2. Re-run 2026-12-29 step 1034 on the same corpus and runner: 20/48 again, unchanged; the only per-script difference vs the step-1006 after-set was the previously transient rice.png pass now failing. Largest first-failure class in that re-run: 14/28 need MathWorks demo data.",
             "name": "real_matlab_course_scripts_passing_unmodified",
             "value": "20/48"
         }
@@ -142,7 +267,7 @@
     "generated": "2026-12-29",
     "head_to_head_2026_12_29": {
         "date": "2026-12-29",
-        "method": "Identical workloads/sizes per side; setup outside timing; 1 warmup + 5 timed reps; median reported; seconds, lower is better. Ubuntu 24.04 VM, 4 vCPU, 8 GB; loadavg 2.6-4.9 during measured runs with other work concurrent, so absolute times are a conservative floor and ratios are the reading. Full report: notes/COMPETITOR-BENCH-2026-12-29-fa.md; raw JSON: notes/bench/results-2026-12-29.json. MATLAB not measured (no licence on the machine; no published number substituted).",
+        "method": "Identical workloads/sizes per side; setup outside timing; 1 warmup + 5 timed reps; median reported; seconds, lower is better. Ubuntu 24.04 VM, 4 vCPU, 8 GB; loadavg 2.6-4.9 during measured runs with other work concurrent, so absolute times are a conservative floor and ratios are the reading. Full report: notes/COMPETITOR-BENCH-2026-12-29-fa.md; raw JSON: notes/bench/results-2026-12-29.json. MATLAB not measured (no licence on the machine; no published number substituted). The string10k and sort1e6 ratios from this morning bench (192x vs Python, 13.3x vs NumPy) were superseded the same evening by competitor_remeasure_2026_12_29g_step1065 (162x and 15.1x, Taraz side unchanged); values here are kept as the dated morning reading.",
         "startup_to_first_answer_seconds_median": {
             "julia": 0.719,
             "note": "Fresh process computing disp(1+1) or equivalent, median of 5, same machine and load conditions as the workloads above.",
@@ -235,14 +360,22 @@
             }
         }
     },
+    "indexed_loop_jit_step1034_2026_12_29": {
+        "date": "2026-12-29",
+        "jit_cpu_median_seconds": 0.135,
+        "jit_wall_median_seconds": 0.439,
+        "method": "Same workload as the 2026-12-29 head-to-head bench: a=1:1000000, s=0; for i=1:1000000; s=s+a(i); end, setup outside timing, median of 3, checksum verified 500000500000. CPU time primary under parallel-lane load (loadavg ~1.6-1.8). Raw-interpreter control: one run with TARAZ_NO_JIT=1. Script notes/bench/competitor1034.py, raw notes/bench/competitor1034-results.json; report notes/COMPETITOR-REMEASURE-2026-12-29d-fa.md. Octave not installed that session, not measured; its 2.822 s is the same-day morning figure.",
+        "raw_interpreter_cpu_seconds_no_jit": 7.487,
+        "verdict": "The hot-loop JIT covers this loop shape and closes the measured gap for that subset; outside the JIT subset the raw interpreter still reads ~7.49 s CPU and the gap stands. Do not extrapolate the JIT figure to arbitrary interpreted code."
+    },
     "known_weaknesses": [
         "Struct arrays were the worst measured gap (10,000 structs + field sum 220.558 s vs GNU Octave 8.4 2.522 s, 87x, median of 5, 2026-12-29 bench); step 995 copy-on-write fix the same day measured the identical workload at 5.103 s median of 3 under loadavg 6.4-6.5 (n=2000 identical script 21.109 s -> 0.910 s, 23.2x). Session-2 re-measure later 2026-12-29 (loadavg 2.56-3.26, deterministic v=1:n): n=2000 0.253 s and n=10000 1.691 s, median of 5 — 83.4x faster than pre-fix at n=2000 same script, and 0.67x the morning Octave n=10000 figure cross-session. Same-session closure still unproven: Octave was not installed that session and was not measured.",
-        "Cold startup to first answer: 4.977 s vs Octave 0.200 s (25x) in the 2026-12-29 bench; re-measured the same day under parallel load at 5.779-6.111 s wall / 3.676 s CPU vs Octave 0.174-0.215 s wall / 0.122 s CPU (25-33x), and in session 2 at wall medians 4.312 s and 3.727 s (CPU 3.530 s), 17.3-21.4x cross-session vs the morning Octave range — gap still open, Octave not measured in session 2. Mitigation in repo HEAD (step 1001, not yet in PyPI 2.0.0a2): opt-in warm daemon (taraz --warm) measured 496.2 ms median of 20 under loadavg 11.02 vs 22.197 s cold same session (44.7x); first call still pays startup. Step 1005 (2026-12-29, repo HEAD, not yet in PyPI) made SciPy lazy during extension loading: identical disp(1+1) command, interleaved same-session A/B, child CPU median 3.890 s -> 3.459 s (-11.1%), wall -13.6%; gap shrunk, not closed. --version alone: 0.027 s. Lazy extension registry (step 1001, repo HEAD, not yet in PyPI) then cut the real CLI path disp(1+1) to 0.621 s wall median of 7 interleaved vs 3.841 s eager (6.18x), ~3.1x the morning Octave 0.200 s cross-session; a remaining scipy import leak on the cached path (154 scipy modules on import mr here, issue #15) is verified and not yet fixed.",
+        "Cold startup to first answer: 4.977 s vs Octave 0.200 s (25x) in the 2026-12-29 bench; re-measured the same day under parallel load at 5.779-6.111 s wall / 3.676 s CPU vs Octave 0.174-0.215 s wall / 0.122 s CPU (25-33x), and in session 2 at wall medians 4.312 s and 3.727 s (CPU 3.530 s), 17.3-21.4x cross-session vs the morning Octave range — gap still open, Octave not measured in session 2. Mitigation in repo HEAD (step 1001, not yet in PyPI 2.0.0a2): opt-in warm daemon (taraz --warm) measured 496.2 ms median of 20 under loadavg 11.02 vs 22.197 s cold same session (44.7x); first call still pays startup. Step 1005 (2026-12-29, repo HEAD, not yet in PyPI) made SciPy lazy during extension loading: identical disp(1+1) command, interleaved same-session A/B, child CPU median 3.890 s -> 3.459 s (-11.1%), wall -13.6%; gap shrunk, not closed. --version alone: 0.027 s. Lazy extension registry (step 1001, repo HEAD, not yet in PyPI) then cut the real CLI path disp(1+1) to 0.621 s wall median of 7 interleaved vs 3.841 s eager (6.18x), ~3.1x the morning Octave 0.200 s cross-session; a remaining scipy import leak on the cached path (154 scipy modules on import mr here, issue #15) was verified then and closed step 1037; steps 1037/1042/1047 closed the preload chains, child-CPU median to 0.5047 s (2026-12-29, identical-script interleaved A/B).",
         "Interpreted indexed loop 1M (s=s+a(i)): 7.495 s vs Octave 2.822 s (2.7x slower), Scilab 0.590 s, Julia 1.13.6 0.001073 s (median of 5, 2026-12-29); the intended path is taraz build for hot loops (compiled s=s+i variant: 0.005 s whole process). Re-measured 2026-12-29 step 1034: same loop 0.135 s CPU median of 3 with the hot-loop JIT covering it; TARAZ_NO_JIT=1 raw interpreter 7.487 s CPU, gap stands outside the JIT subset; Octave not installed that session, not measured.",
         "Small-FFT dispatch at n=1024: builtin 0.0186 ms/call vs raw NumPy 0.0142 ms/call CPU time (1.31x, step 1017, median of 21 rounds x 2,000 calls, identical input sin(1:1024), 2026-12-29; was 1.67x before that step and 3.4x language-level earlier the same day). Language-level loop 0.0340-0.0352 ms/iteration; interpreter dispatch and the display-snap pass are the remaining gap.",
         "Not yet a drop-in MATLAB replacement: 20/48 unmodified real MATLAB course scripts passed exit-0 in the 2026-12-29 re-measure (step 1006; corpus rebuilt from the same 8 repos as the first 4/48 probe, comparison approximate; numeric correctness unchecked, so 20/48 is a ceiling); 14/29 first failures need copyrighted MathWorks demo data, not bundled. Known differences are documented in COMPAT-fa.md.",
         "No standalone Windows/macOS/Linux binary release yet; install is pip install taraz-ie.",
-        "Open pinned fuzz defect classes (2026-12-29): set operations 22 mismatches / 1,262 cases in 6 classes (step 1011, open); string/text 23 / 1,844 in 3 classes (step 1016) closed step 1020 (same script 23 -> 0); polynomial 26 / 2,151 in 2 classes (step 1021) closed step 1025 (same script 26 -> 0); logical/bitwise + base conversion 60 / 1,560 in 5 classes (step 1026, open); indexing + find 156 / 2,302 in 4 classes (step 1031, open); each pinned as expectedFailure tests. Logical-mask indexing, the largest same-run speed gap measured step 1034 (10.8x NumPy CPU), was closed step 1030 (x(x>0) 100k identical script 10.766 -> 0.395 ms vs NumPy 0.987 ms)."
+        "Open pinned fuzz defect classes (2026-12-29): set operations 22 mismatches / 1,262 cases in 6 classes (step 1011, open); string/text 23 / 1,844 in 3 classes (step 1016) closed step 1020 (same script 23 -> 0); polynomial 26 / 2,151 in 2 classes (step 1021) closed step 1025 (same script 26 -> 0); logical/bitwise + base conversion 60 / 1,560 in 5 classes (step 1026, open); indexing + find 156 / 2,302 in 4 classes (step 1031, open); each pinned as expectedFailure tests. Logical-mask indexing, the largest same-run speed gap measured step 1034 (10.8x NumPy CPU), was closed step 1030 (x(x>0) 100k identical script 10.766 -> 0.395 ms vs NumPy 0.987 ms). Datetime/duration classes from fuzz1057 (1,196 mismatches / 4,285 cases, 7 classes) were all closed step 1061 (same script 1,196 -> 0, core suite 1,867 green); interpolation family fuzzed step 1062 (342 mismatches / 12,426 cases, 3 classes) closed step 1066 (same script 342 -> 0; three oracle extrapolation expectations corrected to documented MATLAB default 'linear'); elementary-math pass 2 step 1067 (88/8,102, 7 classes, acotd range + single preservation) pinned open; sortrows gap closed step 1068 (same workload interleaved 1.63-1.71 -> 0.0523-0.0531 s CPU vs np.lexsort 0.0515-0.0526 s same session, parity). String, sort and sortrows gaps re-measured step 1065: string 162x vs Python, sort 1M 15.1x vs NumPy, sortrows 100000x3 32.2x vs np.lexsort (newly measured); Taraz side unchanged, Octave/Scilab/MATLAB not measured that session - see competitor_remeasure_2026_12_29g_step1065."
     ],
     "license": "MIT",
     "links": {
@@ -252,16 +385,50 @@
         "repository": "https://github.com/alirvzv/taraz",
         "site": "https://alirvzv.github.io/taraz/"
     },
+    "mask_indexing_closed_step1030_2026_12_29": {
+        "date": "2026-12-29",
+        "method": "notes/bench/mask1030.py: one process, identical 100k input, before/after/NumPy arms interleaved, median of 25 rounds, shape and value equality asserted before timing; the before arm is the pre-step algorithm copied into the script (a lower bound, no interpreter overhead), the after arm is the real interpreter on a pre-parsed AST. NumPy 1.26.4, loadavg 1.49. Report: notes/compat/compat1030-fa.md. Step 1034 same-day competitor re-measure had read this as the largest same-run gap (10.8x NumPy CPU) before the step-1030 closure landed in the same batch.",
+        "read_matrix_400x250_ms": {
+            "after": 1.032,
+            "before": 11.047,
+            "numpy": 1.14,
+            "ratio_after_over_numpy": 0.91
+        },
+        "read_x_mask_ms": {
+            "after": 0.395,
+            "before": 10.766,
+            "numpy": 0.987,
+            "ratio_after_over_numpy": 0.4
+        },
+        "status": "Closed in repo HEAD (step 1030); guard tests/compat/test_compat1030.py 171 checks; core suite 1,867 green.",
+        "sum_x_mask_ms": {
+            "after": 1.157,
+            "before": 17.084,
+            "numpy": 1.27,
+            "ratio_after_over_numpy": 0.91
+        },
+        "verdict": "Logical-mask indexing gap closed: all four measures at parity with or faster than NumPy same-script; vectorized mask code is now evidence-backed.",
+        "write_x_mask_ms": {
+            "after": 0.36,
+            "before": 10.74,
+            "numpy": 0.876,
+            "ratio_after_over_numpy": 0.41
+        }
+    },
     "note": "Measured numbers only. Each entry carries its date and method. Do not extrapolate compiled-loop speed to interpreted code.",
     "package": "taraz-ie",
     "pinned_open_defects_fuzz1011_fuzz1021": {
         "date": "2026-12-29",
         "defects": [
-            "Set operations (step 1011): 22 mismatches in 1,262 cases, 6 classes - cellstr result orientation always column; setdiff orientation follows both-row rule instead of A-only; numeric class not preserved (unique(int8(...)) -> double); sparse input rejected; option names case-insensitive; union(...,'legacy') sourcing reversed. Oracle: documented MATLAB semantics + GNU Octave 8.4.0 batch. Report: notes/fuzz/fuzz1011-fa.md.",
-            "Polynomial (step 1021): 26 mismatches in 2,151 cases, 2 classes - conv(...,'same') ignores u orientation; residue drops a zero direct term (no round-trip). Oracle: documented MATLAB semantics. Report: notes/fuzz/fuzz1021-fa.md. String/text classes from step 1016 (23/1,844) closed step 1020, same script 23 -> 0."
+            "Set operations (step 1011): 22 mismatches in 1,262 cases, 6 classes - cellstr result orientation always column; setdiff orientation follows both-row rule instead of A-only; numeric class not preserved (unique(int8(...)) -> double); sparse input rejected; option names case-insensitive; union(...,'legacy') sourcing reversed. Oracle: documented MATLAB semantics + GNU Octave 8.4.0 batch. Report: notes/fuzz/fuzz1011-fa.md. Open.",
+            "Polynomial (step 1021): 26 mismatches in 2,151 cases, 2 classes - conv(...,'same') ignores u orientation; residue drops a zero direct term. Closed step 1025, same script 26 -> 0. String/text classes from step 1016 (23/1,844) closed step 1020, same script 23 -> 0.",
+            "Logical/bitwise + base conversion (step 1026): 60 mismatches in 1,560 cases, 5 classes - dec2bin/dec2hex/dec2base array result is a cell column not a char matrix; dec2bin negative/fractional/minDigits=0 edges error; bitset rejects nonzero V other than 1; bit* accept single input; bin2dec/hex2dec/base2dec error on multi-row char matrix. Issues #31-#35 opened 2026-12-29 step 1039. Report: notes/fuzz/fuzz1026-fa.md. Open.",
+            "Indexing + find/ind2sub/sub2ind (step 1031): 156 mismatches in 2,302 cases, 4 classes - trailing singleton scalar subscript errors; empty logical-mask result on a row vector is 0x1 not 1x0; multi-output find on a row vector returns columns; A(Inf) leaks raw Python OverflowError. Issues #36-#39 opened 2026-12-29 step 1039. Report: notes/fuzz/fuzz1031-fa.md. Open.",
+            "fprintf without trailing newline ends the line (step 1033 course workflow): consecutive fprintf calls should continue the same line. Issue #40 opened 2026-12-29 step 1039. Open.",
+            "Array manipulation (step 1046): 126 mismatches in 2,268 cases, 3 classes. Closed/refuted step 1050: same script 126 -> 6 (logical-class drop and fractional-dim fixed in mr.py; squeeze 1xnx1 refuted - trailing singleton dims do not exist in MATLAB, row result is documented). Oracle: documented MATLAB semantics. Reports: notes/fuzz/fuzz1046-fa.md, notes/compat/compat1050-fa.md."
         ],
-        "method": "Seeded fuzzing vs independent oracles; each class pinned as expectedFailure guard tests (tests/fuzz/test_fuzz1011.py 18 tests, 6 expected failures; tests/fuzz/test_fuzz1021.py 10 tests, 3 expected failures).",
-        "status": "Open, not yet fixed; all classes sit in core mr.py."
+        "method": "Seeded fuzzing vs independent oracles (documented MATLAB semantics, GNU Octave 8.4.0 where present); each class pinned as expectedFailure guard tests (tests/fuzz/test_fuzz1011.py, test_fuzz1026.py, test_fuzz1031.py). Status re-verified 2026-12-29 step 1039.",
+        "status": "Set-ops (1011), logical/bitwise+base-conversion (1026), indexing/find (1031) and array-manipulation (1046) classes open, plus fprintf newline (issue #40); polynomial (1021) closed step 1025 and string/text (1016) closed step 1020."
     },
     "project": "Taraz",
     "remeasure_session2_2026_12_29": {
@@ -360,7 +527,7 @@
             ]
         }
     },
-    "version_at_measurement": "2.0.0-alpha.2 (PyPI 2.0.0a2); 2026-12-29 measurements span several same-day repo HEADs, each entry's method names its own (head-to-head bench at 9e7a104, startup re-measure and core suite at 007c56a, builtins count after step 996 at a5b0cdc) — there is no single HEAD for the whole file; session-2 re-measure at HEAD 4327e95 (step 1000), warm daemon step 1001 and D1-D4 closure step 1004 are in repo HEAD and not yet in PyPI 2.0.0a2; lazy-SciPy cold start (step 1005), figure property pairs + corpus re-measure 20/48 (step 1006) and open cumulative/moving-window defects (step 1007, issues #28/#29) are likewise in repo HEAD and not yet in PyPI 2.0.0a2; lazy extension registry + warm daemon (step 1001), lazy-SciPy (step 1005), corpus 20/48 (step 1006), cumsum/movmax closure (step 1015), small-FFT 1.31x (step 1017) and pinned set-ops/string defect classes (steps 1011/1016) are in repo HEAD and not yet in PyPI 2.0.0a2; counts re-verified step 1024 (7,179 builtins in-process, core suite 1,867 green on re-run); steps 1010-1044 (graphics set/get, set-operation and polynomial defect closures, synthetic demo data for issue #8, small-FFT dispatch) are in repo HEAD and not yet in PyPI 2.0.0a2; counts re-verified step 1044 (7,179 builtins in-process, core suite 1,867 green on re-run)",
+    "version_at_measurement": "2.0.0-alpha.2 (PyPI 2.0.0a2); 2026-12-29 measurements span several same-day repo HEADs, each entry's method names its own (head-to-head bench at 9e7a104, startup re-measure and core suite at 007c56a, builtins count after step 996 at a5b0cdc) — there is no single HEAD for the whole file; session-2 re-measure at HEAD 4327e95 (step 1000), warm daemon step 1001 and D1-D4 closure step 1004 are in repo HEAD and not yet in PyPI 2.0.0a2; lazy-SciPy cold start (step 1005), figure property pairs + corpus re-measure 20/48 (step 1006) and open cumulative/moving-window defects (step 1007, issues #28/#29) are likewise in repo HEAD and not yet in PyPI 2.0.0a2; lazy extension registry + warm daemon (step 1001), lazy-SciPy (step 1005), corpus 20/48 (step 1006), cumsum/movmax closure (step 1015), small-FFT 1.31x (step 1017) and pinned set-ops/string defect classes (steps 1011/1016) are in repo HEAD and not yet in PyPI 2.0.0a2; counts re-verified step 1024 (7,179 builtins in-process, core suite 1,867 green on re-run); mask indexing closed step 1030 (0.395 ms vs NumPy 0.987 ms same-script), competitor re-measure step 1034 (corpus 20/48 re-run unchanged, cold-start CPU median 0.754 s, indexed loop 0.135 s CPU with JIT / 7.487 s raw), counts re-verified step 1039 (7,179 builtins in-process, core suite 1,867 green on re-run); cell construction quadratic gap closed step 1045 (n=2000 1.3027 -> 0.0444 s CPU, doubling ratio 3.63 -> 1.99, ~545x Python list remaining as interpreter overhead) and cold-start chains closed steps 1037/1042/1047 (CPU median to 0.5047 s), all in repo HEAD and not yet in PyPI 2.0.0a2; steps 1061-1065 (2026-12-29, repo HEAD, not yet in PyPI 2.0.0a2): datetime/duration defect classes closed step 1061 (same script 1,196 -> 0 of 4,285, core 1,867 green), interpolation defects pinned step 1062 (342/12,426, 3 classes), cell construction fast path step 1063 (n=2000 0.0442-0.0456 -> 0.0107-0.0110 s CPU, 541-580x -> 134-142x Python list), exact dial-a-ride IE workflow step 1064 (optimum 154 vs 178 nearest-feasible rule, witness 692/692), string/sort re-measure + sortrows first measure step 1065 (162x Python, 15.1x NumPy, 32.2x lexsort); this file and llms.txt trued to those numbers step 1071; wave steps 1010-1045 (set-operation and polynomial defect closures, synthetic demo data for issue #8, small-FFT dispatch) merged into master 2026-12-29",
     "warm_daemon_step1001_2026_12_29": {
         "cold_median_of_5_seconds": 22.197,
         "date": "2026-12-29",
@@ -374,5 +541,55 @@
         "status": "In repo HEAD (step 1001); not yet in PyPI taraz-ie 2.0.0a2. Opt-in and explicit (taraz --warm / taraz serve), never the default; Unix socket only, no Windows path yet. Resident memory measured in the spark probe: 192,748 KiB.",
         "verdict": "Repeated calls no longer pay cold startup once the daemon is up; the first call still pays it, and single cold invocation (lazy registry) is untouched. Quiet-machine same-session re-bench vs Octave still owed (Octave absent this session).",
         "warm_median_of_20_seconds": 0.4962
+    },
+    "competitor_remeasure_2026_12_29h_step1076": {
+        "date": "2026-12-29",
+        "taraz_head": "aa12e1c (step 1071)",
+        "method": "7 interleaved rounds, CPU median, identical workloads; Octave 8.4.0, Julia 1.13.6, Python 3.12.3/NumPy 1.26.4; Scilab/MATLAB absent, not measured. Report notes/COMPETITOR-REMEASURE-2026-12-29h-fa.md, raw notes/bench/competitor2026-12-29h-results.json",
+        "string_10k_upper_strfind_s": {
+            "taraz": 0.1071,
+            "python": 0.000628,
+            "octave": 0.0269,
+            "julia": 0.00651,
+            "ratio_octave": 3.99,
+            "ratio_python": 170.6
+        },
+        "sort_1m_s": {
+            "taraz": 0.2127,
+            "numpy": 0.0144,
+            "octave": 0.2296,
+            "julia": 0.0192,
+            "ratio_numpy": 14.8,
+            "ratio_octave": 0.93
+        },
+        "sortrows_100kx3_s": {
+            "taraz": 0.0519,
+            "numpy_lexsort": 0.0511,
+            "octave": 0.0206,
+            "julia": 0.0183,
+            "ratio_lexsort": 1.02,
+            "ratio_octave": 2.52
+        },
+        "cell_construct_n2000_s": {
+            "taraz": 0.0122,
+            "octave": 0.00656,
+            "ratio_octave": 1.86
+        },
+        "cell_read_n2000_s": {
+            "taraz": 0.00673,
+            "octave": 0.00668,
+            "ratio_octave": 1.01
+        },
+        "status": "String gap then mostly closed step 1074 (see string_append_closed_step1074); sortrows parity with lexsort confirmed."
+    },
+    "string_append_closed_step1074": {
+        "date": "2026-12-29",
+        "method": "Same g workload, 9 interleaved rounds CPU median, three runs of fuzz/bench1074.py, checksum and exact s/u/p equality verified every round. Report notes/aot/speed1074-fa.md",
+        "before_s": "0.1027-0.1048",
+        "after_s": "0.00275-0.00292",
+        "python_same_run_s": "0.000495-0.000521",
+        "ratio_before": "162x (step 1065)",
+        "ratio_after": "5.3-5.8x",
+        "status": "Closed-form string-append loop in ext/misc/ext_speed1074.py; remainder mostly upper+strfind (Taraz builds all 9997 matches, Python arm takes first)."
     }
 }

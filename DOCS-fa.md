@@ -1053,3 +1053,15 @@ disp(t >= 0)
 
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۹۰ و ۹۹۱)
 `tsp2qubo`، `qubo2ising`، `quboResult2knapsack`، `quboResult2tsp`، `quantumCircuit`، `querystates`، `hGate`، `cxGate`، `squeezenet`، `googlenet`، `inceptionv3`، `densenet201`، `mobilenetv2`، `resnet18`، `resnet50`، `resnet101`
+
+## نمایهٔ توابع برنامهٔ دوم (گام ۱۰۵۹)
+`ruralpostman`
+
+## نمایهٔ توابع برنامهٔ دوم (گام ۱۰۶۴)
+`dialaride`
+
+## نمایهٔ توابع برنامهٔ دوم (گام ۱۰۶۹)
+`truckdrone`
+
+## نمایهٔ توابع برنامهٔ دوم (گام ۱۰۷۵)
+`orienteer`
