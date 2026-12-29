@@ -306,10 +306,10 @@ class TestAotPsi66_912(unittest.TestCase):
                 ("r=psi(66,-1e-60);",
                  math.inf, 0),):
             self.check(src, want, ulp=ulp)
-        # The psi(82, 2) pin stays with the
+        # The psi(85, 2) pin stays with the
         # interpreter.
-        self.check("r=psi(82,2);",
-                   -4.915152009211139e+97,
+        self.check("r=psi(85,2);",
+                   3.641021729623376e+102,
                    path="interpreter", ulp=1)
         self.check("r=psi(66,0/0);")
         self.check("r=psi(66,1/0);", -0.0)
@@ -385,7 +385,7 @@ class TestAotPsi66_912(unittest.TestCase):
         # the interpreter and its exact
         # answers.
         self.check("r=psi(0,2);", path="interpreter")
-        self.check("r=psi(82,2);", path="interpreter")
+        self.check("r=psi(85,2);", path="interpreter")
         self.check("r=psi(66,2);")  # compiled since step 912
         self.check("r=psi(65,2);")  # compiled since step 908
         self.check("r=psi(64,2);")  # compiled since step 904
