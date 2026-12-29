@@ -93,7 +93,7 @@ the roadmap below with the plan that closes them.
 | Scalar loop, 1M iterations | 3.189 s · **0.004 s compiled** | 1.669 s | 0.050 s |
 | Matrix multiply 500×500 | **0.198 s** | 0.199 s | 0.091 s |
 | Linear solve 1000×1000 | 0.446 s | 0.392 s | 0.259 s |
-| FFT, 1M points | 0.161 s | **0.029 s** | 0.063 s |
+| FFT, 1M points | 0.032 s | **0.029 s** | 0.063 s |
 | Sort, 1M values | **0.305 s** | 0.322 s | 0.014 s |
 
 The interpreter loop is Taraz's honest weak spot — so Taraz compiles it.
@@ -151,7 +151,7 @@ and speed that does not ask you to leave. The plan, in order:
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head-to-head against GNU Octave
 - [x] **PyPI release `taraz-ie`** — published via Trusted Publishing; `pip install taraz-ie`
-- [ ] **X — close the measured gaps.** FFT fast path (currently 5.6× behind Octave, measured and owned) and wider AOT coverage, so more of a real script compiles instead of interprets
+- [ ] **X — close the measured gaps.** FFT fast path (gap closed 2026-12-28: 5.6× → ~1.1× behind Octave, re-measured; Octave figure from 2026-12-23) and wider AOT coverage, so more of a real script compiles instead of interprets
 - [ ] **Y — switch the engine to Rust.** The language and its 1,866-test core stay; the interpreter core moves to a compiled Rust engine, which is how the scalar-loop gap closes for good instead of being worked around
 - [ ] **Z — standalone distribution.** Single-binary releases for Windows, macOS and Linux, so a student installs Taraz like an app, not a Python package
 - [ ] First external users and their scripts in the test suite — every real script that fails becomes a permanent test

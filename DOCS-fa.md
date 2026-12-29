@@ -7,12 +7,19 @@
 
 ## ۱. نصب و شروع
 
+نصب از PyPI (پایتون ۳٫۱۰ یا بالاتر؛ NumPy و SciPy همراهش می‌آید):
+
 ```bash
-./taraz                  # محیط تعاملی
-./taraz demo.m           # اجرای اسکریپت
-./taraz -e "disp(eoq(10000,50,2))"
-./install.sh             # نصب دستور taraz برای کاربر جاری
+pip install taraz-ie
+taraz -e "disp(eoq(10000,50,2))"   # نخستین پاسخ: 707.107
+taraz                              # محیط تعاملی (REPL)
+taraz myscript.m                   # اجرای اسکریپت خودت
 ```
+
+`demo.m` و نمونه‌های `samples/ie-course/` فقط در ریپوی گیت‌هاب‌اند،
+نه در بستهٔ PyPI؛ کاربر نصب‌کرده اسکریپت خودش را می‌نویسد یا از
+مثال‌های همین سند شروع می‌کند. در چک‌اوت ریپو، `./taraz` و
+`./install.sh` هم همان فرمان را می‌دهند.
 
 در محیط تعاملی `help` فهرست گروه‌بندی‌شدهٔ همهٔ تابع‌ها و
 `help eoq` راهنمای یک تابع را نشان می‌دهد.
@@ -352,7 +359,7 @@ disp(t >= 0)
 
 ### فضای کاری و اشکال‌زدایی
 
-`save`، `load`، `whos`، `diary`، `echo`، `format`، `dbstop`، `dbclear`، `dbstatus`، `dbstack`، `dbcont`، `dbstep`، `dbquit`، `keyboard`
+`save`، `load`، `who`، `whos`، `clc`، `input`، `diary`، `echo`، `format`، `dbstop`، `dbclear`، `dbstatus`، `dbstack`، `dbcont`، `dbstep`، `dbquit`، `keyboard`
 
 ### تست واحد
 
@@ -922,3 +929,112 @@ disp(t >= 0)
 
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۲۱ و ۸۲۲)
 `instasian`، `instbarrier`، `instswaption`، `instadd`، `instfind`، `instselect`، `intenvset`، `intenvget`، `varm`، `bayesvarm`، `normalbvarm`، `semiconjugateblm`، `diffuseblm`، `empiricalblm`، `customblm`، `mixconjugateblm`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۲۵ و ۸۲۶)
+`mixsemiconjugateblm`، `msVAR`، `lagmatrix`، `price2ret`، `ret2price`، `gctest`، `lmctest`، `sampleroptions`، `hdlcosim`، `vsim`، `nclaunch`، `launchVCS`، `hdldaemon`، `pingHdlSim`، `waitForHdlClient`، `dec2mvl`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۲۹ و ۸۳۰)
+`mvl2dec`، `notifyMatlabServer`، `hdlsimmatlab`، `hdlsimmatlabsysobj`، `matlabcp`، `matlabtb`، `vsimmatlab`، `vsimmatlabsysobj`، `newSignalIntegrityProject`، `SignalIntegrityProject`، `SignalIntegrityInterface`، `SignalIntegritySheet`، `SignalIntegritySimulation`، `SignalIntegrityWaveform`، `estimateStateye`، `tdr`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۳۳ و ۸۳۴)
+`SignalIntegrityState`، `SignalIntegritySolutionSpace`، `bathtub`، `makeWave`، `sndr`، `plotStateye`، `plotAveragingResults`، `openSignalIntegrityKit`، `batteryCylindricalGeometry`، `batteryPouchGeometry`، `batteryPrismaticGeometry`، `batteryCell`، `batteryParallelAssembly`، `batteryModule`، `batteryModuleAssembly`، `batteryPack`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۳۷ و ۸۳۸)
+`Cell`، `ParallelAssembly`، `Module`، `ModuleAssembly`، `Pack`، `CellModelBlock`، `CylindricalGeometry`، `PouchGeometry`، `phaseNoiseMeasure`، `phaseNoiseToJitter`، `inldnl`، `calibrateADC`، `calibrateDAC`، `timeDomainSignal2RiseTime`، `timeDomainSignal2FallTime`، `timeDomainSignal2DutyCycle`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۴۱ و ۸۴۲)
+`adeinfo2msa`، `msaSessionUpdate`، `clockJitterMeasure`، `lockTimeMeasure`، `lowpassResample`، `interpExtrap`، `laplace2sos`، `ac0Reader`، `Fault`، `Conditional`، `Symbol`، `CutSet`، `Spreadsheet`، `SpreadsheetCell`، `SpreadsheetRow`، `FailureModel`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۴۶ و ۸۴۷)
+`ChangeInformation`، `CellReference`، `DocumentFlag`، `FailureModelParameters`، `addBehavior`، `deleteBehavior`، `getAssociatedModel`، `getBehavior`، `fdesign`، `designmethods`، `designopts`، `firceqrip`، `firgr`، `designMultirateFIR`، `designLowpassFIR`، `designLowpassIIR`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۵۰ و ۸۵۱)
+`designoptions`، `validstructures`، `setspecs`، `designFracDelayFIR`، `fircband`، `fireqint`، `firlpnorm`، `firpr2chfb`، `basebandTransceiver`، `basebandTransmitter`، `basebandReceiver`، `preambleDetector`، `energyDetector`، `radioConfigurations`، `stopTransmission`، `stopCapture`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۵۴ و ۸۵۵)
+`captureOutputs`، `isCapturing`، `getRadioTime`، `referenceLockedStatus`، `hasGPSDO`، `gpsLockedStatus`، `setTimeNextPPS`، `usrp`، `raspi`، `i2cdev`، `spidev`، `serialdev`، `cameraboard`، `webcam`، `sensehat`، `raspilist`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۵۸ و ۸۵۹)
+`showPins`، `writeLED`، `showLEDs`، `system`، `openShell`، `getFile`، `putFile`، `deleteFile`، `legoev3`، `motor`، `touchSensor`، `irSensor`، `gyroSensor`، `colorSensor`، `sonicSensor`، `readTouch`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۶۲ و ۸۶۳)
+`writeLCD`، `clearLCD`، `readButton`، `writeStatusLight`، `readColor`، `readLightIntensity`، `readRotationAngle`، `readRotationRate`، `parrot`، `takeoff`، `land`، `abort`، `moveforward`، `turn`، `readHeight`، `camera`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۶۶ و ۸۶۷)
+`moveback`، `movedown`، `moveleft`، `moveright`، `moveup`، `snapshot`، `closePreview`، `BatteryLevel`، `mobiledev`، `mobiledevlist`، `accellog`، `angvellog`، `magfieldlog`، `orientlog`، `poslog`، `discardlogs`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۷۰ و ۸۷۱)
+`readMobileSensorData`، `readAudio`، `AccelerationSensorEnabled`، `AngularVelocitySensorEnabled`، `MagneticSensorEnabled`، `OrientationSensorEnabled`، `PositionSensorEnabled`، `Logging`، `beaglebone`، `showAllPins`، `configureDigitalPin`، `enableSerialPort`، `enableI2C`، `enableSPI`، `enablePWM`، `writePWMFrequency`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۷۴ و ۸۷۵)
+`writeRead`، `BoardName`، `DeviceAddress`، `AvailableDigitalPins`، `AvailableAnalogPins`، `AvailablePWMPins`، `AvailableI2CBuses`، `AvailableSPIChannels`، `switchTarget`، `setDataDefault`، `setInport`، `setOutport`، `rsimgetrtp`، `rsimsetrtpparam`، `getModelVariantControl`، `setModelVariantControl`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۷۸ و ۸۷۹)
+`setModelParameter`، `setDeploymentType`، `getModelVariantVariable`، `model_initialize`، `model_reset`، `model_step`، `model_terminate`، `getReferencedModelCodeDescriptor`، `slwebview`، `fillslwebview`، `fill`، `getExportDiagrams`، `getExportModels`، `createDiagramLink`، `createDiagramTwoWayLink`، `getReportObject`
+`getExportSimulinkSubSystems`، `getExportStateflowDiagrams`، `createElementLink`، `createElementTwoWayLink`، `getExportStateflowCharts`، `getSlSfHandle`، `isCommented`، `traceSignal`، `simulationEnsembleDatastore`، `hashSimilarityModel`، `pairwiseSimilarityModel`، `residualSimilarityModel`، `exponentialDegradationModel`، `linearDegradationModel`، `covariateSurvivalModel`، `predictRUL`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۸۶ و ۸۸۷)
+`findSimilar`، `diagnosticFeatures`، `meanDifferenceModel`، `rpmtrack`، `rainflow`، `pkurtosis`، `pentropy`، `modalfrf`، `ambgfun`، `pambgfun`، `azel2uvpat`، `uv2azelpat`، `azelcut2pat`، `circpol2pol`، `pol2circpol`، `dopsteeringvec`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۹۰ و ۸۹۱)
+`stokes`، `rotpat`، `polellip`، `polratio`، `polloss`، `polsignature`، `local2globalcoord`، `global2localcoord`، `jetson`، `audiocapture`، `audioplayer`، `imageDisplay`، `velodynelidar`، `getCameraList`، `listAudioDevices`، `updatePeripheralInfo`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۹۴ و ۸۹۵)
+`play`، `image`، `getL4TVersion`، `getPdkorSdkVersion`، `getDisplayEnvironment`، `setDisplayEnvironment`، `runExecutable`، `workspaceDir`، `createComponentAsModel`، `createCompositionAsModel`، `getComponentNames`، `importFromARXML`، `updateAUTOSARProperties`، `updateModel`، `autosar_ui_launch`، `autosar_ui_close`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۹۸ و ۸۹۹)
+`updateArchitecturalData`، `getDataDefaults`، `getDataTransfer`، `getFunctionCaller`، `mapFunctionCaller`، `overflowed`، `addPackageableElement`، `getClassName`، `createArchitectureModel`، `createArchitectureSubsystem`، `inlineComponent`، `smartConnect`، `getUnconnectedPorts`، `getQualifiedName`، `addParameter`، `resetToDefault`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۰۲ و ۹۰۳)
+`linkToModel`، `addComponent`، `getComponent`، `addPort`، `getPort`، `getConnectorTo`، `setName`، `getShown`، `smnew`، `smimport`، `smexportonshape`، `addConnector`، `compile`، `componentPaths`، `connectVia`، `makeBlockDiagram`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۰۶ و ۹۰۷)
+`sm_lib`، `component`، `removeConnector`، `addFrame`، `plotStructure`، `computeState`، `visualize`، `jointPrimitivePaths`، `fitlookupn`، `calibratepmsm`، `xregstatsmodel`، `mbcproject`، `mbcrunner`، `cage`، `AddConstraint`، `ConstrainedGenerate`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۱۰ و ۹۱۱)
+`Augment`، `AddFilter`، `AddVariable`، `CopyData`، `AddDesign`، `CreateData`، `CreateTestplan`، `ValidationRMSE`، `socModelAnalyzer`، `socFunctionAnalyzer`، `socAlgorithmAnalyzerReport`، `socExportReferenceDesign`، `socTaskSchedulability`، `socCreateModel`، `socModelBuilder`، `socSDCardImage`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۱۴ و ۹۱۵)
+`socWriteSDCardImage`، `socHardwareUsage`، `socTaskTimes`، `socHardwareBoard`، `socIPCore`، `socModelCreator`، `soc_blockset_profile`، `socMemoryProfiler`، `MLPutMatrix`، `MLPutVar`، `MLGetMatrix`، `MLGetVar`، `MLPutRanges`، `MLEvalString`، `MLGetFigure`، `MatlabRequest`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۱۸ و ۹۱۹)
+`MLAppendMatrix`، `MLOpen`، `MLClose`، `MLDeleteMatrix`، `MLShowMatlabErrors`، `MLAutoStart`، `MLStartDir`، `MLUseFullDesktop`، `dlquantizer`، `dlquantizationOptions`، `deploy`، `activations`، `validateConnection`، `getBuildInfo`، `estimatePerformance`، `estimateResources`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۲۲ و ۹۲۳)
+`loadInfoFromPlugin`، `saveBitstreamInfoFile`، `getStatusRegisterList`، `readStatusRegister`، `getExpectedPaddedInputData`، `getUnpaddedOutputData`، `buildCalibrationBitstream`، `deployCalibrationBitstream`، `sscnew`، `sscnewfile`، `sscbuild`، `sscmirror`، `sscprotect`، `sscclean`، `sscexplore`، `sscprintzcs`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۲۶ و ۹۲۷)
+`ssc_build`، `ssc_mirror`، `ssc_protect`، `sl_postprocess`، `ssc_clean`، `ssc_update`، `subsystem2ssc`، `ssc_new`، `kncSuspension`، `tireData`، `coordinateTransform`، `crop`، `tireModel`، `compute`، `convert`، `virtualVehicleComposer`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۳۰ و ۹۳۱)
+`ASim3dActor`، `ReadSimulation3DMessage`، `Sim3dRelease`، `Sim3dSetup`، `Sim3dStep`، `StartSimulation3DMessageReader`، `WriteSimulation3DMessage`، `copyExampleSim3dProject`، `mdfInfo`، `mdfChannelGroupInfo`، `mdfChannelInfo`، `mdfRead`، `mdfSaveAttachment`، `mdfSort`، `mdfFinalize`، `mdfVisualize`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۳۴ و ۹۳۵)
+`mdf`، `channelList`، `saveAttachment`، `mdfDatastore`، `partition`، `numpartitions`، `mdfWrite`، `mdfCreate`، `codegen`، `gpucoder`، `cudaMemoryManager`، `half`، `selectdata`، `stencilfun`، `analyzeNetworkForCodegen`، `cnncodegen`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۳۸ و ۹۳۹)
+`gpuPerformanceAnalyzer`، `gpuprofile`، `freeUnusedMemory`، `gpucoderSetup`، `checkGpuInstall`، `gpuConfig`، `DeepLearningConfig`، `loadDeepLearningNetwork`، `loadSystem`، `createSimulationInput`، `createTemporaryFolder`، `assumeSignalsMatch`، `assertSignalsMatch`، `fatalAssertSignalsMatch`، `verifySignalsMatch`، `addModelCoverage`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۴۲ و ۹۴۳)
+`addSimulinkTestResults`، `createTestForComponent`، `createTestsFromModel`، `copyTests`، `moveTests`، `getTestFiles`، `BaselineCriteria`، `EquivalenceCriteria`، `restore`، `evalRequirement`، `prepareToDeploy`، `updateIOData`، `combine`، `removeParameter`، `setDistribution`، `setValues`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۴۶ و ۹۴۷)
+`createSimulator`، `setEstimatedValues`، `getParameterFromModel`، `getStateFromModel`، `getValueFromModel`، `setValueInModel`، `getModelDependencies`، `OptimizeOptions`، `roadrunner`، `roadrunnerSetup`، `newScene`، `openScene`، `saveScene`، `importScene`، `exportScene`، `newScenario`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۵۰ و ۹۵۱)
+`status`، `getAPIPort`، `getCoSimPort`، `changeWorldSettings`، `openScenario`، `saveScenario`، `exportCustomFormat`، `importScenario`، `kafkaStream`، `inMemoryStream`، `testStream`، `readtimetable`، `writetimetable`، `seek`، `eventStreamProcessor`، `package`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۵۴ و ۹۵۵)
+`identifyingName`، `eventStreamImportOptions`، `ImportOptions`، `getvartype`، `setvartype`، `detectExportOptions`، `ExportOptions`، `readevents`، `findsdr`، `configurePlutoRadio`، `findPlutoRadio`، `sdrdev`، `sdrrx`، `sdrtx`، `designCustomFilter`، `transmitRepeat`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۵۸ و ۹۵۹)
+`RadioID`، `CenterFrequency`، `BasebandSampleRate`، `Gain`، `SamplesPerFrame`، `OutputDataType`، `ShowAdvancedProperties`، `FrequencyCorrection`، `studentTeacherAnomalyDetector`، `fastFlowAnomalyDetector`، `patchCoreAnomalyDetector`، `fcddAnomalyDetector`، `caliper`، `fitcircle`، `shapemodel`، `matchshape`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۶۲ و ۹۶۳)
+`anomalyMap`، `percentileNormalizer`، `anomalyMapOverlay`، `viewAnomalyDetectionResults`، `anomalyThreshold`، `evaluateAnomalyDetection`، `anomalyDetectionMetrics`، `uicaliper`، `wirelessNetworkSimulator`، `networkTrafficOnOff`، `networkTrafficVoIP`، `networkTrafficVideoConference`، `networkTrafficFTP`، `networkTrafficFTPModel1`، `nodeMobilityRandomWalk`، `nodeMobilityRandomWaypoint`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۶۶ و ۹۶۷)
+`nodeMobilityConstantVelocity`، `wirelessPacket`، `nodePositionRandom`، `nodePositionGrid`، `nrGNB`، `nrUE`، `wirelessNetworkViewer`، `wirelessNetworkEventTracer`، `createMat`، `createUMat`، `getBasePtr`، `getImage`، `keyPointsToStruct`، `rectToBbox`، `ocvCheckFeaturePointsStruct`، `ocvStructToKeyPoints`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۷۰ و ۹۷۱)
+`ocvKeyPointsToStruct`، `ocvMxArrayToCvRect`، `ocvCvRectToMxArray`، `ocvCvBox2DToMxArray`، `ocvMxArrayFromPoints2f`، `clibArray`، `underlyingValue`، `mexOpenCV`، `mmWaveRadar`، `mmWaveRadarSetup`، `sendCommand`، `dca1000`، `startRecording`، `stopRecording`، `isRecording`، `dca1000FileReader`
