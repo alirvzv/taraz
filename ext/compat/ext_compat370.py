@@ -400,6 +400,11 @@ def register(H):
         dims = [int(round(float(x))) for x in sz.ravel()]
         if not dims or dims[0] <= 0:
             return ORIG["ind2sub"](it, a)
+        total = 1
+        for dimension in dims:
+            total *= dimension
+        if idx.size and (idx.min() < 1 or idx.max() > total):
+            return ORIG["ind2sub"](it, a)
         rows = (idx.astype(float) - 1) % dims[0] + 1
         return rows
 

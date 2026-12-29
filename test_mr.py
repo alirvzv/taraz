@@ -44,6 +44,12 @@ check("element-wise .*", np.allclose(
 check("transpose", np.allclose(val("A=[1 2;3 4];T=A';", "T"), [[1, 3], [2, 4]]))
 check("1-based index A(1,2)=2", val("A=[1 2;3 4];x=A(1,2);", "x")[0, 0] == 2)
 check("1-based index A(2,1)=3", val("A=[1 2;3 4];x=A(2,1);", "x")[0, 0] == 3)
+check("ind2sub one output stays in range",
+      val("x=ind2sub([3 3],5);", "x")[0, 0] == 2)
+check("ind2sub one output rejects an index above the array size",
+      _raises("x=ind2sub([3 3],10);"))
+check("ind2sub one output rejects a nonpositive index",
+      _raises("x=ind2sub([3 3],0);"))
 check("range 1:5", np.allclose(val("v=1:5;", "v"), [[1, 2, 3, 4, 5]]))
 check("range step 1:2:9", np.allclose(val("v=1:2:9;", "v"), [[1, 3, 5, 7, 9]]))
 check("zeros/ones/eye", np.allclose(val("Z=zeros(2,3);", "Z"), np.zeros((2, 3)))
