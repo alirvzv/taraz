@@ -1227,7 +1227,7 @@ _examples = [(name, line[len("مثال: "):])
              for line in text.splitlines()
              if line.startswith("مثال: ")]
 check("every help example runs",
-      len(_examples) == len(BUILTINS) - 51
+      len(_examples) == len(BUILTINS) - 52
       and {n for n, t in BUILTIN_HELP.items()
            if "مثال: " not in t}
           == {"readmatrix", "saveas", "exportgraphics", "print",
@@ -1235,7 +1235,7 @@ check("every help example runs",
               "fgetl", "fgets", "feof",
               "frewind", "ftell", "fseek",
               "cd", "mkdir", "rmdir", "run",
-              "save", "load", "whos", "diary",
+              "save", "load", "whos", "diary", "input",  # usersim2: interactive, no runnable example
               "dbcont", "dbstep", "dbquit", "publish",
               "profileflame", "openfig", "savefig", "mlxcode",
               "imread", "imwrite", "xmlwrite", "readstruct",
@@ -6952,7 +6952,7 @@ check("agerep optimum beats run-to-failure and neighbours",
 check("agerep rate matches independent numerical integration",
       abs(_g80 - (100 * np.exp(-(_T80 / 1000) ** 2)
                   + 500 * (1 - np.exp(-(_T80 / 1000) ** 2)))
-          / np.trapz(
+          / (getattr(np, "trapezoid", None) or np.trapz)(
               np.exp(-(np.linspace(0, _T80, 200001) / 1000) ** 2),
               np.linspace(0, _T80, 200001))) < 1e-6)
 check("agerep beta<=1 or cp>=cf means run to failure, T=Inf",
