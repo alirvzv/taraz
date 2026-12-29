@@ -18,6 +18,15 @@ the same tree regardless of the caller's cwd.
 2026-12-28 repo cleanup: ext_*.py moved from the root into
 ext/<family>/ (GitHub truncates directory listings at 1,000
 entries); packaging follows the new layout.
+
+Issue #8: the synthetic demo data in ext/data/ (cameraman.tif,
+coins.png, pout.tif -- original Taraz substitutes, not
+MathWorks files) ships as package data of taraz_ext, landing
+at taraz_ext/data/ beside mr.py, which is exactly where
+mr._imread_candidates looks after the cwd and the user's
+addpath folders.  MANIFEST.in carries the same files into the
+sdist; without both, one of the two distributions would
+silently lose the demo data.
 """
 import os
 
@@ -33,4 +42,6 @@ setup(py_modules=["mr", "taraz_cli", "taraz_daemon", "bench", "coverage_report",
                    "taraz_ext.phase": "ext/phase",
                    "taraz_ext.compat": "ext/compat",
                    "taraz_ext.fuzz": "ext/fuzz",
-                   "taraz_ext.misc": "ext/misc"})
+                   "taraz_ext.misc": "ext/misc"},
+      package_data={"taraz_ext": ["data/*.tif", "data/*.png",
+                                  "data/*.md", "data/*.py"]})

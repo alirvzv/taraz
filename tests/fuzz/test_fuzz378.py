@@ -89,7 +89,8 @@ class TestSetOps378(unittest.TestCase):
 
     def test_text_and_complex(self):
         e = env("[c,ia,ic]=unique({'b','a','b'});")
-        self.assertEqual(e["c"].data, [["a"], ["b"]])
+        # Step 1030 (D1): row cellstr in, row cellstr out.
+        self.assertEqual(e["c"].data, [["a", "b"]])
         self.assertEqual(env("x=unique('banana');")["x"], "abn")
         x = np.asarray(env("x=unique([3+4i 1+1i 3-4i]);")["x"])
         self.assertEqual(x.tolist(), [[1 + 1j, 3 - 4j, 3 + 4j]])
@@ -119,15 +120,17 @@ class TestDefects378(unittest.TestCase):
         self.assertEqual(np.asarray(e["locb"]).tolist(), [[3, 1]])
 
     def test_d2_mixed_text_classes(self):
+        # Step 1030 (D1): row inputs give a row result.
         e = env("c=union('abc',{'d','a'});")
         self.assertEqual(e["c"].data,
-                         [["a"], ["b"], ["c"], ["d"]])
+                         [["a", "b", "c", "d"]])
         e = env('c=union({\'b\',\'a\'},["c" "a"]);')
-        self.assertEqual(e["c"].data, [["a"], ["b"], ["c"]])
+        self.assertEqual(e["c"].data, [["a", "b", "c"]])
 
     def test_d3_setdiff_orientation(self):
+        # Step 1030 (D2): setdiff follows A alone -- a row.
         self.assertEqual(val("x=setdiff([3 1 2 4],[1;2]);")
-                         .tolist(), [[3], [4]])
+                         .tolist(), [[3, 4]])
 
     def test_d4_uniquetol_all_indices_shape(self):
         e = env("[c,ia,ic]=uniquetol([1 1.1 2],0.1,"

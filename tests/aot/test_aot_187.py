@@ -15,15 +15,16 @@ overwriting an earlier one, compiles for both.
 
 Semantics are the interpreter's _cum_builtin, probed
 before implementation and replicated exactly: NaN is
-filled with the identity (0 for cumsum, 1 for cumprod),
-the accumulate runs on the filled data, and the
-canonical positive NaN is written at each NaN position.
-So a leading NaN seeds cumsum at 0 (cumsum([-0 NaN -0],
-'omitnan') ends at +0) and cumprod at 1; the running
-value holds across a NaN; under 'omitnan' only an Inf
-anywhere switches cumprod to the plain double product
-(the filled NaN no longer counts as non-finite); a
-scalar NaN under 'omitnan' is the canonical NaN.
+filled with the identity (0 for cumsum, 1 for cumprod)
+and the accumulate runs on the filled data, so the
+running value stands at each NaN position (step 1015,
+MATLAB semantics; before, a canonical NaN was written
+there).  A leading NaN seeds cumsum at 0 (cumsum([-0
+NaN -0], 'omitnan') ends at +0) and cumprod at 1; under
+'omitnan' only an Inf anywhere switches cumprod to the
+plain double product (the filled NaN no longer counts
+as non-finite); a scalar NaN under 'omitnan' is the
+identity itself.
 Case/space flag variants, dim 3, a non-literal or
 doubled dimension, a matrix-literal or nested argument
 and complex input stay with the interpreter.
@@ -68,14 +69,14 @@ class TestAotCumOmitnan187(unittest.TestCase):
     def test_cumsum_omitnan_forms(self):
         self.check("a=[1 0/0 3]; b=cumsum(a,'omitnan');"
                    " r=b(1)*100+b(3);", 104.0)
-        # Canonical NaN at the NaN position.
+        # Running value stands at the NaN position (1015).
         self.check("a=[1 -(0/0) 3]; b=cumsum(a,'omitnan');"
-                   " r=b(2);", math.nan)
+                   " r=b(2);", 1.0)
         # Leading NaN run seeds 0, then resumes.
         self.check("a=[0/0 0/0 3]; b=cumsum(a,'omitnan');"
                    " r=b(3);", 3.0)
         self.check("a=[-(0/0) 3]; b=cumsum(a,'omitnan');"
-                   " r=b(1);", math.nan)
+                   " r=b(1);", 0.0)
         # Signed zero: [-0 NaN -0] ends at +0.
         self.check("a=[-0 0/0 -0]; b=cumsum(a,'omitnan');"
                    " r=1/b(3);", math.inf)
@@ -110,7 +111,7 @@ class TestAotCumOmitnan187(unittest.TestCase):
                    math.inf)
         self.check("a=[1/0 0/0 -1/0 5];"
                    " b=cumsum(a,'omitnan'); r=b(2);",
-                   math.nan)
+                   math.inf)
         self.check("a=[1/0 0/0 -1/0 5];"
                    " b=cumsum(a,'omitnan'); r=b(4);")
         # Long-double accumulate still exact across NaN.
@@ -127,12 +128,12 @@ class TestAotCumOmitnan187(unittest.TestCase):
         self.check("a=[2 0/0 3]; b=cumprod(a,'omitnan');"
                    " r=b(1)*10+b(3);", 26.0)
         self.check("a=[2 -(0/0) 3]; b=cumprod(a,'omitnan');"
-                   " r=b(2);", math.nan)
+                   " r=b(2);", 2.0)
         # Leading NaN seeds 1.
         self.check("a=[0/0 2 3]; b=cumprod(a,'omitnan');"
                    " r=b(3);", 6.0)
         self.check("a=[0/0 0/0]; b=cumprod(a,'omitnan');"
-                   " r=b(2);", math.nan)
+                   " r=b(2);", 1.0)
         # Signed zero flips across a skipped NaN.
         self.check("a=[0 0/0 -2]; b=cumprod(a,'omitnan');"
                    " r=1/b(3);", -math.inf)
@@ -156,7 +157,7 @@ class TestAotCumOmitnan187(unittest.TestCase):
         # the hardware NaN and stays.
         self.check("a=[1/0 0/0 0 2];"
                    " b=cumprod(a,'omitnan'); r=b(2);",
-                   math.nan)
+                   math.inf)
         # (b(4) is the negative hardware NaN in both
         # paths; check() pins NaN-ness, sign probed
         # fff8... in interpreter and binary alike.)
@@ -177,26 +178,26 @@ class TestAotCumOmitnan187(unittest.TestCase):
                    " r=b(3);")
 
     def test_scalar_forms(self):
-        # Scalar NaN under 'omitnan' is canonical,
-        # whatever its own sign; without the flag the
-        # signed NaN stands (steps 163/167).
+        # Scalar NaN under 'omitnan' is the identity
+        # (step 1015), whatever its own sign; without
+        # the flag the signed NaN stands (steps 163/167).
         self.check("x=-(0/0); r=cumsum(x,'omitnan');",
-                   math.nan)
+                   0.0)
         self.check("x=-(0/0); r=cumprod(x,'omitnan');",
-                   math.nan)
+                   1.0)
         self.check("x=5; r=cumsum(x,'omitnan');", 5.0)
         self.check("x=-0; r=1/cumprod(x,'omitnan');",
                    -math.inf)
         # Scalar context on a 1-by-1 array.
         self.check("a=[-(0/0)]; r=cumsum(a,'omitnan')+0;",
-                   math.nan)
+                   0.0)
         self.check("a=[-(0/0)]; r=cumprod(a,'omitnan')+0;",
-                   math.nan)
+                   1.0)
         self.check("a=[5]; r=cumsum(a,'omitnan')+0;", 5.0)
         # Assignment from a scalar compiles since step 271
         # (1-by-1 case, target indexed in scope).
         self.check("x=-(0/0); b=cumsum(x,'omitnan');"
-                   " r=b(1);", math.nan)
+                   " r=b(1);", 0.0)
         self.check("x=7; b=cumprod(x,'omitnan'); r=b(1);",
                    7.0)
 
@@ -349,7 +350,7 @@ class TestAotCumOmitnan187(unittest.TestCase):
                    4.0, path="interpreter")
         self.check("a=[1 0/0 3];"
                    " b=cumsum(cumsum(a,'omitnan'),'omitnan');"
-                   " r=b(3);", 5.0, path="interpreter")
+                   " r=b(3);", 6.0, path="interpreter")
         # Scalar context with an array result.
         self.check("a=[1 0/0;3 4];"
                    " r=cumsum(a,2,'omitnan')+1;", 2.0,

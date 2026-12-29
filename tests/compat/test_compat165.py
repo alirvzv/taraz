@@ -38,9 +38,11 @@ class TestLegacyBinary165(unittest.TestCase):
     def test_union_legacy_row_last(self):
         e = env("[C, ia, ib] = union([9 9 1], [9 2], 'legacy');")
         self.assertTrue(np.allclose(e["C"], [[1, 2, 9]]))
-        self.assertEqual(e["ia"].shape, (1, 2))
-        self.assertTrue(np.allclose(e["ia"], [[3, 2]]))  # last 9 = 2
-        self.assertTrue(np.allclose(e["ib"], [[2]]))
+        # Step 1030 (D6): common elements sourced from B --
+        # ia only the A-only 1, ib every B group, last index.
+        self.assertEqual(e["ia"].shape, (1, 1))
+        self.assertTrue(np.allclose(e["ia"], [[3]]))
+        self.assertTrue(np.allclose(e["ib"], [[2, 1]]))
 
     def test_intersect_legacy_row_last(self):
         e = env("[C, ia, ib] = intersect([9 9 1], [9 9 3],"
@@ -67,8 +69,10 @@ class TestLegacyBinary165(unittest.TestCase):
         e = env("[C, ia, ib] = union([1 2; 1 2; 3 4], [1 2],"
                 " 'rows', 'legacy');")
         self.assertTrue(np.allclose(e["C"], [[1, 2], [3, 4]]))
-        self.assertEqual(e["ia"].shape, (1, 2))
-        self.assertTrue(np.allclose(e["ia"], [[2, 3]]))
+        # Step 1030 (D6): 'rows' legacy union too -- the common
+        # [1 2] row is sourced from B.
+        self.assertEqual(e["ia"].shape, (1, 1))
+        self.assertTrue(np.allclose(e["ia"], [[3]]))
         self.assertTrue(np.allclose(e["ib"], [[1]]))
         e = env("[C, ia] = setdiff([1 1], [1], 'legacy');")
         self.assertEqual(e["ia"].shape, (1, 0))
@@ -151,8 +155,9 @@ class TestTreatMissing165(unittest.TestCase):
         e = env("[C, ia, ib] = union([NaN NaN 1], [NaN],"
                 " 'legacy', TreatMissingAsDistinct=false);")
         self.assertEqual(e["C"].shape, (1, 2))
-        self.assertTrue(np.allclose(e["ia"], [[3, 2]]))  # last NaN
-        self.assertEqual(e["ib"].shape, (1, 0))
+        # Step 1030 (D6): the shared NaN is sourced from B.
+        self.assertTrue(np.allclose(e["ia"], [[3]]))
+        self.assertTrue(np.allclose(e["ib"], [[1]]))
         with self.assertRaises(EvalError):
             env("union([1], [2], TreatMissingAsDistinct=2);")
         with self.assertRaises(EvalError):

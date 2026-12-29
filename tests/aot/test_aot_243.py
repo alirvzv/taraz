@@ -369,12 +369,17 @@ class TestAotUnique243(unittest.TestCase):
         self.check("a=[0/0 1 0/0]; [C,ia,ic]=unique(a,"
                    "'TreatMissingAsDistinct',false);"
                    " r=numel(C);", 2.0, path="interpreter")
-        # Case/space flag variants the interpreter
-        # normalises itself.
-        self.check("a=[2 1 2]; b=unique(a,'STABLE');"
-                   " r=b(1);", 2.0, path="interpreter")
-        self.check("a=[2 1 2]; b=unique(a,' stable ');"
-                   " r=b(1);", 2.0, path="interpreter")
+        # Case/space flag variants: step 1030 (D5) made the
+        # interpreter's flag names exact, so these raise in
+        # both paths, as in MATLAB.
+        for src in ("a=[2 1 2]; b=unique(a,'STABLE');"
+                    " r=b(1);",
+                    "a=[2 1 2]; b=unique(a,' stable ');"
+                    " r=b(1);"):
+            with self.assertRaises(Exception, msg=src):
+                run_aot(src, "r")
+            with self.assertRaises(Exception, msg=src):
+                run_source(src)
         # A matrix-literal or nested argument is not
         # an array variable.
         self.check("b=unique([1 2 1]); r=b(1);", 1.0,

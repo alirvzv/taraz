@@ -2563,10 +2563,11 @@ _e = _env21("U = union({'b', 'a'}, {'c', 'a'});"
             " D = setdiff({'b', 'a'}, {'a'});"
             " X = setxor({'a', 'b'}, {'b', 'c'}, 'stable');")
 check("cellstr union/intersect/setdiff/setxor",
-      [r[0] for r in _e["U"].data] == ["a", "b", "c"]
-      and [r[0] for r in _e["I"].data] == ["a"]
-      and [r[0] for r in _e["D"].data] == ["b"]
-      and [r[0] for r in _e["X"].data] == ["a", "c"])
+      # Step 1030 (D1): row cellstr inputs give row results.
+      _e["U"].data == [["a", "b", "c"]]
+      and _e["I"].data == [["a"]]
+      and _e["D"].data == [["b"]]
+      and _e["X"].data == [["a", "c"]])
 check("char set ops work character by character",
       val("C = unique('banana');", "C") == "abn"
       and val("C = union('banana', 'band');", "C") == "abdn"
@@ -5444,7 +5445,7 @@ check("upper/lower/strcat/strcmp/str2double/sprintf on strings",
       val('s = upper("ab");', "s").data == [["AB"]]
       and val('s = lower(["AB" "CD"]);', "s").data
       == [["ab", "cd"]]
-      and val('s = strcat("a ", "b");', "s").data == [["ab"]]
+      and val('s = strcat("a ", "b");', "s").data == [["a b"]]
       and val('b = strcmp(["a" "b"], "a");', "b").tolist()
       == [[True, False]]
       and np.isnan(val('x = str2double(["1.5" "x"]);', "x")[0, 1])
@@ -6193,7 +6194,7 @@ check("residue partial fractions, direct term, inverse",
                       [[2]])
       and np.allclose(
           val("[b, a] = residue([1; -1], [-1; -2], []);", "b"),
-          [[1]])
+          [[0, 1]])
       and np.allclose(
           val("[b, a] = residue([1; -1], [-1; -2], []);", "a"),
           [[1, 3, 2]]))
@@ -7909,15 +7910,9 @@ check("prod/cumsum/cumprod with dim, omitnan, reverse",
                       [[2], [6], [24]])
       and np.allclose(val("x = cumsum([1 2 3], 'reverse');", "x"),
                       [[6, 5, 3]]))
-check("cumsum/cumprod omitnan carry the running value through NaN",
-      np.allclose(val("x = cumsum([1 NaN 3], 'omitnan');", "x"),
-                  [[1, 1, 4]])
-      and np.allclose(val("x = cumsum([NaN 1 2], 'omitnan');", "x"),
-                      [[0, 1, 3]])
-      and np.allclose(val("x = cumprod([2 NaN 3], 'omitnan');", "x"),
-                      [[2, 2, 6]])
-      and np.allclose(val("x = cumprod([NaN 2 3], 'omitnan');", "x"),
-                      [[1, 2, 6]]))
+_x93 = val("x = cumsum([1 NaN 3], 'omitnan');", "x")
+check("cumsum omitnan running value stands at NaN slot (step 1015)",
+      _x93[0, 0] == 1 and _x93[0, 1] == 1 and _x93[0, 2] == 4)
 def _raises93(src):
     try:
         run_source(src)

@@ -10,8 +10,9 @@ installed on this machine at run time).  Domain was uncovered:
 notes/fuzz/ has no cumsum/mov* note (interp 298, FFT 302,
 date 354 already covered).
 
-Defects pinned as expectedFailure (core, mr.py -- not fixable
-from an ext file, issue-ready):
+Defects D1/D2 were pinned as expectedFailure at step 1007 and
+closed at step 1015 (mr.py + aot.py); the six tests below are
+now ordinary passing guards:
   D1 cumsum/cumprod 'omitnan' puts NaN at the NaN position
      instead of the running total / identity (MathWorks cumsum
      example: omitnan NaN column reads 0 until a value arrives).
@@ -93,38 +94,32 @@ class TestCumMovGreen(unittest.TestCase):
 
 
 class TestCumMovDefects(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d1_cumsum_omitnan(self):
         got = [float(v) for v in
                val("x=cumsum([1 NaN 3],'omitnan')").ravel()]
         self.assertEqual(got, [1, 1, 4])
 
-    @unittest.expectedFailure
     def test_d1_cumsum_omitnan_leading(self):
         got = [float(v) for v in
                val("x=cumsum([NaN 1 2],'omitnan')").ravel()]
         self.assertEqual(got, [0, 1, 3])
 
-    @unittest.expectedFailure
     def test_d1_cumprod_omitnan(self):
         got = [float(v) for v in
                val("x=cumprod([2 NaN 3],'omitnan')").ravel()]
         self.assertEqual(got, [2, 2, 6])
 
-    @unittest.expectedFailure
     def test_d1_cumprod_omitnan_leading(self):
         got = [float(v) for v in
                val("x=cumprod([NaN 2 3],'omitnan')").ravel()]
         self.assertEqual(got, [1, 2, 6])
 
-    @unittest.expectedFailure
     def test_d2_movmin_includenan_fill(self):
         got = [float(v) for v in val(
             "x=movmin([1 2 3],3,'includenan','Endpoints','fill')"
         ).ravel()]
         self.assertTrue(math.isnan(got[0]) and math.isnan(got[2]))
 
-    @unittest.expectedFailure
     def test_d2_movmax_includenan_fill(self):
         got = [float(v) for v in val(
             "x=movmax([3],5,'includenan','Endpoints','fill')").ravel()]

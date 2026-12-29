@@ -65,40 +65,42 @@ class TestD1IsmemberLegacy(unittest.TestCase):
 
 class TestD2MixedTextClasses(unittest.TestCase):
     def test_char_with_cellstr(self):
+        # Step 1030 (D1): row inputs give a row cellstr.
         e = env("c=union('abc',{'d','a'});")
         self.assertEqual(e["c"].data,
-                         [["a"], ["b"], ["c"], ["d"]])
+                         [["a", "b", "c", "d"]])
         e = env("c=union({'d','a'},'abc');")
         self.assertEqual(e["c"].data,
-                         [["a"], ["b"], ["c"], ["d"]])
+                         [["a", "b", "c", "d"]])
         e = env("[c,ia,ib]=intersect('abc',{'b','x','a'});")
-        self.assertEqual(e["c"].data, [["a"], ["b"]])
+        self.assertEqual(e["c"].data, [["a", "b"]])
         self.assertEqual(np.asarray(e["ia"]).tolist(),
                          [[1], [2]])
         self.assertEqual(np.asarray(e["ib"]).tolist(),
                          [[3], [1]])
         e = env("[c,ia]=setdiff('abc',{'b'});")
-        self.assertEqual(e["c"].data, [["a"], ["c"]])
+        self.assertEqual(e["c"].data, [["a", "c"]])
         e = env("c=setxor('ab',{'b','c'});")
-        self.assertEqual(e["c"].data, [["a"], ["c"]])
+        self.assertEqual(e["c"].data, [["a", "c"]])
 
     def test_cellstr_with_string(self):
+        # Step 1030 (D1): row inputs give a row string array.
         e = env('c=union({\'b\',\'a\'},["c" "a"]);')
-        self.assertEqual(e["c"].data, [["a"], ["b"], ["c"]])
+        self.assertEqual(e["c"].data, [["a", "b", "c"]])
         e = env('c=union(["c" "a"],{\'b\',\'a\'});')
-        self.assertEqual(e["c"].data, [["a"], ["b"], ["c"]])
+        self.assertEqual(e["c"].data, [["a", "b", "c"]])
         e = env('c=intersect({\'a\',\'b\'},["b" "c"]);')
         self.assertEqual(e["c"].data, [["b"]])
         e = env('c=setdiff(["a" "b"],{\'b\'});')
         self.assertEqual(e["c"].data, [["a"]])
         e = env('c=setxor({\'a\',\'b\'},["b" "c"]);')
-        self.assertEqual(e["c"].data, [["a"], ["c"]])
+        self.assertEqual(e["c"].data, [["a", "c"]])
 
     def test_cellstr_string_missing_and_stable(self):
         e = env('c=union({\'b\'},["a" missing]);')
-        self.assertEqual(e["c"].data, [["a"], ["b"], [None]])
+        self.assertEqual(e["c"].data, [["a", "b", None]])
         e = env('c=union({\'b\',\'a\'},["c" "a"],\'stable\');')
-        self.assertEqual(e["c"].data, [["b"], ["a"], ["c"]])
+        self.assertEqual(e["c"].data, [["b", "a", "c"]])
 
     def test_string_with_char_still_rejected(self):
         with self.assertRaises(mr.EvalError):
@@ -106,9 +108,10 @@ class TestD2MixedTextClasses(unittest.TestCase):
 
 
 class TestD3SetdiffOrientation(unittest.TestCase):
-    def test_row_a_column_b_gives_column(self):
+    def test_row_a_column_b_gives_row(self):
+        # Step 1030 (D2): setdiff follows A alone.
         self.assertEqual(val("x=setdiff([3 1 2 4],[1;2]);")
-                         .tolist(), [[3], [4]])
+                         .tolist(), [[3, 4]])
 
     def test_both_row_stays_row(self):
         self.assertEqual(val("x=setdiff([3 1 2 4],[1 2]);")

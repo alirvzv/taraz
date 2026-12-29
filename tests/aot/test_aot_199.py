@@ -361,8 +361,8 @@ class TestAotMov199(unittest.TestCase):
         self.check("a=[1 2 3];"
                    " b=movmin(a,3,'Endpoints','discard');"
                    " r=numel(b);", 1.0, path="interpreter")
-        # 'fill' pads movmin with +Inf, movmax with
-        # -Inf, as the interpreter has it.
+        # 'fill' pads NaN for movmin/movmax too (step
+        # 1015), dropped under their omit-by-default.
         self.check("a=[1 2 3];"
                    " b=movmin(a,3,'Endpoints','fill');"
                    " r=b(1);", 1.0, path="interpreter")

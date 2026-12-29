@@ -111,8 +111,9 @@ class TestSetFamilyGreen(unittest.TestCase):
         np.testing.assert_array_equal(env["ia"], [[2., 3.]])
         np.testing.assert_array_equal(env["ic"], [[2., 1., 2.]])
         env = run("[c,ia,ib]=union([2 1],[1 3],'legacy');")
-        np.testing.assert_array_equal(env["ia"], [[2., 1.]])
-        np.testing.assert_array_equal(env["ib"], [[2.]])
+        # Step 1030 (D6): common 1 sourced from B.
+        np.testing.assert_array_equal(env["ia"], [[1.]])
+        np.testing.assert_array_equal(env["ib"], [[1., 2.]])
 
     def test_ismembertol(self):
         env = run("[l,loc]=ismembertol([1 2 3],[1.001 3],0.01,"

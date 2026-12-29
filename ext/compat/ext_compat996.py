@@ -224,8 +224,10 @@ def register(H):
                 img = ORIG["imread"](it, [args[0]])
             except EvalError as e:
                 err("imshow", f"فایل تصویر خوانده نشد: {filename} "
-                              f"({e})؛ دادهٔ نمایشی MATLAB همراه "
-                              "تراز نیست")
+                              f"({e})؛ از دادهٔ نمایشی فقط "
+                              "cameraman.tif و coins.png و "
+                              "pout.tif همراه تراز است، آن هم "
+                              "جایگزین مصنوعی خود تراز")
             from_file = True
             args = args[1:]
         else:
@@ -439,8 +441,9 @@ def register(H):
             "نمایش تصویر خاکستری/RGB/شاخص‌دار/uint8/double در "
             "[0,1] با رمپ متنی ASCII؛ حدهای axes برابر "
             "[0.5 W+0.5] و [0.5 H+0.5] می‌نشیند و دستگیرهٔ "
-            "image با CData بازمی‌گردد. دادهٔ نمایشی MATLAB "
-            "همراه تراز نیست.\n"
+            "image با CData بازمی‌گردد. imshow('coins.png') و "
+            "خویشانش جایگزین مصنوعی همراه تراز را نشان "
+            "می‌دهد، نه فایل MathWorks را.\n"
             "مثال: imshow([0 0.5; 0.5 1])",
             (-1, 1), cat_plot),
     }

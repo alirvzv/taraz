@@ -77,8 +77,7 @@ class TestCoreDefects286(unittest.TestCase):
         # String append; Taraz append is the signals append.
         self.assertEqual(val('x=append("a  ","b");').data, [["a  b"]])
 
-    @unittest.expectedFailure
-    def test_d2_strcat_cell_and_string_trailing(self):
+    def test_d2_strcat_cell_and_string_trailing(self):  # closed step 1020
         self.assertEqual(val("x=strcat({'a ','b '},'c');").data,
                          [["ac", "bc"]])
         # String strcat keeps trailing spaces (char trims them).

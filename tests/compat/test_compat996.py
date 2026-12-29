@@ -12,7 +12,9 @@ machine (2026-12-29), cross-checked by an exact-rational
 Gauss-Jordan below; semilog/imshow assert axes state readback
 (XScale/YScale, axis limits) and the ASCII render surface.
 Negative pins: bad input is EvalError, never a crash; missing
-demo data (cameraman.tif) errors honestly, nothing fabricated.
+demo data beyond the bundled synthetic substitutes
+(cameraman.tif / coins.png / pout.tif, issue #8) errors
+honestly, nothing fabricated.
 """
 from fractions import Fraction
 
@@ -136,7 +138,8 @@ ok("ax = gca; imshow([0 1; 1 0], 'Parent', ax);")
 # filename round-trip through the existing imread/imwrite
 ok("imwrite(uint8([0 128; 255 64]), '/tmp/taraz996.png');"
    "h = imshow('/tmp/taraz996.png'); lim = axis();")
-bad("imshow('cameraman.tif');")     # demo data: honest absence
+ok("h = imshow('cameraman.tif');")  # synthetic substitute (issue #8)
+bad("imshow('rice.png');")          # not bundled: honest absence
 bad("imshow([]);")
 bad("imshow([0 1], [1 0]);")        # low >= high
 bad("imshow([0 1], 'NoSuchKey', 1);")

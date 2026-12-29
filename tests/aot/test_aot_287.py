@@ -517,10 +517,12 @@ class TestAotSet287(unittest.TestCase):
                    " [C,ia,ib]=intersect(a,b,'rows');"
                    " r=C(2)*10+ia(1);", 21.0,
                    path="interpreter")
+        # Step 1030 (D6): legacy union ia holds only the
+        # A-only group (1), so ia is 1-by-1.
         self.check("a=[2 1 2]; b=[2 3 2];"
                    " [C,ia,ib]=union(a,b,'legacy');"
                    " r=size(ia,1)*10+size(ia,2);",
-                   12.0, path="interpreter")
+                   11.0, path="interpreter")
         # TreatMissingAsDistinct merges the NaNs.
         self.check("a=[0/0 1]; b=[0/0 2];"
                    " [C,ia,ib]=union(a,b,"
@@ -532,14 +534,17 @@ class TestAotSet287(unittest.TestCase):
                    "'TreatMissingAsDistinct',false);"
                    " r=L(1)*10+loc(1);", 11.0,
                    path="interpreter")
-        # Case/space flag variants the interpreter
-        # normalises itself.
-        self.check("a=[3 1]; b=[1 2];"
-                   " c=union(a,b,'STABLE'); r=c(1);",
-                   3.0, path="interpreter")
-        self.check("a=[3 1]; b=[1 2];"
-                   " c=union(a,b,' stable '); r=c(1);",
-                   3.0, path="interpreter")
+        # Case/space flag variants: step 1030 (D5) made the
+        # interpreter's flag names exact, so these raise in
+        # both paths, as in MATLAB.
+        for src in ("a=[3 1]; b=[1 2];"
+                    " c=union(a,b,'STABLE'); r=c(1);",
+                    "a=[3 1]; b=[1 2];"
+                    " c=union(a,b,' stable '); r=c(1);"):
+            with self.assertRaises(Exception, msg=src):
+                run_aot(src, "r")
+            with self.assertRaises(Exception, msg=src):
+                run_source(src)
         # A matrix-literal, nested, expression or
         # transposed operand is not a data operand.
         self.check("b=[1 2]; c=union([3 1],b); r=c(1);",

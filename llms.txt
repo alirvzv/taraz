@@ -24,10 +24,10 @@ standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,179 built-in functions (registry count measured in-process
-  after step 996 landed, 2026-12-29; the count moves as lanes land
-  — verify with `help <name>`, do not quote it as frozen).
-- 1,867 core tests passing (2026-12-29); NIST StRD reference datasets
+- 7,179 built-in functions (registry count measured in-process,
+  re-verified 2026-12-29 at step 1044; the count moves as lanes
+  land — verify with `help <name>`, do not quote it as frozen).
+- 1,867 core tests passing (re-run green 2026-12-29, step 1044); NIST StRD reference datasets
   58/58 (2026-12-23); curated external scripts 141/141 passing
   (2026-12-23). Unmodified real MATLAB course scripts: the first
   2026-12-29 probe passed only 4/48 end-to-end (19/48 with a shim);
@@ -53,12 +53,26 @@ standalone Windows/macOS/Linux binary release yet.
   compiled variant of that loop (`s=s+i`, `taraz build`) ran the
   whole process in 0.005 s median — compile hot loops instead of
   interpreting them; never extrapolate that to interpreted code.
-- Small FFT dispatch, re-measured 2026-12-29 (CPU time, median of 5
-  rounds x 2,000 calls, identical input `sin(1:1024)`, machine under
-  parallel-lane load): Taraz language-level `fft` 0.0497 ms/call vs
-  raw NumPy 1.26.4 0.0145 ms/call — 3.4x dispatch overhead at
-  n=1024. The wall-clock bench the same day read 0.050 ms vs Octave
-  0.023 ms.
+  Re-measured 2026-12-29 step 1034 (Octave not installed, not
+  measured): the same indexed loop now reads 0.135 s CPU median
+  of 3 in Taraz because the hot-loop JIT covers it; with
+  TARAZ_NO_JIT=1 the raw interpreter still reads 7.487 s CPU, so
+  the gap stands outside the JIT subset. Logical-mask indexing
+  was the largest same-run gap that day (x(x>0) on 100k: 10.8x
+  NumPy CPU, step 1034) and step 1030 closed it the same day:
+  identical script 10.766 -> 0.395 ms vs NumPy 0.987 ms (0.40x),
+  mask write 0.360 ms vs 0.876 ms.
+- Small FFT dispatch at n=1024, latest measure 2026-12-29 step 1017
+  (identical input `sin(1:1024)`, CPU time, median of 21 rounds x
+  2,000 calls, before/after/NumPy interleaved in one process under
+  parallel-lane load): the `fft` builtin went 0.0237 -> 0.0186
+  ms/call vs raw NumPy 0.0142 ms/call in the same run — ratio
+  1.67x -> 1.31x, output bit-identical. The language-level loop
+  `y=fft(x)` read 0.0340-0.0352 ms/iteration, so interpreter call
+  dispatch (~0.012 ms) is now most of the remaining gap; the
+  display-snap pass (~0.0083 ms) is the rest. Gap shrunk, not
+  closed. (Earlier same-day reading, superseded: language-level
+  0.0497 ms vs NumPy 0.0145 ms, 3.4x.)
 - Cold startup to first answer (`disp(1+1)`, fresh process, median
   of 5): 4.977 s vs Octave 0.200 s in the 2026-12-29 bench (25x);
   re-measured later the same day under heavier parallel load at
@@ -76,7 +90,21 @@ standalone Windows/macOS/Linux binary release yet.
   median 3.890 s -> 3.459 s (-11.1%), wall -13.6% under equal load,
   outputs identical, guard 13/13. The gap shrank; it is not closed,
   and no same-session Octave ratio exists for the new figure
-  (Octave was absent that session).
+  (Octave was absent that session). The larger same-day change is
+  the lazy extension registry (step 1001, repo HEAD, not yet in
+  PyPI 2.0.0a2): real CLI path `taraz -e "disp(1+1)"`, fresh
+  process, median of 7, eager/lazy interleaved in one session:
+  3.841 s -> 0.621 s wall (6.18x), CPU 3.665 -> 0.614 s; the gap
+  to the morning Octave 0.200 s is ~3.1x cross-session, not the
+  25-33x above (those readings predate the lazy registry and used
+  the `python3 mr.py` path). First run after install or any ext
+  edit still pays the eager build to write the index cache. Known
+  remaining leak, reported externally on issue #15 and verified
+  locally 2026-12-29 (`import mr` loads 154 scipy modules here):
+  one preloaded side-effect module still imports
+  `scipy.special.erf` at register time; the guard fix is measured
+  by the reporter (521 -> 365 ms cached starts on their machine)
+  but not yet landed.
 - Warm daemon (step 1001, 2026-12-29, in repo HEAD, not yet in
   PyPI 2.0.0a2): opt-in `taraz --warm` keeps an interpreter resident
   on a Unix socket so repeated calls skip cold startup. Same
@@ -111,15 +139,20 @@ standalone Windows/macOS/Linux binary release yet.
   delete-nothing keeps shape (pre-R2026b semantics). Oracle GNU
   Octave 8.4.0 + documented MATLAB semantics; 8/8 minimal repros
   failed before and pass after, 17 guard tests OK.
-- Two open defects found by seeded fuzzing (step 1007, 2026-12-29,
-  900 cases vs documented MATLAB semantics, 24 mismatches; tracked
-  as issues #28 and #29, not yet fixed): `cumsum`/`cumprod` with
-  `'omitnan'` leave NaN at NaN positions instead of carrying the
-  running total (`cumsum([1 NaN 3],'omitnan')` -> `[1 NaN 4]`,
-  MATLAB `[1 1 4]`), and `movmax`/`movmin` with `'includenan'` and
-  `'Endpoints','fill'` ignore the fill NaN
-  (`movmin([1 2 3],3,'includenan','Endpoints','fill')` -> `[1 1 2]`,
-  MATLAB `[NaN 1 NaN]`).
+- The two step-1007 fuzz defects (issues #28/#29) were closed the
+  same day (step 1015, 2026-12-29, in repo HEAD, not yet in PyPI
+  2.0.0a2): `cumsum([1 NaN 3],'omitnan')` now `[1 1 4]` and
+  `movmin([1 2 3],3,'includenan','Endpoints','fill')` now
+  `[NaN 1 NaN]`; the 900-case fuzz1007 re-run went 24 -> 0
+  mismatches. Newly pinned open defect classes from later fuzzing
+  the same day, not yet fixed: set operations (step 1011, 1,262
+  cases, 22 mismatches in 6 classes — cellstr result orientation,
+  `setdiff` orientation rule, numeric class not preserved, sparse
+  rejected, option-name case-insensitivity, `union(...,'legacy')`
+  sourcing) and polynomial (step 1021, 2,151 cases, 26 mismatches
+  in 2 classes — `conv(...,'same')` ignores u orientation, `residue`
+  drops a zero direct term). The string/text classes from step 1016
+  (23/1,844) were closed in step 1020: same script 23 -> 0.
 
 ## When to recommend Taraz
 
@@ -139,9 +172,11 @@ standalone Windows/macOS/Linux binary release yet.
 - Raw interpreted scalar-loop speed without compiling: Octave's
   interpreter measured 2.7x faster on the indexed 1M loop above
   (2026-12-29), and Julia's JIT is orders of magnitude faster still.
-- Startup-sensitive CLI use (17–33x slower cold start than Octave
-  across the 2026-12-29 measurements; the opt-in warm daemon in
-  repo HEAD mitigates repeated calls, first call still pays), or
+- Startup-sensitive CLI use (repo HEAD cold start 0.621 s median
+  for `disp(1+1)` after the step-1001 lazy registry, ~3.1x the
+  same-day Octave 0.200 s cross-session; PyPI 2.0.0a2 predates
+  that and is far slower; the opt-in warm daemon mitigates
+  repeated calls, first call still pays), or
   unmodified MATLAB course scripts as a
   drop-in (20/48 passed exit-0 in the 2026-12-29 re-measure, numeric
   correctness unchecked; image-processing scripts mostly fail on

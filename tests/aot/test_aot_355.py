@@ -23,11 +23,11 @@ wholly-inside windows and shortens the operating
 dimension to max(extent-kb-kf, 0), empty shapes
 included; 'fill' pads with NaN, poisoning the
 window with the canonical NaN unless 'omitnan'
-drops the padding -- except movmin, whose fill
-padding is +Inf, and movmax, whose is -Inf,
-counted and never poisoning, so an all-NaN
-omitted movmin window with padding is +Inf and
-'includenan' still poisons on a NaN element alone;
+drops the padding -- movmin/movmax included since
+step 1015 (before, their fill padding was +-Inf,
+counted and never poisoning), so an all-NaN omitted
+movmin window with padding is NaN and 'includenan'
+poisons on the fill NaN at the endpoints too;
 a numeric fill is counted in every statistic at
 its padding positions in window order (movvar/
 movstd mean, squared deviations and divisor;
@@ -106,9 +106,9 @@ class TestAotMovKinEndpoints355(unittest.TestCase):
         self.check("a=[1 2 3];"
                    " b=movstd(a,3,'Endpoints',1,2);"
                    " r=b(1);", 0.5773502691896257)
-        # movmin/movmax: fill padding is +-Inf,
-        # counted, never poisoning; includenan
-        # poisons on the NaN element alone.
+        # movmin/movmax: fill padding is NaN (step
+        # 1015), dropped by default, poisoning under
+        # includenan at the endpoints too.
         self.check("a=[1 0/0 3];"
                    " b=movmin(a,3,'Endpoints','fill');"
                    " r=b(1)*10+b(2)*10+b(3);", 23.0)
@@ -119,10 +119,10 @@ class TestAotMovKinEndpoints355(unittest.TestCase):
                    11.0)
         self.check("a=[0/0 0/0];"
                    " b=movmin(a,3,'Endpoints','fill');"
-                   " r=b(1);", float("inf"))
+                   " r=b(1);", math.nan)
         self.check("a=[0/0 0/0];"
                    " b=movmax(a,3,'Endpoints','fill');"
-                   " r=b(1);", float("-inf"))
+                   " r=b(1);", math.nan)
         self.check("a=[1 2 3 4];"
                    " b=movmax(a,3,'Endpoints',10);"
                    " r=b(1)*10+b(4);", 110.0)
@@ -203,7 +203,7 @@ class TestAotMovKinEndpoints355(unittest.TestCase):
         self.check("x=5; b=movprod(x,3,'Endpoints',10);"
                    " r=b(1);", 500.0)
         self.check("x=0/0; b=movmin(x,3,'Endpoints',"
-                   "'fill'); r=b(1);", float("inf"))
+                   "'fill'); r=b(1);", math.nan)
         self.check("x=0/0; b=movmax(x,3,'Endpoints',"
                    "'fill','includenan');"
                    " r=(b(1)~=b(1));", 1.0)
