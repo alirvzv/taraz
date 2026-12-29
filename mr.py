@@ -83194,8 +83194,9 @@ def _cum_builtin(name):
     """cumsum/cumprod(A[, dim][, 'omitnan'|'includenan'|'reverse']):
     cumulative along dim (default: first non-singleton dimension,
     as MATLAB), one numpy accumulate -- vectorized, no loop.
-    'omitnan' holds the running value across a NaN and puts NaN
-    at the NaN position itself, as MATLAB does."""
+    'omitnan' carries the running value through a NaN position
+    (the identity element before the first non-NaN), as MATLAB
+    does: cumsum([1 NaN 3], 'omitnan') is [1 1 4]."""
     def run(it, a):
         if a and isinstance(a[0], ChebfunObject):
             if name != "cumsum" or len(a) > 1:
@@ -83259,8 +83260,11 @@ def _cum_builtin(name):
         if omitnan and work.size:
             bad = _nan_mask(work)
             fill = 0 if name == "cumsum" else 1
+            # Filling NaN with the identity element already gives
+            # MATLAB's result at the NaN position: the running
+            # value carried through (identity before the first
+            # non-NaN). Do not put NaN back there.
             out = accumulate(np.where(bad, fill, work))
-            out = np.where(bad, np.nan, out)
         else:
             out = accumulate(work)
         if reverse:

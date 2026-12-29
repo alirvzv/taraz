@@ -7909,9 +7909,15 @@ check("prod/cumsum/cumprod with dim, omitnan, reverse",
                       [[2], [6], [24]])
       and np.allclose(val("x = cumsum([1 2 3], 'reverse');", "x"),
                       [[6, 5, 3]]))
-_x93 = val("x = cumsum([1 NaN 3], 'omitnan');", "x")
-check("cumsum omitnan keeps NaN slot, resumes after it",
-      _x93[0, 0] == 1 and np.isnan(_x93[0, 1]) and _x93[0, 2] == 4)
+check("cumsum/cumprod omitnan carry the running value through NaN",
+      np.allclose(val("x = cumsum([1 NaN 3], 'omitnan');", "x"),
+                  [[1, 1, 4]])
+      and np.allclose(val("x = cumsum([NaN 1 2], 'omitnan');", "x"),
+                      [[0, 1, 3]])
+      and np.allclose(val("x = cumprod([2 NaN 3], 'omitnan');", "x"),
+                      [[2, 2, 6]])
+      and np.allclose(val("x = cumprod([NaN 2 3], 'omitnan');", "x"),
+                      [[1, 2, 6]]))
 def _raises93(src):
     try:
         run_source(src)
