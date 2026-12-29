@@ -7396,6 +7396,16 @@ def _empty_array():
     return np.empty((0, 0))
 
 
+def _empty_linear_delete_shape(shape, argnodes):
+    """Empty shape after linear deletion: keep row (1,0) or column (0,1)
+    orientation like Octave/MATLAB; scalar (1,1), 0x0, and A(:)=[] stay (0,0)."""
+    if argnodes[0][0] == "colon" or shape in ((0, 0), (1, 1)):
+        return (0, 0)
+    if len(shape) == 2 and shape[1] == 1 and shape[0] != 1:
+        return (0, 1)
+    return (1, 0)
+
+
 _FIELD_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 
 
@@ -7418,14 +7428,17 @@ class StructArray:
     assignment copies the grid and the touched dict first, so
     T = S; T.x = 9 never changes S."""
 
-    def __init__(self, fields, rows):
+    def __init__(self, fields, rows, ncols=None):
         self.fields = list(fields)
         self.data = [[{f: d.get(f, _empty_array()) for f in self.fields}
                       for d in row] for row in rows]
+        self._ncols = ncols
 
     @property
     def shape(self):
-        return (len(self.data), len(self.data[0]) if self.data else 0)
+        if self.data:
+            return (len(self.data), len(self.data[0]))
+        return (0, self._ncols if self._ncols is not None else 0)
 
     @property
     def size(self):
@@ -7433,7 +7446,7 @@ class StructArray:
         return r * c
 
     def copy(self):
-        return StructArray(self.fields, self.data)
+        return StructArray(self.fields, self.data, ncols=self._ncols)
 
     def transpose(self):
         r, c = self.shape
@@ -9441,11 +9454,12 @@ def _copy_value(v):
         return v.copy()
     if isinstance(v, CellArray):
         return CellArray([[_copy_value(x) for x in row]
-                          for row in v.data])
+                          for row in v.data], ncols=v._ncols)
     if isinstance(v, StructArray):
         return StructArray(v.fields,
                            [[{f: _copy_value(d[f]) for f in v.fields}
-                             for d in row] for row in v.data])
+                             for d in row] for row in v.data],
+                           ncols=v._ncols)
     if isinstance(v, _GRID):
         return v.copy()
     if isinstance(v, TableArray):
@@ -15460,9 +15474,16 @@ class Interpreter:
                 kept = [v for k, v in
                         enumerate(existing.flat_column_major())
                         if k not in drop]
-                # linear deletion reshapes to a row, like MATLAB
-                self.env[name] = CellArray([kept]) if kept \
-                    else CellArray([])
+                if not kept:
+                    es = _empty_linear_delete_shape(shape, argnodes)
+                    self.env[name] = CellArray([[]]) if es == (1, 0) \
+                        else CellArray([], ncols=1) if es == (0, 1) \
+                        else CellArray([])
+                elif shape[1] == 1 and shape[0] > 1:
+                    self.env[name] = CellArray([[v] for v in kept])
+                else:
+                    # linear deletion reshapes to a row, like MATLAB
+                    self.env[name] = CellArray([kept])
                 return
             if len(lists) == 2:
                 rows_idx, cols_idx = lists[0][0], lists[1][0]
@@ -15522,8 +15543,19 @@ class Interpreter:
                 kept = [d for k, d in
                         enumerate(existing.flat_column_major())
                         if k not in drop]
-                self.env[name] = StructArray(
-                    existing.fields, [kept] if kept else [])
+                if not kept:
+                    es = _empty_linear_delete_shape(shape, argnodes)
+                    self.env[name] = (
+                        StructArray(existing.fields, [[]])
+                        if es == (1, 0)
+                        else StructArray(existing.fields, [], ncols=1)
+                        if es == (0, 1)
+                        else StructArray(existing.fields, []))
+                elif shape[1] == 1 and shape[0] > 1:
+                    self.env[name] = StructArray(
+                        existing.fields, [[d] for d in kept])
+                else:
+                    self.env[name] = StructArray(existing.fields, [kept])
                 return
             if len(lists) == 2:
                 rows_idx, cols_idx = lists[0][0], lists[1][0]
@@ -16399,7 +16431,8 @@ class Interpreter:
                     enumerate(existing.ravel(order="F"))
                     if k not in drop]
             if not kept:
-                self.env[name] = np.empty((0, 0), dtype=existing.dtype)
+                es = _empty_linear_delete_shape(existing.shape, argnodes)
+                self.env[name] = np.empty(es, dtype=existing.dtype)
             elif existing.shape[1] == 1 and existing.shape[0] > 1:
                 self.env[name] = np.array(kept, dtype=existing.dtype) \
                     .reshape(-1, 1)

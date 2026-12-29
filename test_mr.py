@@ -12521,4 +12521,31 @@ for _bad172 in (f"webread('http://127.0.0.1:{_port172}/missing')",
 check("HTTP misuse and 404 are errors", _errs172 == 4)
 _srv172.shutdown()
 
+# issue #19: empty shape after linear deletion preserves vector orientation
+check("linear deletion emptying vectors keeps [1 0] / [0 1] orientation",
+      val("A = [1 2]; A([1 2]) = []; s = size(A);", "s").ravel().tolist()
+      == [1.0, 0.0]
+      and val("B = [1; 2]; B([1 2]) = []; s = size(B);", "s").ravel().tolist()
+      == [0.0, 1.0]
+      and val("C = {1, 2}; C([1 2]) = []; s = size(C);", "s").ravel().tolist()
+      == [1.0, 0.0]
+      and val("C = {1; 2}; C([1 2]) = []; s = size(C);", "s").ravel().tolist()
+      == [0.0, 1.0]
+      and val("S = [struct('a', 1), struct('a', 2)]; S([1 2]) = [];"
+              " s = size(S);", "s").ravel().tolist() == [1.0, 0.0]
+      and val("S = [struct('a', 1); struct('a', 2)]; S([1 2]) = [];"
+              " s = size(S);", "s").ravel().tolist() == [0.0, 1.0]
+      and val("M = [1 2; 3 4]; M(1:4) = []; s = size(M);", "s").ravel().tolist()
+      == [1.0, 0.0]
+      and val("A = [1 2; 3 4]; A(:, [1 2]) = []; s = size(A);", "s")
+      .ravel().tolist() == [2.0, 0.0]
+      and val("A = [1 2 3; 4 5 6]; A([1 2], :) = []; s = size(A);", "s")
+      .ravel().tolist() == [0.0, 3.0]
+      and val("A = [1 2; 3 4]; A(:, :) = []; s = size(A);", "s")
+      .ravel().tolist() == [0.0, 0.0]
+      and val("A = [1 2]; A(:) = []; s = size(A);", "s").ravel().tolist()
+      == [0.0, 0.0]
+      and val("x = 5; x(1) = []; s = size(x);", "s").ravel().tolist()
+      == [0.0, 0.0])
+
 print(f"\n{PASS} tests passed")
