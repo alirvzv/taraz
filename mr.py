@@ -85,7 +85,37 @@ class LexError(Exception):
     pass
 
 
+def _blank_block_comments(src):
+    """MATLAB block comments: %{ and %} each alone on their line
+    (whitespace aside), nesting allowed. Blank the covered lines
+    to spaces, preserving length and newlines so token offsets
+    and line numbers stay true. Measured 2026-12-29: 15 of 44
+    real-script first failures were a %{ header read as code."""
+    if "%{" not in src:
+        return src
+    out, depth, start_line = [], 0, 0
+    for lineno, line in enumerate(src.split("\n"), 1):
+        stripped = line.strip()
+        if depth == 0 and stripped == "%{":
+            depth, start_line = 1, lineno
+            out.append(" " * len(line))
+        elif depth > 0:
+            if stripped == "%{":
+                depth += 1
+            elif stripped == "%}":
+                depth -= 1
+            out.append(" " * len(line))
+        else:
+            out.append(line)
+    if depth > 0:
+        raise LexError(
+            f"خط {start_line}: کامنت بلوکی %{{ بسته نشده است؛ "
+            "%} تنها روی یک خط می‌خواهد")
+    return "\n".join(out)
+
+
 def tokenize(src):
+    src = _blank_block_comments(src)
     toks, pos, line = [], 0, 1
     prev_end, prev_kind, prev_text = -1, None, ""
     while pos < len(src):
@@ -187,11 +217,19 @@ class Parser:
         t = self.toks[min(self.i, len(self.toks) - 1)]
         return t[3] if len(t) > 3 else -1
 
+    @staticmethod
+    def _came(v):
+        # the eof token's text is ''; naming it '' told the user
+        # nothing (friction measure 2026-12-29)
+        return "ورودی تمام شد" if v == "" else f"{v!r} آمد"
+
     def expect_op(self, op):
         line = self.peek_line()
         k, v = self.next()
         if v != op:
-            raise ParseError(f"خط {line}: انتظار {op!r} بود، {v!r} آمد")
+            raise ParseError(
+                f"خط {line}: انتظار {op!r} بود، {self._came(v)}")
+
 
     def skip_sep(self):
         # MATLAB statement separators: newline, ';' and ','
@@ -224,10 +262,24 @@ class Parser:
                     "lassign"):
                 # MATLAB: a trailing ; suppresses the printed result
                 # (fprintf('...\n'); must not also print its count).
-                # Script mode only honours it for expr; the REPL also
-                # uses it to decide whether an assignment echoes.
+                # The REPL and script echo both use it to decide
+                # whether an assignment echoes.
                 stmt = stmt + (True,)
             stmts.append(stmt)
+            # MATLAB: statements are separated by ';', ',' or a
+            # newline -- never by a bare space. 'x = 5 6' used to
+            # parse as two statements and run silently (friction
+            # measure 2026-12-29). Block closers and a following
+            # function/classdef definition need no separator.
+            k2, v2 = self.peek()
+            if k2 not in ("nl", "eof") and v2 not in (";", ",") \
+                    and v2 not in stop and v2 not in (
+                        "end", "else", "elseif", "catch", "case",
+                        "otherwise", "function", "classdef"):
+                raise ParseError(
+                    f"خط {self.peek_line()}: انتظار ';' یا ',' یا "
+                    f"پایان خط بود، {v2!r} آمد؛ دو گزاره با فاصله "
+                    "از هم جدا نمی‌شوند")
             self.skip_sep()
         return stmts
 
@@ -379,7 +431,8 @@ class Parser:
         if v in ("help", "profile", "hold", "grid", "warning",
                  "which", "save", "load", "diary", "echo", "format",
                  "dbstop", "dbclear", "dbtype", "clear",
-                 "clearvars") \
+                 "clearvars", "close", "syms", "axis", "box",
+                 "cla", "clf", "disp") \
                 and self.peek(1)[0] in ("name", "str", "num") \
                 or v in ("save", "load", "diary", "echo", "format",
                          "dbstop", "dbclear", "clearvars") \
@@ -485,7 +538,8 @@ class Parser:
         k, v = self.next()
         if k != "name":
             raise ParseError(
-                f"خط {line}: پس از '.' نام فیلد می‌آید، {v!r} آمد")
+                f"خط {line}: پس از '.' نام فیلد می‌آید، "
+                f"{self._came(v)}")
         return ("field", v)
 
     def parse_lvalue_steps(self):
@@ -512,7 +566,8 @@ class Parser:
         line = self.peek_line()
         k, v = self.next()
         if v != "end":
-            raise ParseError(f"خط {line}: انتظار 'end' بود، {v!r} آمد")
+            raise ParseError(
+                f"خط {line}: انتظار 'end' بود، {self._came(v)}")
 
     def parse_function(self, line):
         self.next()  # function
@@ -1140,6 +1195,7 @@ class Parser:
                 return node
 
     def parse_primary(self):
+        line = self.peek_line()
         k, v = self.next()
         if k == "num":
             if v[-1] in "ij":
@@ -1204,7 +1260,12 @@ class Parser:
                 self.expect_op(")")
                 return ("call", v, args)
             return ("var", v)
-        raise ParseError(f"خط {self.peek_line()}: نشانهٔ نامنتظر {v!r}")
+        if k == "eof" or v == "":
+            raise ParseError(
+                f"خط {line}: ورودی ناتمام ماند؛ انتظار عبارت بود، "
+                "ورودی تمام شد")
+        raise ParseError(
+            f"خط {line}: نشانهٔ نامنتظر {v!r}؛ انتظار عبارت بود")
 
     def parse_index_args(self, allow_name_value=False):
         """Arguments inside (...): a bare ':' means 'all of this dimension'
@@ -1278,6 +1339,10 @@ class Parser:
     def _parse_bracket_inner(self, closer, rows, row, after_comma):
         while True:
             k, v = self.peek()
+            if k == "eof":
+                raise ParseError(
+                    f"خط {self.peek_line()}: ورودی ناتمام ماند؛ "
+                    f"انتظار {closer!r} بود، ورودی تمام شد")
             if v == closer:
                 self.next()
                 break
@@ -1294,6 +1359,15 @@ class Parser:
                     row = []
                 continue
             if v == ",":
+                # '[1,,2]' / '[,1]' / '[1;,2]' used to parse
+                # silently; a comma separates two elements, so it
+                # needs an element before it on this row (friction
+                # measure 2026-12-29)
+                if after_comma or not row:
+                    raise ParseError(
+                        f"خط {self.peek_line()}: ',' بی‌جا در "
+                        f"{'ماتریس' if closer == ']' else 'سلول'}؛ "
+                        "پیش از ',' یک عنصر می‌آید")
                 self.next()
                 after_comma = True
                 continue
@@ -7380,7 +7454,8 @@ class CellArray:
             return CellArray(page, nd_shape=shape, nd_flat=flat)
         r, c = self.shape
         return CellArray([[self.data[i][j] for i in range(r)]
-                          for j in range(c)])
+                          for j in range(c)],
+                         ncols=r if c == 0 else None)
 
     def flat_column_major(self):
         if self._nd_flat is not None:
@@ -7418,14 +7493,37 @@ class StructArray:
     assignment copies the grid and the touched dict first, so
     T = S; T.x = 9 never changes S."""
 
-    def __init__(self, fields, rows):
+    def __init__(self, fields, rows, ncols=None):
         self.fields = list(fields)
         self.data = [[{f: d.get(f, _empty_array()) for f in self.fields}
                       for d in row] for row in rows]
+        # an empty struct array keeps its column count, like a
+        # cell: deleting every row of a 2x3 leaves 0x3, deleting
+        # a whole column vector leaves 0x1 (step 997 D2)
+        self._ncols = ncols
+
+    @classmethod
+    def _from_grid(cls, fields, rows, ncols=None):
+        """Shallow grid wrap (step 995): rows must be freshly built
+        lists owned by the caller and every element dict must
+        already carry every field; the dicts themselves are shared
+        with the source array. Sharing is safe only because every
+        write path copies the touched element dict before writing
+        (see _assign_path); a caller that writes a dict in place
+        must copy that dict first. The fields list is copied, so
+        appending a field never leaks into the source."""
+        obj = object.__new__(cls)
+        obj.fields = list(fields)
+        obj.data = rows
+        obj._ncols = ncols
+        return obj
 
     @property
     def shape(self):
-        return (len(self.data), len(self.data[0]) if self.data else 0)
+        if self.data:
+            return (len(self.data), len(self.data[0]))
+        ncols = getattr(self, "_ncols", None)
+        return (0, ncols if ncols is not None else 0)
 
     @property
     def size(self):
@@ -7433,13 +7531,15 @@ class StructArray:
         return r * c
 
     def copy(self):
-        return StructArray(self.fields, self.data)
+        return StructArray(self.fields, self.data,
+                           ncols=getattr(self, "_ncols", None))
 
     def transpose(self):
         r, c = self.shape
         return StructArray(self.fields,
                            [[self.data[i][j] for i in range(r)]
-                            for j in range(c)])
+                            for j in range(c)],
+                           ncols=r if c == 0 else None)
 
     def flat_column_major(self):
         r, c = self.shape
@@ -7451,14 +7551,33 @@ class StructArray:
 
 def _grown_struct(arr, need_rows, need_cols, fields=None):
     """A copy of arr grown to at least the needed shape; new elements
-    hold [] in every field, like MATLAB."""
+    hold [] in every field, like MATLAB. Step 995: the grid rows
+    are copied shallow and existing element dicts are shared
+    (copy-on-write: write paths copy the touched dict first), so
+    growing a 1xN array by one element no longer rebuilds every
+    element dict on every assignment. A changed field set still
+    rebuilds, since every dict must gain or lose the field."""
     fields = list(arr.fields if fields is None else fields)
     rows = max(arr.shape[0], need_rows)
     cols = max(arr.shape[1], need_cols)
-    return StructArray(fields, [
-        [arr.data[i][j] if i < arr.shape[0] and j < arr.shape[1]
-         else {} for j in range(cols)]
-        for i in range(rows)])
+    if fields != list(arr.fields):
+        return StructArray(fields, [
+            [arr.data[i][j] if i < arr.shape[0] and j < arr.shape[1]
+             else {} for j in range(cols)]
+            for i in range(rows)],
+            ncols=cols if rows == 0 else None)
+    data = []
+    for i in range(rows):
+        if i < arr.shape[0]:
+            row = list(arr.data[i])
+            row += [{f: _empty_array() for f in fields}
+                    for _ in range(cols - len(row))]
+        else:
+            row = [{f: _empty_array() for f in fields}
+                   for _ in range(cols)]
+        data.append(row)
+    return StructArray._from_grid(fields, data,
+                                  ncols=cols if rows == 0 else None)
 
 
 # ------------------------------------------------- string/table/datetime
@@ -7482,20 +7601,33 @@ class _GridArray:
         r, c = self.shape
         return r * c
 
-    def _spawn(self, rows):
+    def _spawn(self, rows, ncols=None):
         # StringArray takes the base constructor; the other grid
         # kinds override _spawn to carry their extra state.  An
         # empty result keeps the column count (step 214).
-        return type(self)(rows, ncols=len(rows[0]) if rows
-                          else self.shape[1])
+        return type(self)(rows, ncols=ncols if ncols is not None else
+                          (len(rows[0]) if rows
+                           else self.shape[1]))
+
+    def _spawn_shaped(self, rows, ncols):
+        """_spawn with an explicit empty column count; ext
+        subclasses overriding _spawn(rows) keep working, the
+        count lands on their result afterwards."""
+        try:
+            return self._spawn(rows, ncols=ncols)
+        except TypeError:
+            out = self._spawn(rows)
+            out._ncols = ncols
+            return out
 
     def copy(self):
         return self._spawn(self.data)
 
     def transpose(self):
         r, c = self.shape
-        return self._spawn([[self.data[i][j] for i in range(r)]
-                            for j in range(c)])
+        return self._spawn_shaped(
+            [[self.data[i][j] for i in range(r)]
+             for j in range(c)], r if c == 0 else None)
 
     def flat_column_major(self):
         r, c = self.shape
@@ -7519,10 +7651,11 @@ class DateTimeArray(_GridArray):
         super().__init__(rows, ncols=ncols)
         self.fmt = fmt
 
-    def _spawn(self, rows):
+    def _spawn(self, rows, ncols=None):
         return DateTimeArray(rows, self.fmt,
-                             ncols=len(rows[0]) if rows
-                             else self.shape[1])
+                             ncols=ncols if ncols is not None else
+                             (len(rows[0]) if rows
+                              else self.shape[1]))
 
 
 class DurationArray(_GridArray):
@@ -7534,10 +7667,11 @@ class DurationArray(_GridArray):
         super().__init__(rows, ncols=ncols)
         self.unit = unit
 
-    def _spawn(self, rows):
+    def _spawn(self, rows, ncols=None):
         return DurationArray(rows, self.unit,
-                             ncols=len(rows[0]) if rows
-                             else self.shape[1])
+                             ncols=ncols if ncols is not None else
+                             (len(rows[0]) if rows
+                              else self.shape[1]))
 
 
 class CalendarDurationArray(_GridArray):
@@ -7555,10 +7689,10 @@ class CalendarDurationArray(_GridArray):
                            for row in rows], ncols=ncols)
         self.eom = bool(eom)
 
-    def _spawn(self, rows):
+    def _spawn(self, rows, ncols=None):
         return CalendarDurationArray(
-            rows, self.eom, ncols=len(rows[0]) if rows
-            else self.shape[1])
+            rows, self.eom, ncols=ncols if ncols is not None else
+            (len(rows[0]) if rows else self.shape[1]))
 
 
 def _month_last_day(year, month):
@@ -7629,10 +7763,11 @@ class CategoricalArray(_GridArray):
         self.cats = tuple(cats)
         self.ordinal = bool(ordinal)
 
-    def _spawn(self, rows):
+    def _spawn(self, rows, ncols=None):
         return CategoricalArray(rows, self.cats, self.ordinal,
-                                ncols=len(rows[0]) if rows
-                                else self.shape[1])
+                                ncols=ncols if ncols is not None else
+                                (len(rows[0]) if rows
+                                 else self.shape[1]))
 
 
 class SparseArray:
@@ -9393,7 +9528,7 @@ class ClassObject:
     on property assignment; handle classes write the dict in place,
     so every variable holding the element sees the change."""
 
-    def __init__(self, cls, rows):
+    def __init__(self, cls, rows, ncols=None):
         self.cls = cls
         self.enum_member = None  # enumeration member name, if any
         stored = [p.name for p in cls.stored_props()]
@@ -9403,10 +9538,16 @@ class ClassObject:
         self.data = [[d if set(d) == set(stored) else
                       {f: d.get(f, _empty_array()) for f in stored}
                       for d in row] for row in rows]
+        # an empty object array keeps its column count (step 997
+        # D2, same rule as cell/struct)
+        self._ncols = ncols
 
     @property
     def shape(self):
-        return (len(self.data), len(self.data[0]) if self.data else 0)
+        if self.data:
+            return (len(self.data), len(self.data[0]))
+        ncols = getattr(self, "_ncols", None)
+        return (0, ncols if ncols is not None else 0)
 
     @property
     def size(self):
@@ -9414,7 +9555,8 @@ class ClassObject:
         return r * c
 
     def copy(self):
-        out = ClassObject(self.cls, self.data)
+        out = ClassObject(self.cls, self.data,
+                          ncols=getattr(self, "_ncols", None))
         out.enum_member = self.enum_member
         return out
 
@@ -9422,7 +9564,8 @@ class ClassObject:
         r, c = self.shape
         return ClassObject(self.cls,
                            [[self.data[i][j] for i in range(r)]
-                            for j in range(c)])
+                            for j in range(c)],
+                           ncols=r if c == 0 else None)
 
     def flat_column_major(self):
         r, c = self.shape
@@ -9441,11 +9584,12 @@ def _copy_value(v):
         return v.copy()
     if isinstance(v, CellArray):
         return CellArray([[_copy_value(x) for x in row]
-                          for row in v.data])
+                          for row in v.data], ncols=v._ncols)
     if isinstance(v, StructArray):
         return StructArray(v.fields,
                            [[{f: _copy_value(d[f]) for f in v.fields}
-                             for d in row] for row in v.data])
+                             for d in row] for row in v.data],
+                           ncols=getattr(v, "_ncols", None))
     if isinstance(v, _GRID):
         return v.copy()
     if isinstance(v, TableArray):
@@ -9462,12 +9606,14 @@ def _copy_value(v):
         return v.copy()
     if isinstance(v, ClassObject):
         if v.cls.handle:
-            out = ClassObject(v.cls, v.data)
+            out = ClassObject(v.cls, v.data,
+                              ncols=getattr(v, "_ncols", None))
         else:
             stored = [p.name for p in v.cls.stored_props()]
             out = ClassObject(v.cls,
                               [[{f: _copy_value(d[f]) for f in stored}
-                                for d in row] for row in v.data])
+                                for d in row] for row in v.data],
+                              ncols=getattr(v, "_ncols", None))
         out.enum_member = v.enum_member
         return out
     return v
@@ -9566,6 +9712,44 @@ def _dim_size(shape, pos):
     """Size of dimension pos (0-based); dimensions past the end
     are 1 in MATLAB, which is what A(1,1,1) on a matrix reads."""
     return shape[pos] if pos < len(shape) else 1
+
+
+def _linear_delete_grid(shape, kept, drop):
+    """Grid (rows, ncols) after a linear [] deletion keeping
+    `kept`, or None when nothing is dropped (the array keeps
+    its shape untouched: an all-false mask deletes nothing,
+    step 997 D4). A column vector stays a column, so deleting
+    all of it leaves 0x1; everything else reshapes to a row,
+    so deleting all of it leaves 1x0 (step 997 D2)."""
+    if not drop:
+        return None
+    if len(shape) == 2 and shape[1] == 1 and shape[0] > 1:
+        return ([[v] for v in kept], 1 if not kept else None)
+    return ([kept], None)
+
+
+def _dim_delete_axis(argnodes, shape, lists):
+    """Axis a two-subscript [] deletion removes from a grid:
+    0 for rows, 1 for columns, None for A(:,:)=[] (0x0), -1
+    when neither subscript spans its dimension. The colon
+    decides, not fullness: C([1 2],:)=[] deletes rows even
+    though the row list also spans every row (step 997 D2)."""
+    colon = [node[0] == "colon" for node in argnodes]
+    if all(colon):
+        return None
+    if colon[0]:
+        return 1
+    if colon[1]:
+        return 0
+    rows_full = lists[0][0] == list(range(shape[0]))
+    cols_full = lists[1][0] == list(range(shape[1]))
+    if rows_full and not cols_full:
+        return 1
+    if cols_full and not rows_full:
+        return 0
+    if rows_full and cols_full:
+        return 1
+    return -1
 
 
 def _value_shape(v):
@@ -10233,6 +10417,356 @@ def _integer_unary(op, v):
     return _convert_to_int(-v.astype(float), v.dtype)
 
 
+def _edit_distance(a, b, limit):
+    """Damerau-Levenshtein distance (adjacent transposition costs
+    one), or limit + 1 as soon as the distance is known to exceed
+    limit. Error-path only, over the real name registry."""
+    la, lb = len(a), len(b)
+    if abs(la - lb) > limit:
+        return limit + 1
+    prev2 = None
+    prev = list(range(lb + 1))
+    for i in range(1, la + 1):
+        cur = [i] + [0] * lb
+        row_min = cur[0]
+        for j in range(1, lb + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1,
+                         prev[j - 1] + cost)
+            if prev2 is not None and j > 1 \
+                    and a[i - 1] == b[j - 2] \
+                    and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+            row_min = min(row_min, cur[j])
+        if row_min > limit:
+            return limit + 1
+        prev2, prev = prev, cur
+    return prev[lb]
+
+
+def _suggest_name(name, known):
+    """The one known name `name` is plausibly a typo of, or None.
+
+    Edit distance over the real registry, with a length-scaled
+    threshold: one edit for names under eight characters, two
+    for longer ones, and a case-only difference always counts.
+    A topic word that merely shares letters with a function
+    ('ode', 'gpu', 'optimization', 'matrix') is past the
+    threshold or, for very short names, is neither a
+    transposition nor a prefix neighbour, so it gets no
+    suggestion instead of an irrelevant one (friction measure
+    2026-12-29). Ties break toward an anagram (a transposed
+    typo), then by difflib ratio, then name, so the answer is
+    deterministic."""
+    if not name or name in known:
+        return None
+    folded = name.casefold()
+    for cand in known:
+        if cand.casefold() == folded:
+            return cand
+    limit = 1 if len(name) < 8 else 2
+    best = None
+    for cand in known:
+        if abs(len(cand) - len(name)) > limit:
+            continue
+        dist = _edit_distance(name, cand, limit)
+        if dist > limit:
+            continue
+        if len(name) <= 3 and sorted(cand) != sorted(name) \
+                and not cand.startswith(name) \
+                and not name.startswith(cand):
+            # 'ode'/'gpu' are topics, not typos of 'oe'/'gru': a
+            # three-letter name only suggests a transposition or a
+            # prefix neighbour
+            continue
+        key = (dist, 0 if sorted(cand) == sorted(name) else 1,
+               -difflib.SequenceMatcher(
+                   None, name, cand).ratio(), cand)
+        if best is None or key < best[0]:
+            best = (key, cand)
+    return best[1] if best else None
+# -- hot-loop auto-compile -------------------------------------------
+# Swarm phase 2, lane 2 (interpreter loop), 2026-12-29. The measured
+# gap: the indexed 1M loop s = s + a(i) took 7.495 s in this
+# interpreter against Octave 2.822 s and Scilab 0.590 s
+# (notes/COMPETITOR-BENCH-2026-12-29-fa.md). The AOT code generator
+# in aot.py compiles whole programs to a native binary; it cannot be
+# reused for a loop fragment inside a running interpreter (its
+# arrays are allocated inside the generated main and its runtime
+# shape checks exit(42), which would kill the host process), and a
+# cc compile of a fragment measured ~0.4 s on this machine, so a
+# single 1M loop pays more for cc than it saves. The tier that wins
+# a single hot loop is translating the loop body to Python source
+# and compile()-ing it: compile cost is sub-millisecond, scalars
+# stay Python floats (the same IEEE doubles MATLAB uses), and real
+# float64 arrays cross as column-major memoryviews over a byte copy.
+#
+# Boundary, stated plainly. Compiled: a for loop over a range whose
+# body is scalar assignment, scalar indexed assignment a(i) = v /
+# A(i,j) = v into an existing real float64 array, if/elseif/else,
+# break/continue and nested range for loops; expressions over real
+# scalar variables and literals with + - * .* / ./ \ .\ ^ .^,
+# comparisons, & | && ||, unary - + ~, scalar transpose, indexed
+# reads a(i) / A(i,j) of a real float64 (or logical, read-only)
+# array, and one/two-argument calls of the pure math builtins in
+# _JIT_MATH1/_JIT_MATH2. Everything else -- strings, cells, structs,
+# user functions, other builtins, whole-array operations, complex
+# or integer-class values, growth assignment, while/switch/try --
+# raises _JitUnsupported before anything runs and the interpreter
+# executes the loop unchanged. A runtime surprise inside compiled
+# code (index out of bounds, a math domain whose MATLAB result is
+# complex, overflow to a complex power) raises _JitFallback; no
+# environment write has been committed yet (scalars commit at the
+# end, written arrays are byte copies), so the interpreter reruns
+# the loop from the original state and produces the exact value or
+# the exact error. Semantics therefore never change; only speed
+# does. TARAZ_NO_JIT=1 disables the tier (differential testing).
+
+
+class _JitUnsupported(Exception):
+    """Loop body outside the auto-compile subset."""
+
+
+class _JitFallback(Exception):
+    """Compiled loop hit a case the interpreter must decide."""
+
+
+_JIT_ENABLED = os.environ.get("TARAZ_NO_JIT") != "1"
+# Iterations (outer count times literal nested counts) at which
+# auto-compile pays; measured break-even is far below this for the
+# counter and indexed shapes, the margin covers codegen plus array
+# marshalling on a loaded machine. See notes/loop-jit-2026-12-29-fa.md.
+_JIT_THRESHOLD = 2048
+_JIT_STATS = {"compiled": 0, "executed": 0,
+              "unsupported": 0, "fallback": 0}
+_JIT_UNSET = object()
+_JIT_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _jit_div(x, y):
+    if y == 0:
+        if x == 0 or x != x:
+            return math.nan
+        return math.copysign(math.inf, x) * math.copysign(1.0, y)
+    return x / y
+
+
+def _jit_pow(x, y):
+    if x < 0 and y == y and math.isfinite(y) and y != int(y):
+        raise _JitFallback("complex power")
+    try:
+        v = x ** y
+    except ZeroDivisionError:
+        return math.inf
+    except OverflowError:
+        odd = math.isfinite(y) and y == int(y) and int(y) % 2 != 0
+        return -math.inf if odd and x < 0 else math.inf
+    if type(v) is complex:
+        raise _JitFallback("complex power")
+    return v
+
+
+def _jit_idx(x, dim):
+    if type(x) is bool:
+        raise _JitFallback("logical index")
+    i = int(x)  # NaN -> ValueError, Inf -> OverflowError: fallback
+    if i != x or i < 1 or i > dim:
+        raise _JitFallback("index out of bounds")
+    return i - 1
+
+
+def _jit_chk(off, dim):
+    if off < 0 or off >= dim:
+        raise _JitFallback("index out of bounds")
+    return off
+
+
+def _jit_sqrt(x):
+    if x < 0:
+        raise _JitFallback("complex sqrt")
+    return math.sqrt(x)
+
+
+def _jit_log(x):
+    if x < 0:
+        raise _JitFallback("complex log")
+    return -math.inf if x == 0 else math.log(x)
+
+
+def _jit_log10(x):
+    if x < 0:
+        raise _JitFallback("complex log10")
+    return -math.inf if x == 0 else math.log10(x)
+
+
+def _jit_log2(x):
+    if x < 0:
+        raise _JitFallback("complex log2")
+    return -math.inf if x == 0 else math.log2(x)
+
+
+def _jit_exp(x):
+    try:
+        return math.exp(x)
+    except OverflowError:
+        return math.inf
+
+
+def _jit_expm1(x):
+    try:
+        return math.expm1(x)
+    except OverflowError:
+        return math.inf
+
+
+def _jit_log1p(x):
+    if x < -1:
+        raise _JitFallback("complex log1p")
+    return -math.inf if x == -1 else math.log1p(x)
+
+
+def _jit_asin(x):
+    if x > 1 or x < -1:
+        raise _JitFallback("complex asin")
+    return math.asin(x)
+
+
+def _jit_acos(x):
+    if x > 1 or x < -1:
+        raise _JitFallback("complex acos")
+    return math.acos(x)
+
+
+def _jit_acosh(x):
+    if x < 1:
+        raise _JitFallback("complex acosh")
+    return math.acosh(x)
+
+
+def _jit_atanh(x):
+    if x > 1 or x < -1:
+        raise _JitFallback("complex atanh")
+    if x == 1 or x == -1:
+        return math.copysign(math.inf, x)
+    return math.atanh(x)
+
+
+def _jit_trig(f):
+    def g(x):
+        try:
+            return f(x)
+        except ValueError:  # sin/cos/tan of Inf is NaN in MATLAB
+            return math.nan
+        except OverflowError:  # sinh/cosh overflow is Inf
+            return math.copysign(math.inf, x)
+    return g
+
+
+def _jit_floor(x):
+    return x if not math.isfinite(x) else float(math.floor(x))
+
+
+def _jit_ceil(x):
+    return x if not math.isfinite(x) else float(math.ceil(x))
+
+
+def _jit_fix(x):
+    return x if not math.isfinite(x) else float(math.trunc(x))
+
+
+def _jit_round(x):
+    if not math.isfinite(x):
+        return x
+    return math.copysign(math.floor(abs(x) + 0.5), x)
+
+
+def _jit_sign(x):
+    if x != x:
+        return math.nan
+    return 1.0 if x > 0 else (-1.0 if x < 0 else 0.0)
+
+
+def _jit_mod(x, y):
+    return x if y == 0 else x % y
+
+
+def _jit_rem(x, y):
+    if y == 0 or not math.isfinite(x):
+        return math.nan
+    return math.fmod(x, y)
+
+
+def _jit_min(x, y):
+    if x != x:
+        return y
+    if y != y:
+        return x
+    return float(x if x <= y else y)
+
+
+def _jit_max(x, y):
+    if x != x:
+        return y
+    if y != y:
+        return x
+    return float(x if x >= y else y)
+
+
+_JIT_MATH1 = {
+    "sqrt": _jit_sqrt, "exp": _jit_exp, "expm1": _jit_expm1,
+    "log": _jit_log, "log10": _jit_log10, "log2": _jit_log2,
+    "log1p": _jit_log1p, "sin": _jit_trig(math.sin),
+    "cos": _jit_trig(math.cos), "tan": _jit_trig(math.tan),
+    "asin": _jit_asin, "acos": _jit_acos, "atan": math.atan,
+    "sinh": _jit_trig(math.sinh), "cosh": _jit_trig(math.cosh),
+    "tanh": math.tanh, "asinh": math.asinh, "acosh": _jit_acosh,
+    "atanh": _jit_atanh, "floor": _jit_floor, "ceil": _jit_ceil,
+    "fix": _jit_fix, "round": _jit_round,
+    "abs": lambda x: abs(float(x)),
+    "sign": _jit_sign, "erf": math.erf,
+}
+_JIT_MATH2 = {
+    "atan2": math.atan2, "hypot": math.hypot, "mod": _jit_mod,
+    "rem": _jit_rem, "min": _jit_min, "max": _jit_max,
+    "power": _jit_pow,
+}
+_JIT_GLOBALS = {"_div": _jit_div, "_pow": _jit_pow, "_idx": _jit_idx,
+                "_chk": _jit_chk, "_colon": _colon_params,
+                "_UNSET": _JIT_UNSET}
+_JIT_GLOBALS.update({f"_m_{k}": v for k, v in _JIT_MATH1.items()})
+_JIT_GLOBALS.update({f"_m_{k}": v for k, v in _JIT_MATH2.items()})
+
+
+def _jit_estimate(body, n):
+    """Estimated total iterations: outer count times the literal
+    nested range counts (a nested bound that is not a numeric
+    literal contributes a factor of one, so the estimate only ever
+    understates)."""
+    total = n
+    stack = [body]
+    while stack:
+        for st in stack.pop():
+            if st[0] == "for":
+                rng = st[2]
+                if rng[0] == "range" and all(
+                        part is None or part[0] == "num"
+                        for part in rng[1:]):
+                    a = rng[1][1]
+                    step = rng[2][1] if rng[2] is not None else 1.0
+                    b = rng[3][1]
+                    if not any(isinstance(v, complex)
+                               for v in (a, step, b)):
+                        cnt, _c = _colon_params(a, step, b)
+                        total *= max(cnt, 1)
+                        if total > 10 ** 12:
+                            return total
+                stack.append(st[3])
+            elif st[0] == "if":
+                stack.extend(b for _c, b in st[1])
+                stack.append(st[2])
+    return total
+
+
 class Interpreter:
     def __init__(self):
         self.env = {"pi": _PI, "true": _TRUE, "false": _FALSE,
@@ -10279,6 +10813,13 @@ class Interpreter:
         self._diary_handle = None   # diary: open text handle or None
         self._diary_path = None
         self._echo_on = False       # echo on: print script lines
+        # MATLAB result echo: an unsuppressed assignment prints
+        # "name = value", a bare expression sets and prints ans.
+        # On only for script execution from the command line
+        # (run_source(echo_results=True)); the programmatic
+        # run_source default and the REPL (which echoes itself)
+        # stay as they were, so existing suite outputs do not move.
+        self._echo_results = False
         self._echo_source = []      # source lines for echo/debug
         self._format_style = "short"
         self._format_spacing = "compact"
@@ -10337,6 +10878,84 @@ class Interpreter:
         except (EvalError, ValueError, IndexError,
                 np.linalg.LinAlgError) as e:
             self._wrap_error(e, st)
+
+    def _echo_assign(self, st):
+        """MATLAB result echo for one assignment statement, when
+        script echo is on and the statement carries no ';'. The
+        whole target variable prints (A(1,1) = 9 prints A, s.x = 5
+        prints s), each massign target prints once."""
+        if not self._echo_results or st[-1] is True:
+            return
+        if st[0] == "assign":
+            names = [st[1]]
+        elif st[0] == "massign":
+            names = []
+            for n in st[1]:
+                nm = n[1] if isinstance(n, tuple) else n
+                if nm != "~" and nm not in names:
+                    names.append(nm)
+        elif st[0] in ("iassign", "cassign", "lassign"):
+            names = [st[1]]
+        else:
+            return
+        for name in names:
+            # _echo is defined with the REPL below; resolved at
+            # call time, after the module has loaded
+            line = _echo(name, self.env.get(name))
+            if line:
+                self.output.append(line)
+
+    def _requested_outputs(self, node):
+        """Outputs a bare expression statement requests: 1 for
+        ans, except a zero-output function/builtin, which is
+        called for its effect only and sets no ans. Shared by the
+        REPL and script echo so both follow one rule."""
+        name = None
+        if node[0] == "call":
+            name = node[1]
+            value = self.env.get(name)
+            if isinstance(value, FunctionHandle):
+                name = value.name
+                if name is None:
+                    return 1
+        elif node[0] == "call_expr" and node[1][0] == "var":
+            value = self.env.get(node[1][1])
+            if isinstance(value, FunctionHandle):
+                name = value.name
+                if name is None:
+                    return 1
+        elif node[0] in ("field", "call_expr"):
+            # obj.method / obj.method(args) as a bare statement: a
+            # zero-output method sets no ans
+            field = node if node[0] == "field" else node[1]
+            if field[0] == "field" and not field[3] \
+                    and field[1][0] == "var":
+                base = self.env.get(field[1][1])
+                cls = base.cls if isinstance(base, ClassObject) \
+                    else self.classes.get(field[1][1])
+                if cls is not None and field[2] in cls.methods:
+                    return 1 if cls.methods[field[2]].outputs else 0
+        elif node[0] == "var" and node[1] not in self.env:
+            name = node[1]  # bare tic/clf/drawnow/toc command style
+        if name == "tic":
+            return 0  # bare tic starts the clock, sets no ans
+        if name in self.functions:
+            return 1 if self.functions[name][1] else 0
+        if name in ("help", "dbstatus", "dbstack", "format",
+                    "diary", "echo"):
+            return 0  # bare form prints/toggles, sets no ans
+        if name in BUILTIN_ARITY:
+            return 1 if BUILTIN_ARITY[name][1] > 0 else 0
+        return 1
+
+    def _undefined_hint(self, name):
+        """'؛ منظورت X بود؟' when an undefined name is a plausible
+        typo of a registered builtin, user function or class,
+        else ''. The registry is the real one, never a guess."""
+        close = _suggest_name(
+            name, set(BUILTINS) | set(self.functions)
+            | set(self.classes) | set(self.env))
+        return f"؛ منظورت {close} بود؟" if close else ""
 
     @staticmethod
     def _stmt_line(st):
@@ -10434,7 +11053,8 @@ class Interpreter:
                 if line is not None:
                     self._frames[-1]["line"] = line
             try:
-                if st[0] == "assign":
+                if st[0] == "assign" and not (
+                        self._echo_results and st[-1] is not True):
                     v = self._simple_scalar_value(st[2])
                     if v is not None:
                         old = self.env.get(st[1])
@@ -10558,6 +11178,7 @@ class Interpreter:
                                  target[2][0]]
                         self.env[target[1]] = self._assign_path(
                             self.env.get(target[1]), steps, v)
+            self._echo_assign(st)
             return
         if kind == "assign":
             v = self._simple_scalar_value(st[2])
@@ -10570,12 +11191,16 @@ class Interpreter:
                         "با [a, b] = ... بگیرشان")
                 val = val[0]
             self._set_var(st[1], val)
+            self._echo_assign(st)
         elif kind == "iassign":
             self.exec_iassign(st[1], st[2], st[3])
+            self._echo_assign(st)
         elif kind == "cassign":
             self.exec_cassign(st[1], st[2], st[3])
+            self._echo_assign(st)
         elif kind == "lassign":
             self.exec_lassign(st[1], st[2], st[3])
+            self._echo_assign(st)
         elif kind == "expr":
             if st[1][0] == "supercall" and st[1][1][0] == "var":
                 # obj@Super(args); as a constructor statement writes
@@ -10584,18 +11209,34 @@ class Interpreter:
                 self.env[st[1][1][1]] = self.eval(st[1])
                 return
             # a bare statement requests no outputs (nargout == 0), so
-            # zero-output user functions can be called as statements
-            self._nout_stack.append(0)
+            # zero-output user functions can be called as statements;
+            # with script echo on it requests one output for ans,
+            # except a zero-output callee (the REPL rule, shared)
+            suppressed = len(st) > 3 and st[3]
+            self._nout_stack.append(
+                self._requested_outputs(st[1])
+                if self._echo_results else 0)
             try:
                 val = self.eval(st[1])
             finally:
                 self._nout_stack.pop()
             if isinstance(val, MultiOut):
                 # a bare C{:} prints every content, like MATLAB
-                if not (len(st) > 3 and st[3]):
+                if self._echo_results and val:
+                    self._set_var("ans", val[0])
+                if not suppressed:
                     self.output.extend(format_value(v) for v in val)
                 return
-            if val is not None and not (len(st) > 3 and st[3]):
+            if val is None:
+                return
+            if self._echo_results:
+                # ans is set even when ';' suppresses the print
+                self._set_var("ans", val)
+                if not suppressed:
+                    line = _echo("ans", val)
+                    if line:
+                        self.output.append(line)
+            elif not suppressed:
                 self.output.append(format_value(val))
         elif kind == "for":
             self._exec_for(st)
@@ -11023,6 +11664,531 @@ class Interpreter:
             return e.kind
         return None
 
+    # -- hot-loop auto-compile (see _JIT_* above Interpreter)
+    def _jit_for(self, var, body, a, step, n, colon_c, estimate):
+        """Translate a hot range-for loop to Python and run it.
+        True when the compiled loop ran and committed; False when
+        the body is outside the subset or compiled code hit a case
+        the interpreter must decide -- in both cases nothing was
+        committed and the caller runs the interpreter loop."""
+        try:
+            fn, params, commit = self._jit_compile(
+                var, body, a, step, n, colon_c, estimate)
+        except _JitUnsupported:
+            _JIT_STATS["unsupported"] += 1
+            return False
+        args, written_arrays = params
+        try:
+            result = fn(*args)
+        except (_JitFallback, ValueError, OverflowError,
+                ZeroDivisionError, IndexError, TypeError):
+            _JIT_STATS["fallback"] += 1
+            return False
+        # Validate every scalar before committing any of them.
+        scalars = []
+        for (name, flag_pos), value in zip(commit, result):
+            if value is _JIT_UNSET:
+                continue
+            if flag_pos is not None and not result[flag_pos]:
+                continue
+            if type(value) is bool:
+                scalars.append((name, _logical_scalar(value)))
+            elif type(value) in (int, float):
+                scalars.append((name, _scalar_array(float(value))))
+            else:
+                _JIT_STATS["fallback"] += 1
+                return False
+        for name, buf, shape in written_arrays:
+            arr = np.frombuffer(buf, dtype=float).reshape(
+                shape, order="F").copy()
+            self._set_var(name, arr)
+        for name, value in scalars:
+            self._set_var(name, value)
+        _JIT_STATS["executed"] += 1
+        return True
+
+    def _jit_compile(self, var, body, a, step, n, colon_c, estimate):
+        env = self.env
+        scalar_writes = {var}
+        assign_targets = set()
+        array_writes = set()
+        bool_writes = set()
+        call_names = set()
+        stmt_count = [0]
+
+        def bool_root(node):
+            return node[0] in ("un",) and node[1] == "~" or \
+                node[0] == "bin" and node[1] in (
+                    "==", "~=", "<", ">", "<=", ">=",
+                    "&", "|", "&&", "||")
+
+        def collect_expr(node):
+            kind = node[0]
+            if kind == "call":
+                call_names.add(node[1])
+                for arg in node[2]:
+                    collect_expr(arg)
+            elif kind == "bin":
+                collect_expr(node[2])
+                collect_expr(node[3])
+            elif kind == "un":
+                collect_expr(node[2])
+            elif kind in ("transpose", "ctranspose"):
+                collect_expr(node[1])
+            elif kind == "range":
+                for part in node[1:]:
+                    if part is not None:
+                        collect_expr(part)
+
+        def collect(stmts):
+            for st in stmts:
+                stmt_count[0] += 1
+                if stmt_count[0] > 400:
+                    raise _JitUnsupported("body too large")
+                kind = st[0]
+                if kind == "assign":
+                    scalar_writes.add(st[1])
+                    assign_targets.add(st[1])
+                    if bool_root(st[2]):
+                        bool_writes.add(st[1])
+                    collect_expr(st[2])
+                elif kind == "iassign":
+                    array_writes.add(st[1])
+                    for arg in st[2]:
+                        collect_expr(arg)
+                    collect_expr(st[3])
+                elif kind == "for":
+                    scalar_writes.add(st[1])
+                    collect_expr(st[2])
+                    collect(st[3])
+                elif kind == "if":
+                    for cond, branch in st[1]:
+                        collect_expr(cond)
+                        collect(branch)
+                    collect(st[2])
+                elif kind in ("break", "continue"):
+                    pass
+                else:
+                    raise _JitUnsupported(f"statement {kind}")
+
+        collect(body)
+        if scalar_writes & array_writes:
+            raise _JitUnsupported("name both scalar and array")
+        for name in scalar_writes | array_writes:
+            if not _JIT_IDENT.match(name) or name == "end":
+                raise _JitUnsupported(f"identifier {name!r}")
+
+        def env_scalar(name):
+            """(value, is_bool) for an existing real scalar, None
+            when absent; unsupported when present but not a real
+            scalar (array, string, handle, complex, integer class:
+            overwriting or reading those is the interpreter's)."""
+            if name not in env:
+                return None
+            v = env[name]
+            if type(v) is np.ndarray and v.size == 1 \
+                    and v.dtype in (np.float64, np.dtype(bool)):
+                return (bool(v.item()) if v.dtype.kind == "b"
+                        else float(v.item())), v.dtype.kind == "b"
+            raise _JitUnsupported(f"{name} is not a real scalar")
+
+        inputs = {}       # scalar name -> (value, is_bool), read-only
+        written_init = {}  # scalar write -> (value, is_bool) or None
+        for name in scalar_writes:
+            try:
+                written_init[name] = env_scalar(name)
+            except _JitUnsupported:
+                # A written name may currently hold anything (the
+                # loop variable i starts as the imaginary unit):
+                # it is overwritten before any compiled read --
+                # definite assignment below proves that -- and an
+                # untaken branch commits nothing, leaving the old
+                # value standing, exactly as the interpreter does.
+                # Handle/cleanup objects are the exception: their
+                # destruction timing is observable, so they stay
+                # with the interpreter.
+                if type(env.get(name)) in (CleanupObject,
+                                           ClassObject):
+                    raise
+                written_init[name] = None
+        arrays = {}       # name -> (shape, written)
+        for name in array_writes:
+            v = env.get(name) if name in env else None
+            if type(v) is not np.ndarray or v.dtype != np.float64 \
+                    or v.ndim > 2 or v.size == 0:
+                raise _JitUnsupported(f"indexed write to {name}")
+            arrays[name] = (v.shape, True)
+        for name in call_names:
+            if name in arrays or name in scalar_writes:
+                if name in scalar_writes and name not in arrays:
+                    raise _JitUnsupported(f"indexing scalar {name}")
+                continue
+            v = env.get(name) if name in env else None
+            if type(v) is np.ndarray and v.ndim <= 2 and v.size > 0 \
+                    and v.dtype in (np.float64, np.dtype(bool)) \
+                    and name not in BUILTINS:
+                arrays[name] = (v.shape, False)
+            elif name in _JIT_MATH1 or name in _JIT_MATH2:
+                if name in env or name in self.functions \
+                        or name in self.classes:
+                    raise _JitUnsupported(f"shadowed builtin {name}")
+            else:
+                raise _JitUnsupported(f"call {name}")
+        if scalar_writes & set(arrays):
+            raise _JitUnsupported("name both scalar and array")
+        bool_arrays = {name for name in arrays
+                       if env[name].dtype.kind == "b"}
+        elements = sum(int(np.prod(shape)) for shape, _w
+                       in arrays.values())
+        if elements > 65536 and estimate * 4 < elements:
+            # Marshalling copies every array element; a loop that
+            # touches only a sliver of a huge array is cheaper in
+            # the interpreter.
+            raise _JitUnsupported("array marshalling not worth it")
+
+        # Code generation. da = names definitely assigned at this
+        # program point (or present in env with a scalar value).
+        lines = []
+        depth = [1]
+
+        def emit(text):
+            lines.append("    " * depth[0] + text)
+
+        def read_var(name, da, end_dim):
+            if name == "end":
+                if end_dim is None:
+                    raise _JitUnsupported("bare end")
+                return repr(float(end_dim))
+            if name in ("true", "false") and name not in scalar_writes \
+                    and env.get(name) is (_TRUE if name == "true"
+                                          else _FALSE):
+                return name.capitalize()
+            if name in arrays:
+                raise _JitUnsupported(f"array {name} as scalar")
+            if name in scalar_writes:
+                if name not in da and written_init[name] is None:
+                    raise _JitUnsupported(f"read of {name} before "
+                                          "assignment")
+                return f"v_{name}"
+            if name not in inputs:
+                got = env_scalar(name)
+                if got is None:
+                    raise _JitUnsupported(f"undefined {name}")
+                inputs[name] = got
+            return f"v_{name}"
+
+        def offset(node, dim, da, loops):
+            """0-based flat offset source for one subscript."""
+            # Loop-variable subscripts over an integer range are
+            # integer arithmetic on the counter, no float index
+            # validation per iteration; the bounds check is static
+            # when the whole range provably lands inside dim.
+            base = None
+            if node[0] == "var":
+                base = (node[1], 0)
+            elif node[0] == "bin" and node[1] in ("+", "-") \
+                    and node[2][0] == "var" \
+                    and node[3][0] == "num" \
+                    and not isinstance(node[3][1], complex) \
+                    and float(node[3][1]) == int(node[3][1]):
+                delta = int(node[3][1])
+                base = (node[2][1],
+                        delta if node[1] == "+" else -delta)
+            elif node[0] == "bin" and node[1] == "+" \
+                    and node[3][0] == "var" \
+                    and node[2][0] == "num" \
+                    and not isinstance(node[2][1], complex) \
+                    and float(node[2][1]) == int(node[2][1]):
+                base = (node[3][1], int(node[2][1]))
+            if base is not None:
+                for lname, ldepth, int_range in reversed(loops):
+                    if lname != base[0]:
+                        continue
+                    if int_range is None:
+                        break
+                    start, istep, count = int_range
+                    off = (f"({start - 1 + base[1]}"
+                           f" + {istep} * _k{ldepth})")
+                    if count is not None:
+                        lo = start + base[1]
+                        hi = start + istep * (count - 1) + base[1]
+                        if 1 <= min(lo, hi) and max(lo, hi) <= dim:
+                            return off
+                    return f"_chk({off}, {dim})"
+            if node[0] == "num" and not isinstance(node[1], complex):
+                v = node[1]
+                if float(v) == int(v) and 1 <= int(v) <= dim:
+                    return str(int(v) - 1)
+                raise _JitUnsupported("constant index out of bounds")
+            if node[0] == "var" and node[1] == "end":
+                return str(dim - 1)
+            if bool_root(node) or (node[0] == "var" and (
+                    node[1] in bool_writes
+                    or node[1] in ("true", "false")
+                    or (written_init.get(node[1]) or (0, False))[1]
+                    or (node[1] not in scalar_writes
+                        and (env_scalar(node[1]) or (0, False))[1]))) \
+                    or (node[0] == "call" and node[1] in bool_arrays):
+                raise _JitUnsupported("logical index")
+            return f"_idx({expr(node, da, loops, dim)}, {dim})"
+
+        def index_offset(name, argnodes, da, loops):
+            shape, _w = arrays[name]
+            rows = shape[0]
+            cols = shape[1] if len(shape) > 1 else 1
+            if len(argnodes) == 1:
+                return offset(argnodes[0], rows * cols, da, loops)
+            if len(argnodes) == 2:
+                return (f"({offset(argnodes[0], rows, da, loops)}"
+                        f" + {offset(argnodes[1], cols, da, loops)}"
+                        f" * {rows})")
+            raise _JitUnsupported("more than two subscripts")
+
+        def expr(node, da, loops, end_dim=None):
+            kind = node[0]
+            if kind == "num":
+                if isinstance(node[1], complex):
+                    raise _JitUnsupported("complex literal")
+                return repr(float(node[1]))
+            if kind == "var":
+                return read_var(node[1], da, end_dim)
+            if kind == "un":
+                x = expr(node[2], da, loops, end_dim)
+                if node[1] == "~":
+                    return f"(({x}) == 0)"
+                if node[1] == "-":
+                    return f"(-({x}))"
+                if node[1] == "+":
+                    return f"(+({x}))"
+                raise _JitUnsupported(f"unary {node[1]}")
+            if kind in ("transpose", "ctranspose"):
+                return f"({expr(node[1], da, loops, end_dim)})"
+            if kind == "bin":
+                op = node[1]
+                left = expr(node[2], da, loops, end_dim)
+                right = expr(node[3], da, loops, end_dim)
+                if op in ("+", "-", "*"):
+                    return f"(({left}) {op} ({right}))"
+                if op == ".*":
+                    return f"(({left}) * ({right}))"
+                if op in ("/", "./"):
+                    return f"_div({left}, {right})"
+                if op in ("\\", ".\\"):
+                    return f"_div({right}, {left})"
+                if op in ("^", ".^"):
+                    return f"_pow({left}, {right})"
+                if op in ("==", "<", ">", "<=", ">="):
+                    return f"(({left}) {op} ({right}))"
+                if op == "~=":
+                    return f"(({left}) != ({right}))"
+                if op in ("&", "&&"):
+                    return f"(({left}) != 0 and ({right}) != 0)"
+                if op in ("|", "||"):
+                    return f"(({left}) != 0 or ({right}) != 0)"
+                raise _JitUnsupported(f"operator {op}")
+            if kind == "call":
+                name, argnodes = node[1], node[2]
+                if name in arrays:
+                    if not argnodes:
+                        raise _JitUnsupported("empty subscript")
+                    read = (f"a_{name}["
+                            f"{index_offset(name, argnodes, da, loops)}]")
+                    return f"({read} != 0)" if name in bool_arrays \
+                        else read
+                if name in _JIT_MATH1 and len(argnodes) == 1:
+                    return (f"_m_{name}("
+                            f"{expr(argnodes[0], da, loops, end_dim)})")
+                if name in _JIT_MATH2 and len(argnodes) == 2:
+                    return (f"_m_{name}("
+                            f"{expr(argnodes[0], da, loops, end_dim)}, "
+                            f"{expr(argnodes[1], da, loops, end_dim)})")
+                raise _JitUnsupported(f"call {name}")
+            raise _JitUnsupported(f"expression {kind}")
+
+        def has_break(stmts):
+            for st in stmts:
+                if st[0] in ("break", "continue"):
+                    return True
+                if st[0] == "if" and (
+                        any(has_break(b) for _c, b in st[1])
+                        or has_break(st[2])):
+                    return True
+            return False
+
+        def gen(stmts, da, loops):
+            for st in stmts:
+                kind = st[0]
+                if kind == "assign":
+                    emit(f"v_{st[1]} = {expr(st[2], da, loops)}")
+                    if written_init[st[1]] is not None \
+                            and written_init[st[1]][1]:
+                        emit(f"_set_{st[1]} = True")
+                    da = da | {st[1]}
+                elif kind == "iassign":
+                    if st[1] not in arrays:
+                        raise _JitUnsupported("indexed write")
+                    off = index_offset(st[1], st[2], da, loops)
+                    emit(f"a_{st[1]}[{off}] = "
+                         f"{expr(st[3], da, loops)}")
+                elif kind in ("break", "continue"):
+                    emit(kind)
+                elif kind == "if":
+                    branch_das = []
+                    for i, (cond, branch) in enumerate(st[1]):
+                        emit(f"{'if' if i == 0 else 'elif'} "
+                             f"({expr(cond, da, loops)}) != 0:")
+                        depth[0] += 1
+                        if branch:
+                            branch_das.append(gen(branch, da, loops))
+                        else:
+                            emit("pass")
+                            branch_das.append(da)
+                        depth[0] -= 1
+                    if st[2]:
+                        emit("else:")
+                        depth[0] += 1
+                        branch_das.append(gen(st[2], da, loops))
+                        depth[0] -= 1
+                    else:
+                        branch_das.append(da)
+                    # A break/continue path skips the rest of the
+                    # iteration, so assignments inside the if are
+                    # not definite after it.
+                    da = da if has_break([st]) else set.intersection(
+                        *[set(x) for x in branch_das])
+                elif kind == "for":
+                    lvar, rng, lbody = st[1], st[2], st[3]
+                    if rng[0] != "range":
+                        raise _JitUnsupported("nested non-range for")
+                    d = len(loops)
+                    emit(f"_a{d} = {expr(rng[1], da, loops)}")
+                    emit(f"_s{d} = " + (
+                        expr(rng[2], da, loops)
+                        if rng[2] is not None else "1.0"))
+                    emit(f"_b{d} = {expr(rng[3], da, loops)}")
+                    emit(f"_n{d}, _c{d} = _colon(_a{d}, _s{d}, _b{d})")
+                    emit(f"_n1_{d} = _n{d} - 1")
+                    int_range = None
+                    if all(p is None or p[0] == "num"
+                           for p in rng[1:]) and not any(
+                            isinstance(p[1], complex)
+                            for p in rng[1:] if p is not None):
+                        la = rng[1][1]
+                        ls = rng[2][1] if rng[2] is not None else 1.0
+                        lb = rng[3][1]
+                        if lvar not in assign_targets \
+                                and float(la) == int(la) \
+                                and float(ls) == int(ls):
+                            cnt, _cc = _colon_params(la, ls, lb)
+                            int_range = (int(la), int(ls), cnt)
+                    emit(f"for _k{d} in range(_n{d}):")
+                    depth[0] += 1
+                    emit(f"v_{lvar} = (_a{d} + _s{d} * _k{d} "
+                         f"if 2 * _k{d} < _n1_{d} else "
+                         f"(_c{d} - _s{d} * (_n1_{d} - _k{d}) "
+                         f"if 2 * _k{d} > _n1_{d} else "
+                         f"(_a{d} + _c{d}) * 0.5))")
+                    if written_init[lvar] is not None \
+                            and written_init[lvar][1]:
+                        emit(f"_set_{lvar} = True")
+                    if lbody:
+                        gen(lbody, da | {lvar},
+                            loops + [(lvar, d, int_range)])
+                    else:
+                        emit("pass")
+                    depth[0] -= 1
+                else:
+                    raise _JitUnsupported(f"statement {kind}")
+            return da
+
+        # Outer loop header. Integer start/step with the colon
+        # endpoint exactly on the arithmetic progression iterates
+        # linearly; anything else uses the symmetric colon formula
+        # (_colon_value) inline.
+        outer_int = None
+        linear = False
+        if var not in assign_targets and float(a) == int(a) \
+                and float(step) == int(step) \
+                and math.isfinite(a) and math.isfinite(step):
+            outer_int = (int(a), int(step), n)
+            linear = colon_c == a + step * (n - 1)
+        emit(f"for _k0 in range(_n0):")
+        depth[0] += 1
+        if linear:
+            emit(f"v_{var} = _a0 + _s0 * _k0")
+        else:
+            emit(f"v_{var} = (_a0 + _s0 * _k0 "
+                 f"if 2 * _k0 < _n1_0 else "
+                 f"(_c0 - _s0 * (_n1_0 - _k0) "
+                 f"if 2 * _k0 > _n1_0 else (_a0 + _c0) * 0.5))")
+        if written_init[var] is not None and written_init[var][1]:
+            emit(f"_set_{var} = True")
+        da0 = {name for name, init in written_init.items()
+               if init is not None} | {var}
+        if body:
+            gen(body, da0, [(var, 0, outer_int)])
+        else:
+            emit("pass")
+        depth[0] -= 1
+
+        # Assemble: parameters are the scalar inputs, the array
+        # views and the outer range; locals for written scalars
+        # start at their env value, _UNSET when absent (definite
+        # assignment above proves no read sees _UNSET), and a
+        # logical env scalar that is written carries a set-flag so
+        # an untaken branch does not commit it back as a double.
+        params = []
+        args = []
+        prologue = []
+        commit = []
+        return_names = []
+        for name in sorted(scalar_writes):
+            init = written_init[name]
+            if init is None:
+                prologue.append(f"    v_{name} = _UNSET")
+            else:
+                params.append(f"_p_{name}")
+                args.append(init[0])
+                prologue.append(f"    v_{name} = _p_{name}")
+                if init[1]:
+                    prologue.append(f"    _set_{name} = False")
+            return_names.append(f"v_{name}")
+            commit.append((name, None))
+        for name in sorted(inputs):
+            params.append(f"_p_{name}")
+            args.append(inputs[name][0])
+            prologue.append(f"    v_{name} = _p_{name}")
+        written_arrays = []
+        for name in sorted(arrays):
+            shape, written = arrays[name]
+            params.append(f"a_{name}")
+            raw = env[name]
+            if written:
+                buf = bytearray(raw.tobytes(order="F"))
+                args.append(memoryview(buf).cast("d"))
+                written_arrays.append((name, buf, shape))
+            elif raw.dtype.kind == "b":
+                args.append(memoryview(
+                    raw.astype(float).tobytes(order="F")).cast("d"))
+            else:
+                args.append(memoryview(
+                    raw.tobytes(order="F")).cast("d"))
+        params.extend(["_a0", "_s0", "_c0", "_n0", "_n1_0"])
+        args.extend([float(a), float(step), float(colon_c), n, n - 1])
+        for i, (name, _flag) in enumerate(commit):
+            init = written_init[name]
+            if init is not None and init[1]:
+                return_names.append(f"_set_{name}")
+                commit[i] = (name, len(return_names) - 1)
+        src = (f"def _jit_fn({', '.join(params)}):\n"
+               + "\n".join(prologue) + ("\n" if prologue else "")
+               + "\n".join(lines) + "\n"
+               + f"    return ({', '.join(return_names)},)\n")
+        namespace = dict(_JIT_GLOBALS)
+        exec(compile(src, "<taraz-hot-loop>", "exec"), namespace)
+        _JIT_STATS["compiled"] += 1
+        return namespace["_jit_fn"], (args, written_arrays), commit
+
     def _exec_for(self, st):
         """for var = expr ... end. A range expression (the common
         for i = 1:n) is iterated arithmetically without materialising
@@ -11040,6 +12206,21 @@ class Interpreter:
                 if expr[2] is not None else 1.0
             b = self._node_scalar(expr[3])
             n, colon_c = _colon_params(a, step, b)
+            # Hot-loop auto-compile tier: a long range loop whose
+            # body is in the compiled subset runs as generated
+            # Python; anything else falls through to the paths
+            # below unchanged (see _JIT_* above Interpreter).
+            estimate = n
+            if n < _JIT_THRESHOLD and any(
+                    s2[0] == "for" for s2 in body):
+                estimate = _jit_estimate(body, n)
+            if _JIT_ENABLED and estimate >= _JIT_THRESHOLD \
+                    and not (self._breakpoints or self._debug_step
+                             or self._debug_step_out is not None
+                             or self._echo_on):
+                if self._jit_for(var, body, a, step, n, colon_c,
+                                 estimate):
+                    return
             # Fast path: a one-statement scalar assignment body
             # (s = s + i, the scalar-loop shape) without the
             # _exec_body call per iteration. The loop-variable and
@@ -11061,7 +12242,9 @@ class Interpreter:
                 for k in range(max(n, 0)):
                     if self._breakpoints or self._debug_step \
                             or self._debug_step_out is not None \
-                            or self._echo_on:
+                            or self._echo_on \
+                            or (self._echo_results
+                                and body[0][-1] is not True):
                         loop_arr = target_arr = None
                         self.env[var] = _scalar_array(
                             _colon_value(a, step, colon_c, n, k))
@@ -11376,7 +12559,9 @@ class Interpreter:
             # optionally). A variable of the same name wins above.
             if node[1] in BUILTINS and (
                     BUILTIN_ARITY.get(node[1], (1, 1))[0] == 0
-                    or node[1] in ("toc", "help", "lastwarn", "lasterror",
+                    or node[1] in ("figure", "close", "cla", "shg",
+                                    "axis", "box", "xlim", "ylim",
+                                    "toc", "help", "lastwarn", "lasterror",
                                     "warning", "rng", "rand", "randn",
                                     "pwd", "now", "date", "clock",
                                     "dir", "ls", "filesep", "pathsep",
@@ -11475,7 +12660,9 @@ class Interpreter:
                         qualified,
                         lambda: self.call_user_with_args(
                             qualified, [], self._nout_stack[-1]))
-            raise EvalError(f"متغیر تعریف‌نشده: {node[1]}")
+            raise EvalError(
+                f"متغیر تعریف‌نشده: {node[1]}"
+                f"{self._undefined_hint(node[1])}")
         if kind == "bin":
             return self.eval_bin(node[1], node[2], node[3])
         if kind == "call":
@@ -13593,7 +14780,8 @@ class Interpreter:
                 return GpuArray(np.array(out)) \
                     if type(out) is np.ndarray else out
             return BUILTINS[name](self, args)
-        raise EvalError(f"تابع تعریف‌نشده: {name}")
+        raise EvalError(
+            f"تابع تعریف‌نشده: {name}{self._undefined_hint(name)}")
 
     def call_handle(self, handle, args, requested=1):
         if handle.nested is not None:
@@ -14303,7 +15491,9 @@ class Interpreter:
                         if which == "nargin" else 1
             if target in BUILTIN_ARITY:
                 return BUILTIN_ARITY[target][0 if which == "nargin" else 1]
-            raise EvalError(f"تابع تعریف‌نشده: {target}")
+            raise EvalError(
+                f"تابع تعریف‌نشده: {target}"
+                f"{self._undefined_hint(target)}")
         raise EvalError(f"{which} دستگیرهٔ تابع یا نام تابع می‌خواهد")
 
     @staticmethod
@@ -14431,9 +15621,12 @@ class Interpreter:
         whole dimension. `end` inside an argument is that dimension's size
         (numel for a single linear index). Indices must be positive
         integers; out-of-range raises IndexError unless allow_grow.
-        A logical argument is a mask: its length must equal the
-        dimension (numel for a single index) and it selects the true
-        positions, in column-major order for a single mask.
+        A logical argument is a mask: it selects the true
+        positions, in column-major order for a single mask. A
+        mask shorter than the dimension (numel for a single
+        index) is padded with false, and trailing false past
+        the dimension is ignored; a true past the dimension is
+        an error (Octave 8.4, step 997 D3).
         """
         single = len(argnodes) == 1
         out = []
@@ -14467,12 +15660,13 @@ class Interpreter:
                 if dim is None:
                     raise EvalError(
                         "ماسک منطقی روی متغیر تعریف‌نشده نمی‌نشیند")
-                if raw.size != dim:
+                flat = raw.ravel(order="F")
+                if flat.size > dim and flat[dim:].any():
                     raise EvalError(
-                        f"طول ماسک منطقی ({raw.size}) با بعد انتخاب‌شده "
-                        f"({dim}) نمی‌خواند")
-                idx = [i for i, keep in enumerate(
-                    raw.ravel(order="F")) if keep]
+                        "ماسک منطقی true بیرون از محدودهٔ بعد "
+                        f"انتخاب‌شده ({dim}) دارد")
+                idx = [i for i, keep in enumerate(flat[:dim])
+                       if keep]
                 out.append((idx, (len(idx), 1)))
                 continue
             v = as_array(raw)
@@ -14677,23 +15871,30 @@ class Interpreter:
                 kept = [v for k, v in enumerate(
                     existing.flat_column_major())
                     if k not in drop]
-                self.env[name] = existing._spawn(
-                    [kept] if kept else [])
+                grid = _linear_delete_grid(shape, kept, drop)
+                if grid is not None:
+                    self.env[name] = existing._spawn_shaped(
+                        grid[0], grid[1])
                 return
             if len(lists) == 2:
-                rows_idx, cols_idx = lists[0][0], lists[1][0]
-                if rows_idx == list(range(shape[0])):
-                    keep = [j for j in range(shape[1])
-                            if j not in set(cols_idx)]
-                    self.env[name] = existing._spawn(
-                        [[existing.data[i][j] for j in keep]
-                         for i in range(shape[0])])
+                axis = _dim_delete_axis(argnodes, shape, lists)
+                if axis is None:
+                    self.env[name] = existing._spawn_shaped([], 0)
                     return
-                if cols_idx == list(range(shape[1])):
+                if axis == 1:
+                    keep = [j for j in range(shape[1])
+                            if j not in set(lists[1][0])]
+                    self.env[name] = existing._spawn_shaped(
+                        [[existing.data[i][j] for j in keep]
+                         for i in range(shape[0])],
+                        len(keep) if shape[0] == 0 else None)
+                    return
+                if axis == 0:
                     keep = [i for i in range(shape[0])
-                            if i not in set(rows_idx)]
-                    self.env[name] = existing._spawn(
-                        [existing.data[i] for i in keep])
+                            if i not in set(lists[0][0])]
+                    self.env[name] = existing._spawn_shaped(
+                        [existing.data[i] for i in keep],
+                        shape[1] if not keep else None)
                     return
             raise EvalError(
                 "حذف با [] فقط برای اندیس خطی، سطر کامل یا ستون "
@@ -15034,12 +16235,12 @@ class Interpreter:
             dense = existing.full()
             if len(lists) == 1:
                 drop = set(lists[0][0])
+                if not drop:
+                    return  # deleting nothing keeps the shape (D4)
                 kept = [x for k, x in
                         enumerate(dense.ravel(order="F"))
                         if k not in drop]
-                if not kept:
-                    self.env[name] = SparseArray(np.empty((0, 0)))
-                elif existing.shape[1] == 1 and existing.shape[0] > 1:
+                if existing.shape[1] == 1 and existing.shape[0] > 1:
                     self.env[name] = SparseArray(
                         np.array(kept).reshape(-1, 1))
                 else:
@@ -15048,6 +16249,9 @@ class Interpreter:
                 return
             non_colon = [k for k, node in enumerate(argnodes)
                          if node[0] != "colon"]
+            if not non_colon:
+                self.env[name] = SparseArray(np.empty((0, 0)))
+                return
             if len(non_colon) != 1:
                 raise EvalError(
                     "حذف از sparse یا سطر کامل است S(i,:) = [] یا "
@@ -15334,7 +16538,8 @@ class Interpreter:
         return CellArray([
             [cell.data[i][j] if i < cell.shape[0] and j < cell.shape[1]
              else _empty_array() for j in range(cols)]
-            for i in range(rows)])
+            for i in range(rows)],
+            ncols=cols if rows == 0 else None)
 
     def exec_cassign(self, name, argnodes, expr):
         """C{2} = v, C{1,2} = v; a fresh variable becomes a cell and
@@ -15460,26 +16665,33 @@ class Interpreter:
                 kept = [v for k, v in
                         enumerate(existing.flat_column_major())
                         if k not in drop]
-                # linear deletion reshapes to a row, like MATLAB
-                self.env[name] = CellArray([kept]) if kept \
-                    else CellArray([])
+                # linear deletion reshapes to a row, a column
+                # vector stays a column, emptied shapes keep
+                # their orientation (step 997 D2/D4)
+                grid = _linear_delete_grid(shape, kept, drop)
+                if grid is not None:
+                    self.env[name] = CellArray(grid[0],
+                                               ncols=grid[1])
                 return
-            if len(lists) == 2:
-                rows_idx, cols_idx = lists[0][0], lists[1][0]
-                if len(rows_idx) == shape[0] and \
-                        rows_idx == list(range(shape[0])):
+            if len(lists) == 2 and existing._nd_flat is None:
+                axis = _dim_delete_axis(argnodes, shape, lists)
+                if axis is None:
+                    self.env[name] = CellArray([])
+                    return
+                if axis == 1:
                     keep = [j for j in range(shape[1])
-                            if j not in set(cols_idx)]
+                            if j not in set(lists[1][0])]
                     self.env[name] = CellArray(
                         [[existing.data[i][j] for j in keep]
-                         for i in range(shape[0])])
+                         for i in range(shape[0])],
+                        ncols=len(keep) if shape[0] == 0 else None)
                     return
-                if len(cols_idx) == shape[1] and \
-                        cols_idx == list(range(shape[1])):
+                if axis == 0:
                     keep = [i for i in range(shape[0])
-                            if i not in set(rows_idx)]
+                            if i not in set(lists[0][0])]
                     self.env[name] = CellArray(
-                        [existing.data[i] for i in keep])
+                        [existing.data[i] for i in keep],
+                        ncols=shape[1] if not keep else None)
                     return
             raise EvalError(
                 "حذف با [] فقط برای اندیس خطی، سطر کامل یا ستون کامل است")
@@ -15522,27 +16734,35 @@ class Interpreter:
                 kept = [d for k, d in
                         enumerate(existing.flat_column_major())
                         if k not in drop]
-                self.env[name] = StructArray(
-                    existing.fields, [kept] if kept else [])
+                # step 995: shallow grid, dicts shared
+                # copy-on-write; step 997 D2/D4 orientation
+                grid = _linear_delete_grid(shape, kept, drop)
+                if grid is not None:
+                    self.env[name] = StructArray._from_grid(
+                        existing.fields, grid[0], ncols=grid[1])
                 return
             if len(lists) == 2:
-                rows_idx, cols_idx = lists[0][0], lists[1][0]
-                if len(rows_idx) == shape[0] and \
-                        rows_idx == list(range(shape[0])):
+                axis = _dim_delete_axis(argnodes, shape, lists)
+                if axis is None:
+                    self.env[name] = StructArray._from_grid(
+                        existing.fields, [])
+                    return
+                if axis == 1:
                     keep = [j for j in range(shape[1])
-                            if j not in set(cols_idx)]
-                    self.env[name] = StructArray(
+                            if j not in set(lists[1][0])]
+                    self.env[name] = StructArray._from_grid(
                         existing.fields,
                         [[existing.data[i][j] for j in keep]
-                         for i in range(shape[0])])
+                         for i in range(shape[0])],
+                        ncols=len(keep) if shape[0] == 0 else None)
                     return
-                if len(cols_idx) == shape[1] and \
-                        cols_idx == list(range(shape[1])):
+                if axis == 0:
                     keep = [i for i in range(shape[0])
-                            if i not in set(rows_idx)]
-                    self.env[name] = StructArray(
+                            if i not in set(lists[0][0])]
+                    self.env[name] = StructArray._from_grid(
                         existing.fields,
-                        [existing.data[i] for i in keep])
+                        [list(existing.data[i]) for i in keep],
+                        ncols=shape[1] if not keep else None)
                     return
             raise EvalError(
                 "حذف با [] فقط برای اندیس خطی، سطر کامل یا ستون کامل است")
@@ -15592,27 +16812,32 @@ class Interpreter:
                 kept = [d for k, d in
                         enumerate(existing.flat_column_major())
                         if k not in drop]
-                self.env[name] = ClassObject(
-                    existing.cls, [kept] if kept else [])
+                grid = _linear_delete_grid(shape, kept, drop)
+                if grid is not None:
+                    self.env[name] = ClassObject(
+                        existing.cls, grid[0], ncols=grid[1])
                 return
             if len(lists) == 2:
-                rows_idx, cols_idx = lists[0][0], lists[1][0]
-                if len(rows_idx) == shape[0] and \
-                        rows_idx == list(range(shape[0])):
+                axis = _dim_delete_axis(argnodes, shape, lists)
+                if axis is None:
+                    self.env[name] = ClassObject(existing.cls, [])
+                    return
+                if axis == 1:
                     keep = [j for j in range(shape[1])
-                            if j not in set(cols_idx)]
+                            if j not in set(lists[1][0])]
                     self.env[name] = ClassObject(
                         existing.cls,
                         [[existing.data[i][j] for j in keep]
-                         for i in range(shape[0])])
+                         for i in range(shape[0])],
+                        ncols=len(keep) if shape[0] == 0 else None)
                     return
-                if len(cols_idx) == shape[1] and \
-                        cols_idx == list(range(shape[1])):
+                if axis == 0:
                     keep = [i for i in range(shape[0])
-                            if i not in set(rows_idx)]
+                            if i not in set(lists[0][0])]
                     self.env[name] = ClassObject(
                         existing.cls,
-                        [existing.data[i] for i in keep])
+                        [existing.data[i] for i in keep],
+                        ncols=shape[1] if not keep else None)
                     return
             raise EvalError(
                 "حذف با [] فقط برای اندیس خطی، سطر کامل یا ستون کامل است")
@@ -16020,10 +17245,14 @@ class Interpreter:
             fields = list(value.fields)
             if name not in fields:
                 fields.append(name)
-            arr = StructArray(fields, value.data)
-            current = arr.data[0][0][name]
-            arr.data[0][0][name] = self._assign_path(current, rest, val)
-            return arr
+            # step 995: copy only the touched element dict; the
+            # source dict is never written through (value
+            # semantics), and a new field starts as [] here.
+            elem = dict(value.data[0][0])
+            for f in fields:
+                elem.setdefault(f, _empty_array())
+            elem[name] = self._assign_path(elem[name], rest, val)
+            return StructArray._from_grid(fields, [[elem]])
         if step[0] == "index":
             if not rest:
                 return self._delegate_index_assign(value, step, val)
@@ -16065,13 +17294,25 @@ class Interpreter:
                     "S(i).x = v بنویس")
             i, j = positions[0]
             arr = _grown_struct(value, i + 1, j + 1)
-            elem = StructArray(arr.fields, [[arr.data[i][j]]])
+            # step 995: the touched element dict is copied before
+            # the recursive write (so the handle-struct hook, which
+            # writes its scalar in place, still cannot leak into
+            # the source array); untouched dicts stay shared.
+            elem = StructArray._from_grid(
+                arr.fields, [[dict(arr.data[i][j])]])
             elem = self._assign_path(elem, rest, val)
             fields = list(arr.fields)
             for f in elem.fields:
                 if f not in fields:
                     fields.append(f)
-            arr = StructArray(fields, arr.data)
+            if fields != list(arr.fields):
+                # a new field lands on every element ([] except
+                # the touched one), so every dict is copied here;
+                # this is the only O(n) dict rebuild left and it
+                # happens once per added field, not per assignment
+                arr = StructArray._from_grid(fields, [
+                    [{f: d.get(f, _empty_array()) for f in fields}
+                     for d in row] for row in arr.data])
             arr.data[i][j] = {f: elem.data[0][0].get(f, _empty_array())
                               for f in fields}
             return arr
@@ -16217,6 +17458,36 @@ class Interpreter:
             self._exec_cell_iassign(name, existing, argnodes, raw_val)
             return
         if isinstance(existing, str) or isinstance(raw_val, str):
+            if isinstance(existing, str) \
+                    and type(raw_val) is np.ndarray \
+                    and raw_val.size == 0:
+                # t([2 4]) = [] deletes characters, like MATLAB
+                # and Octave (step 997 D1); t(1,idx) / t(:,idx)
+                # delete columns of the one char row, t(1,:) = []
+                # empties it
+                if len(argnodes) == 1:
+                    idx, _shape = self._index_lists(
+                        (1, len(existing)), argnodes)[0]
+                elif len(argnodes) == 2:
+                    lists = self._index_lists(
+                        (1, len(existing)), argnodes)
+                    if argnodes[1][0] == "colon" \
+                            and lists[0][0] == [0]:
+                        idx = list(range(len(existing)))
+                    elif lists[0][0] == [0]:
+                        idx = lists[1][0]
+                    else:
+                        raise EvalError(
+                            "حذف از رشته فقط سطر یگانهٔ آن را "
+                            "می‌گیرد: t(idx) = []")
+                else:
+                    raise EvalError(
+                        "حذف از رشته یک اندیس می‌گیرد: t(idx) = []")
+                drop = set(idx)
+                self.env[name] = "".join(
+                    ch for k, ch in enumerate(existing)
+                    if k not in drop)
+                return
             if not isinstance(raw_val, str):
                 raise EvalError("در اندیس رشته فقط رشته می‌نشیند")
             if len(argnodes) != 1:
@@ -16395,15 +17666,22 @@ class Interpreter:
         lists = self._index_lists(existing.shape, argnodes)
         if len(lists) == 1:
             drop = set(lists[0][0])
+            if not drop:
+                # deleting nothing (all-false mask, empty index)
+                # keeps the shape, like Octave and MATLAB before
+                # R2026b (step 997 D4)
+                return
             kept = [x for k, x in
                     enumerate(existing.ravel(order="F"))
                     if k not in drop]
-            if not kept:
-                self.env[name] = np.empty((0, 0), dtype=existing.dtype)
-            elif existing.shape[1] == 1 and existing.shape[0] > 1:
+            if existing.ndim == 2 and existing.shape[1] == 1 \
+                    and existing.shape[0] > 1:
+                # a column vector stays a column, even emptied
+                # to 0x1 (step 997 D2)
                 self.env[name] = np.array(kept, dtype=existing.dtype) \
                     .reshape(-1, 1)
-            else:  # a matrix linear-deletes into a row, like MATLAB
+            else:  # a matrix linear-deletes into a row, like MATLAB;
+                # emptied, that row is 1x0 (step 997 D2)
                 self.env[name] = np.array(kept, dtype=existing.dtype) \
                     .reshape(1, -1)
             return
@@ -58479,7 +59757,9 @@ def ascii_plot(series, width=61, height=17, title="", xlabel="",
 
 def _new_axes():
     return {"series": [], "title": "", "xlabel": "", "ylabel": "",
-            "grid": False, "hold": False, "legend": []}
+            "grid": False, "hold": False, "legend": [],
+            "xlim": None, "ylim": None, "box": True,
+            "axis_mode": "auto"}
 
 
 def _new_figure(number):
@@ -59120,9 +60400,10 @@ def _toggle_builtin(name):
 
 
 def _clf_builtin(it, a):
-    """clf: clear the current figure back to one empty axes."""
-    if a:
-        raise EvalError("clf ورودی نمی‌گیرد")
+    """clf / clf('reset'): clear the current figure back to one
+    empty axes."""
+    if a and not (len(a) == 1 and a[0] == "reset"):
+        raise EvalError("clf ورودی نمی‌گیرد؛ clf یا clf('reset')")
     if it.figure_number in it.figures:
         fig = it.figures[it.figure_number]
         it.figures[it.figure_number] = _new_figure(fig["number"])
@@ -59180,6 +60461,89 @@ def _close_builtin(it, a):
     del it.figures[number]
     if it.figure_number == number:
         it.figure_number = max(it.figures) if it.figures else None
+    return None
+
+
+def _axes_limits(ax):
+    """Current [xmin xmax ymin ymax]: explicit xlim/ylim win,
+    else the plotted data extent, else MATLAB's [0 1 0 1]."""
+    xs = [s[0] for s in ax["series"] if len(s[0])]
+    ys = [s[1] for s in ax["series"] if len(s[1])]
+    xlim = ax.get("xlim") or (
+        [float(min(np.min(x) for x in xs)),
+         float(max(np.max(x) for x in xs))] if xs else [0.0, 1.0])
+    ylim = ax.get("ylim") or (
+        [float(min(np.min(y) for y in ys)),
+         float(max(np.max(y) for y in ys))] if ys else [0.0, 1.0])
+    return xlim, ylim
+
+
+def _limit_pair(name, v):
+    arr = np.asarray(as_array(v), dtype=float).ravel()
+    if arr.size != 2 or not np.all(np.isfinite(arr)) \
+            or arr[0] >= arr[1]:
+        raise EvalError(f"{name}: دو حد صعودی می‌خواهد: "
+                        f"{name}([lo hi])")
+    return [float(arr[0]), float(arr[1])]
+
+
+def _axis_builtin(it, a):
+    """axis / axis([xmin xmax ymin ymax]) / axis equal|tight|
+    auto|off|on|square|normal|ij|xy: set or report the current
+    axes limits and scaling mode (command syntax included:
+    `axis equal`). Absent before 2026-12-29, when the competitor
+    compat probe found real scripts dying on it."""
+    ax = _cur_axes(it)
+    if not a:
+        xlim, ylim = _axes_limits(ax)
+        return np.array([xlim + ylim], dtype=float)
+    if len(a) == 1 and isinstance(a[0], str):
+        mode = a[0].strip().lower()
+        if mode not in ("equal", "tight", "auto", "off", "on",
+                        "square", "normal", "ij", "xy", "vis3d",
+                        "image", "padded"):
+            raise EvalError("axis: حالت ناشناخته؛ equal/tight/"
+                            "auto/off/on/square/normal/ij/xy")
+        ax["axis_mode"] = mode
+        if mode in ("tight", "auto", "normal", "padded"):
+            ax["xlim"] = ax["ylim"] = None
+        return None
+    if len(a) == 1:
+        arr = np.asarray(as_array(a[0]), dtype=float).ravel()
+        if arr.size not in (4, 6) or not np.all(np.isfinite(arr)):
+            raise EvalError("axis: axis([xmin xmax ymin ymax])")
+        ax["xlim"] = _limit_pair("axis", arr[:2])
+        ax["ylim"] = _limit_pair("axis", arr[2:4])
+        return None
+    raise EvalError("axis صفر یا یک ورودی می‌خواهد")
+
+
+def _xylim_builtin(name):
+    def run(it, a):
+        ax = _cur_axes(it)
+        if not a:
+            return np.array([_axes_limits(ax)[name == "ylim"]], dtype=float)
+        if len(a) == 1 and isinstance(a[0], str) \
+                and a[0].strip().lower() == "auto":
+            ax[name] = None
+            return None
+        if len(a) != 1:
+            raise EvalError(f"{name} صفر یا یک ورودی می‌خواهد")
+        ax[name] = _limit_pair(name, a[0])
+        return None
+    return run
+
+
+def _box_builtin(it, a):
+    """box / box on / box off: axes box outline toggle."""
+    ax = _cur_axes(it)
+    if not a:
+        ax["box"] = not ax.get("box", True)
+    elif len(a) == 1 and isinstance(a[0], str) \
+            and a[0].strip().lower() in ("on", "off"):
+        ax["box"] = a[0].strip().lower() == "on"
+    else:
+        raise EvalError("box: box یا box on یا box off")
     return None
 
 
@@ -80936,9 +82300,21 @@ BUILTIN_HELP = {
     "gcf": "n = gcf()\n"
            "شمارهٔ شکل جاری؛ اگر شکلی نباشد یکی ساخته می‌شود.\n"
            "مثال: figure(3); n = gcf()",
-    "close": "close()  یا  close(n)  یا  close('all')\n"
+    "close": "close()  یا  close(n)  یا  close('all')  یا  close all\n"
              "شکل جاری یا شکل شمارهٔ n یا همهٔ شکل‌ها را بی‌چاپ می‌بندد.\n"
              "مثال: figure(1); plot([1 2]); close(1)",
+    "axis": "lim = axis()  یا  axis([xmin xmax ymin ymax])  یا  axis equal\n"
+            "حدهای محور جاری را می‌دهد یا می‌نشاند؛ صورت‌های equal و tight و auto و off و on و square و normal و ij و xy حالت مقیاس را می‌نشاند و صورت دستوری axis equal نیز کار می‌کند.\n"
+            "مثال: plot([1 2]); axis([0 3 0 4]); lim = axis()",
+    "box": "box  یا  box on  یا  box off\n"
+           "قاب دور محور جاری را روشن و خاموش می‌کند؛ box تنها حالت را برمی‌گرداند.\n"
+           "مثال: plot([1 2]); box off",
+    "xlim": "lim = xlim()  یا  xlim([lo hi])  یا  xlim('auto')\n"
+            "حدهای محور x شکل جاری را می‌دهد یا می‌نشاند.\n"
+            "مثال: plot([1 2]); xlim([0 5]); lim = xlim()",
+    "ylim": "lim = ylim()  یا  ylim([lo hi])  یا  ylim('auto')\n"
+            "حدهای محور y شکل جاری را می‌دهد یا می‌نشاند.\n"
+            "مثال: plot([1 2]); ylim([0 5]); lim = ylim()",
     "subplot": "subplot(m, n, p)  یا  subplot(mnp)\n"
                "شکل جاری را شبکهٔ m سطر و n ستون می‌کند و خانهٔ p (سطر‌به‌سطر از بالا چپ، قرارداد متلب) را محور جاری می‌کند؛ plot و title و legend بعدی روی همان خانه می‌نشینند و خانه‌ها کنار هم چاپ می‌شوند. صورت فشرده subplot(221) همان subplot(2,2,1) است. plot تازه در خانهٔ پر، بی‌hold، محتوای همان خانه را جایگزین می‌کند.\n"
                "مثال: subplot(1,2,1); plot([1 2]); title('الف'); subplot(1,2,2); plot([2 1]); title('ب')",
@@ -81383,8 +82759,8 @@ def builtin_help(name=None, functions=None, classes=None):
             return "\n".join(lines)
     known = sorted(set(BUILTIN_HELP) | set(functions or ())
                    | set(classes or ()))
-    close = difflib.get_close_matches(name, known, n=1)
-    hint = f"؛ منظورت {close[0]} بود؟" if close else \
+    close = _suggest_name(name, known)
+    hint = f"؛ منظورت {close} بود؟" if close else \
         "؛ help فهرست تابع‌ها را نشان می‌دهد"
     raise EvalError(f"تابع ناشناخته: {name}{hint}")
 
@@ -88007,6 +89383,8 @@ BUILTIN_ARITY = {
     "ylabel": (1, 0), "hold": (-1, 0), "grid": (-1, 0), "clf": (0, 0),
     "drawnow": (0, 0), "figure": (-1, 1), "gcf": (0, 1),
     "close": (-1, 0), "subplot": (-1, 1), "legend": (-1, 0),
+    "axis": (-1, 1), "box": (-1, 0), "xlim": (-1, 1),
+    "ylim": (-1, 1),
     "sgtitle": (1, 0), "saveas": (-1, 0), "openfig": (-1, 1),
     "savefig": (-1, 0), "mlxcode": (1, 1),
     "uifigure": (-1, 1), "uibutton": (-1, 1), "uilabel": (-1, 1),
@@ -89359,6 +90737,8 @@ BUILTINS = {
     "drawnow": _drawnow_builtin,
     "figure": _figure_builtin, "gcf": _gcf_builtin,
     "close": _close_builtin, "subplot": _subplot_builtin,
+    "axis": _axis_builtin, "box": _box_builtin,
+    "xlim": _xylim_builtin("xlim"), "ylim": _xylim_builtin("ylim"),
     "legend": _legend_builtin, "sgtitle": _sgtitle_builtin,
     "uifigure": _ui_builtin("uifigure"),
     "uibutton": _ui_builtin("uibutton"),
@@ -89570,6 +90950,7 @@ class _LazyImport:
         mod = object.__getattribute__(self, "_lazy_mod")
         if mod is None:
             import importlib
+            _evict_lazy_scipy()
             mod = importlib.import_module(
                 object.__getattribute__(self, "_lazy_name"))
             object.__setattr__(self, "_lazy_mod", mod)
@@ -89595,9 +90976,18 @@ class _LazyAttr:
         obj = object.__getattribute__(self, "_lazy_obj")
         if obj is None:
             import importlib
-            obj = getattr(importlib.import_module(
-                object.__getattribute__(self, "_lazy_module")),
-                object.__getattribute__(self, "_lazy_attr"))
+            _evict_lazy_scipy()
+            module_name = object.__getattribute__(
+                self, "_lazy_module")
+            attr = object.__getattribute__(self, "_lazy_attr")
+            try:
+                obj = getattr(
+                    importlib.import_module(module_name), attr)
+            except AttributeError:
+                # `from pkg import sub` where sub is a submodule
+                # the package __init__ does not import itself.
+                obj = importlib.import_module(
+                    f"{module_name}.{attr}")
             object.__setattr__(self, "_lazy_obj", obj)
         return obj
 
@@ -89629,10 +91019,73 @@ def _lazy_attr(module_name, attr):
     return _LAZY_CACHE[key]
 
 
-def _load_extensions():
-    import glob as _glob
-    import importlib.util as _ilu
-    helpers = {
+# Plan-2 step 1005 (cold start): step 115 gave extensions lazy
+# proxies, but a few register() bodies still import scipy
+# eagerly (ext_fuzz342 `from scipy import stats` in _defs(),
+# ext_fuzz162 `from scipy.special import ndtr`), so every cold
+# start paid scipy.stats (~0.77 s CPU measured 2026-12-29)
+# even for disp(1+1). While extensions load, sys.modules
+# therefore carries lazy stand-ins for scipy and the
+# submodules extensions name: `from scipy import stats`
+# binds the stand-in, `from scipy.special import ndtr` binds
+# a _LazyAttr, and the real scipy imports on first actual use
+# of a builtin that needs it (_LazyAttr._load evicts the
+# stand-ins first). The stand-ins are evicted as soon as
+# extension loading ends, so no user or core code ever sees
+# them; only closures captured during register() hold them,
+# and those resolve through _LazyAttr. A host that already
+# imported scipy keeps the real module, and
+# TARAZ_EAGER_SCIPY=1 disables the stand-ins entirely.
+_LAZY_SCIPY_PROXIES = {}
+
+_SCIPY_SUBMODULES = (
+    "scipy", "scipy.cluster", "scipy.cluster.hierarchy",
+    "scipy.constants", "scipy.fft", "scipy.integrate",
+    "scipy.interpolate", "scipy.io", "scipy.linalg",
+    "scipy.misc", "scipy.ndimage", "scipy.optimize",
+    "scipy.signal", "scipy.signal.windows", "scipy.sparse",
+    "scipy.sparse.csgraph", "scipy.sparse.linalg",
+    "scipy.spatial", "scipy.spatial.distance",
+    "scipy.spatial.transform", "scipy.special",
+    "scipy.stats", "scipy.stats._mvn", "scipy.stats.qmc",
+)
+
+
+def _install_lazy_scipy():
+    if "scipy" in sys.modules or _LAZY_SCIPY_PROXIES:
+        return
+    if os.environ.get("TARAZ_EAGER_SCIPY") == "1":
+        return
+    import types
+
+    class _LazyScipyModule(types.ModuleType):
+        def __getattr__(self, item):
+            if item.startswith("__"):
+                raise AttributeError(item)
+            return _lazy_attr(self.__name__, item)
+
+    for name in _SCIPY_SUBMODULES:
+        proxy = _LazyScipyModule(name)
+        proxy.__path__ = []
+        proxy.__package__ = name.rpartition(".")[0]
+        _LAZY_SCIPY_PROXIES[name] = proxy
+        sys.modules[name] = proxy
+    for name, proxy in _LAZY_SCIPY_PROXIES.items():
+        parent, _, child = name.rpartition(".")
+        if parent in _LAZY_SCIPY_PROXIES:
+            setattr(_LAZY_SCIPY_PROXIES[parent], child, proxy)
+
+
+def _evict_lazy_scipy():
+    for name, proxy in list(_LAZY_SCIPY_PROXIES.items()):
+        if sys.modules.get(name) is proxy:
+            del sys.modules[name]
+    _LAZY_SCIPY_PROXIES.clear()
+
+
+
+def _ext_helpers():
+    return {
         "np": np, "EvalError": EvalError, "scalar": scalar,
         "as_array": as_array, "text_of": _text_of,
         "name_value": _name_value, "multi_out": _multi_out,
@@ -89652,7 +91105,9 @@ def _load_extensions():
         "cal_add_datenum": _cal_add_datenum,
         "month_last_day": _month_last_day,
     }
-    here = os.path.dirname(os.path.abspath(__file__))
+
+
+def _ext_module_paths():
     # Repository layout (2026-12-28 cleanup): extension modules
     # live in ext/<family>/ext_*.py (installed wheels ship them
     # as the taraz_ext package, same shape) so no directory exceeds
@@ -89661,6 +91116,8 @@ def _load_extensions():
     # compatibility with in-flight work; when the same module
     # exists in both places the ext/ copy wins and the root copy
     # is ignored, never loaded twice.
+    import glob as _glob
+    here = os.path.dirname(os.path.abspath(__file__))
     _by_name = {}
     for _pat in (os.path.join(here, "ext_*.py"),
                  os.path.join(here, "ext", "*", "ext_*.py"),
@@ -89673,16 +91130,84 @@ def _load_extensions():
     # phase 578's normalize with the MathWorks contract); any
     # other redefinition is still an error, never a silent
     # shadow. Ordering is by module basename, as before.
-    for path in sorted(
-            _by_name.values(),
-            key=lambda p: (os.path.basename(p)
-                           .startswith("ext_compat"),
-                           os.path.basename(p))):
+    return sorted(
+        _by_name.values(),
+        key=lambda p: (os.path.basename(p)
+                       .startswith("ext_compat"),
+                       os.path.basename(p)))
+
+
+def _ext_index_files(paths):
+    """Cache files for the lazy registry index, beside the ext
+    tree (ext/ in the repo, taraz_ext/ in a wheel)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for sub in ("ext", "taraz_ext"):
+        if os.path.isdir(os.path.join(here, sub)):
+            base = os.path.join(here, sub)
+            return (os.path.join(base, "_lazy_index.json"),
+                    os.path.join(base, "_lazy_help.json"))
+    return (os.path.join(here, "_lazy_index.json"),
+            os.path.join(here, "_lazy_help.json"))
+
+
+def _ext_fingerprint(paths):
+    fp = []
+    for p in paths:
+        st = os.stat(p)
+        fp.append([os.path.basename(p), st.st_size,
+                   st.st_mtime_ns])
+    return fp
+
+
+def _load_extensions(record=False):
+    _install_lazy_scipy()
+    try:
+        return _load_extensions_inner(record=record)
+    finally:
+        _evict_lazy_scipy()
+
+
+def _load_extensions_inner(record=False):
+    """Eager extension load (the original path). With record=True
+    it also writes the lazy-registry index cache: name -> owner
+    chain (core first as -1 when the name is a core builtin),
+    final arity, final help categories, and the modules whose
+    register() has side effects beyond returning entries (hooks,
+    _mldivide, Interpreter patches, direct BUILTINS writes) --
+    those must preload even in lazy mode, in load order."""
+    import importlib.util as _ilu
+    helpers = _ext_helpers()
+    paths = _ext_module_paths()
+    core_names = set(BUILTINS)
+    chains = {}
+    side = []
+    for path in paths:
         mod_name = os.path.splitext(os.path.basename(path))[0]
+        if record:
+            before_globals = {k: id(v)
+                              for k, v in globals().items()}
+            before_interp = dict(Interpreter.__dict__)
+            before_builtins = set(BUILTINS)
         spec = _ilu.spec_from_file_location(mod_name, path)
         module = _ilu.module_from_spec(spec)
         spec.loader.exec_module(module)
-        for name, entry in module.register(helpers).items():
+        entries = module.register(helpers)
+        if record:
+            changed = [k for k, v in globals().items()
+                       if before_globals.get(k) != id(v)
+                       and k not in ("BUILTINS", "BUILTIN_HELP",
+                                     "BUILTIN_ARITY",
+                                     "_HELP_CATEGORIES")]
+            interp_changed = any(
+                before_interp.get(k) is not v
+                for k, v in Interpreter.__dict__.items())
+            direct = (set(BUILTINS) - before_builtins
+                      - set(entries))
+            if changed or interp_changed or direct:
+                side.append(mod_name)
+            for name in entries:
+                chains.setdefault(name, []).append(mod_name)
+        for name, entry in entries.items():
             fn, help_text, arity, category = entry
             if name in BUILTINS:
                 if not mod_name.startswith("ext_compat"):
@@ -89701,6 +91226,227 @@ def _load_extensions():
                     break
             else:
                 _HELP_CATEGORIES.append((category, [name]))
+    if record:
+        _write_ext_index(paths, chains, side, core_names)
+
+
+def _write_ext_index(paths, chains, side, core_names):
+    mods = [os.path.splitext(os.path.basename(p))[0]
+            for p in paths]
+    midx = {m: i for i, m in enumerate(mods)}
+    names = {}
+    for name, chain in chains.items():
+        enc = ([-1] if name in core_names else []) + \
+            [midx[m] for m in chain]
+        arity = BUILTIN_ARITY.get(name, (-1, 1))
+        names[name] = [enc, arity[0], arity[1]]
+    index = {
+        "v": 1,
+        "fp": _ext_fingerprint(paths),
+        "mods": mods,
+        "side": [midx[m] for m in side],
+        "names": names,
+        "cats": [[t, list(ns)] for t, ns in _HELP_CATEGORIES],
+    }
+    help_map = {name: BUILTIN_HELP[name] for name in chains
+                if name in BUILTIN_HELP}
+    index_path, help_path = _ext_index_files(paths)
+    for target, payload in ((index_path, index),
+                            (help_path, help_map)):
+        try:
+            tmp = target + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, ensure_ascii=False,
+                          separators=(",", ":"))
+            os.replace(tmp, target)
+        except OSError:
+            pass  # read-only install: eager load still correct
+
+
+class _LazyBuiltin:
+    """Placeholder for an ext builtin not yet loaded. Calling it
+    loads the owning module (chain position _pos; the final
+    owner for a fresh placeholder, the predecessor when captured
+    as ORIG by an overriding module) and delegates."""
+
+    __slots__ = ("_name", "_pos")
+
+    def __init__(self, name, pos):
+        self._name = name
+        self._pos = pos
+
+    def _fn(self):
+        return _ext_fn_at(self._name, self._pos)
+
+    def __call__(self, it, a):
+        return self._fn()(it, a)
+
+    def __getattr__(self, item):
+        return getattr(self._fn(), item)
+
+    def __repr__(self):
+        return f"<lazy builtin {self._name}>"
+
+
+_EXT_LAZY = None
+
+
+def _ext_fn_at(name, pos):
+    state = _EXT_LAZY
+    chain = state["chains"][name]
+    owner = chain[pos]
+    if owner == -1:
+        return state["core"][name]
+    mod = state["mods"][owner]
+    return _load_ext_module(mod)[name]
+
+
+def _load_ext_module(mod):
+    """Load one ext module in lazy mode and install its entries.
+    Before register() runs, BUILTINS entries for the names this
+    module owns are restored to their predecessor (core fn, a
+    predecessor placeholder, or absent), so ORIG captures inside
+    register() see exactly what eager load order would have
+    shown. An entry installs only when no later chain owner has
+    already installed; help/arity/categories stay at the index
+    final values and are never recomputed here."""
+    state = _EXT_LAZY
+    if mod in state["loaded"]:
+        return state["loaded"][mod]
+    if mod in state["loading"]:
+        raise RuntimeError(
+            f"circular lazy extension load: {mod}")
+    import importlib.util as _ilu
+    state["loading"].add(mod)
+    midx = state["midx"][mod]
+    saved = {}
+    predecessor = {}
+    for name in state["mod_names"].get(mod, ()):
+        chain = state["chains"][name]
+        pos = chain.index(midx)
+        saved[name] = BUILTINS.get(name)
+        if pos == 0:
+            predecessor[name] = None
+            BUILTINS.pop(name, None)
+        elif chain[pos - 1] == -1:
+            predecessor[name] = state["core"][name]
+            BUILTINS[name] = predecessor[name]
+        else:
+            predecessor[name] = _LazyBuiltin(name, pos - 1)
+            BUILTINS[name] = predecessor[name]
+    try:
+        spec = _ilu.spec_from_file_location(
+            mod, state["paths"][mod])
+        module = _ilu.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        entries = module.register(state["helpers"])
+    except BaseException:
+        for name, pred in predecessor.items():
+            if BUILTINS.get(name) is pred:
+                if saved[name] is None:
+                    BUILTINS.pop(name, None)
+                else:
+                    BUILTINS[name] = saved[name]
+        raise
+    finally:
+        state["loading"].discard(mod)
+    fns = {name: entry[0] for name, entry in entries.items()}
+    state["loaded"][mod] = fns
+    for name, fn in fns.items():
+        chain = state["chains"].get(name)
+        if chain is not None and midx in chain:
+            pos = chain.index(midx)
+            # Only the final chain owner installs into BUILTINS;
+            # a predecessor entry must never replace the
+            # placeholder, or the final owner would never load
+            # (mamfis via ext_fuzz410 before ext_compat413).
+            if pos == len(chain) - 1 and \
+                    pos > state["installed"][name]:
+                BUILTINS[name] = fn
+                state["installed"][name] = pos
+        else:
+            # Not in the index (fingerprint said otherwise, so
+            # this is defensive): install with its own metadata.
+            BUILTINS[name] = fn
+            BUILTIN_ARITY[name] = entries[name][2]
+    for name, pred in predecessor.items():
+        if BUILTINS.get(name) is pred:
+            if saved[name] is None:
+                BUILTINS.pop(name, None)
+            else:
+                BUILTINS[name] = saved[name]
+    return fns
+
+
+def _init_extensions_lazy(index, paths, help_map):
+    global _EXT_LAZY
+    mods = index["mods"]
+    state = {
+        "mods": mods,
+        "midx": {m: i for i, m in enumerate(mods)},
+        "paths": {os.path.splitext(os.path.basename(p))[0]: p
+                  for p in paths},
+        "chains": {},
+        "mod_names": {},
+        "loaded": {},
+        "loading": set(),
+        "installed": {},
+        "core": dict(BUILTINS),
+        "helpers": _ext_helpers(),
+    }
+    _EXT_LAZY = state
+    for name, (chain, arity_in, arity_out) in \
+            index["names"].items():
+        state["chains"][name] = chain
+        BUILTIN_ARITY[name] = (arity_in, arity_out)
+        BUILTINS[name] = _LazyBuiltin(name, len(chain) - 1)
+        state["installed"][name] = 0 if chain[0] == -1 else -1
+        for owner in chain:
+            if owner != -1:
+                state["mod_names"].setdefault(
+                    mods[owner], []).append(name)
+    _HELP_CATEGORIES[:] = [(t, list(ns))
+                           for t, ns in index["cats"]]
+    # Full ext help loads with the index (measured ~22 ms CPU
+    # for the 2.1 MB cache): a lazy help dict made every
+    # dict(BUILTIN_HELP) snapshot in a preloaded register()
+    # pay 7,179 Python-level __getitem__ calls instead.
+    BUILTIN_HELP.update(help_map)
+    # Side-effect modules (hooks, _mldivide, Interpreter
+    # patches) preload in load order: their effects are part of
+    # core semantics, not of any single builtin call.
+    for mi in index["side"]:
+        _load_ext_module(mods[mi])
+
+
+def _init_extensions():
+    """Lazy registry (step 1001): with a valid index cache, ext
+    modules load on first call of their builtin; only the
+    side-effect modules preload. A missing or stale index (any
+    ext file added, removed or edited) falls back to the eager
+    load and rewrites the cache, so the registry can never be
+    silently out of date. TARAZ_EXT_EAGER=1 forces eager."""
+    if os.environ.get("TARAZ_EXT_EAGER"):
+        _load_extensions(record=True)
+        return
+    paths = _ext_module_paths()
+    index_path, help_path = _ext_index_files(paths)
+    index = None
+    help_map = None
+    try:
+        with open(index_path, encoding="utf-8") as fh:
+            candidate = json.load(fh)
+        if candidate.get("v") == 1 and \
+                candidate.get("fp") == _ext_fingerprint(paths):
+            with open(help_path, encoding="utf-8") as fh:
+                help_map = json.load(fh)
+            index = candidate
+    except (OSError, ValueError):
+        index = None
+    if index is None:
+        _load_extensions(record=True)
+    else:
+        _init_extensions_lazy(index, paths, help_map)
 
 
 # Plan-2 step 297: when mr.py runs as the CLI (__main__), an
@@ -89716,7 +91462,7 @@ def _load_extensions():
 if __name__ == "__main__":
     sys.modules["mr"] = sys.modules[__name__]
 
-_load_extensions()
+_init_extensions()
 
 
 # Display format state (the format builtin): one session-wide style,
@@ -90130,10 +91876,20 @@ def format_value(v):
                      for row in a)
 
 
-def run_source(src):
+def run_source(src, echo_results=False):
+    """Run Taraz source in a fresh interpreter and return it.
+
+    echo_results turns on MATLAB result echo (unsuppressed
+    assignments print, a bare expression sets and prints ans).
+    It defaults off: run_source is the programmatic path the
+    test suites drive, and their expected outputs are written
+    without echo. The command-line script path passes True, so
+    a script file behaves as in MATLAB (friction measure
+    2026-12-29)."""
     _ensure_recursion_headroom()
     _reset_format_state()
     interp = Interpreter()
+    interp._echo_results = echo_results
     interp._echo_source = src.splitlines()
     try:
         stmts = parse_source(src)
@@ -90173,8 +91929,9 @@ def run_source(src):
 # ---------------------------------------------------------------- REPL
 # Interactive session: one Interpreter kept alive across entries, so
 # variables and user functions persist. MATLAB echo rules apply here
-# only (script mode is unchanged): an assignment without ';' echoes
-# "name =\n    value", a bare expression sets ans and echoes it.
+# (and in command-line scripts, through Interpreter._echo_results):
+# an assignment without ';' echoes "name =\n    value", a bare
+# expression sets ans and echoes it.
 _FIGURE_CALLS = {"plot", "title", "xlabel", "ylabel", "hold", "grid",
                  "clf", "drawnow"}
 _CONSTANTS = ("pi", "true", "false", "inf", "Inf", "nan", "NaN",
@@ -90291,7 +92048,8 @@ def repl_incomplete(src):
         Parser(tokenize(src)).parse_program()
     except ParseError as e:
         # ran out of input mid-statement, e.g. "@(x)" with no body yet
-        return "'' آمد" in str(e) or "نامنتظر ''" in str(e)
+        return "ورودی تمام شد" in str(e) \
+            or "ورودی ناتمام" in str(e)
     except LexError:
         return False
     return False
@@ -90621,43 +92379,7 @@ class ReplSession:
         return out
 
     def _requested_outputs(self, node):
-        name = None
-        if node[0] == "call":
-            name = node[1]
-            value = self.interp.env.get(name)
-            if isinstance(value, FunctionHandle):
-                name = value.name
-                if name is None:
-                    return 1
-        elif node[0] == "call_expr" and node[1][0] == "var":
-            value = self.interp.env.get(node[1][1])
-            if isinstance(value, FunctionHandle):
-                name = value.name
-                if name is None:
-                    return 1
-        elif node[0] in ("field", "call_expr"):
-            # obj.method / obj.method(args) as a bare statement: a
-            # zero-output method sets no ans
-            field = node if node[0] == "field" else node[1]
-            if field[0] == "field" and not field[3] \
-                    and field[1][0] == "var":
-                base = self.interp.env.get(field[1][1])
-                cls = base.cls if isinstance(base, ClassObject) \
-                    else self.interp.classes.get(field[1][1])
-                if cls is not None and field[2] in cls.methods:
-                    return 1 if cls.methods[field[2]].outputs else 0
-        elif node[0] == "var" and node[1] not in self.interp.env:
-            name = node[1]  # bare tic/clf/drawnow/toc command style
-        if name == "tic":
-            return 0  # bare tic starts the clock, sets no ans
-        if name in self.interp.functions:
-            return 1 if self.interp.functions[name][1] else 0
-        if name in ("help", "dbstatus", "dbstack", "format",
-                    "diary", "echo"):
-            return 0  # bare form prints/toggles, sets no ans
-        if name in BUILTIN_ARITY:
-            return 1 if BUILTIN_ARITY[name][1] > 0 else 0
-        return 1
+        return self.interp._requested_outputs(node)
 
     def _exec_stmt(self, st, out):
         suppressed = bool(st) and st[-1] is True
@@ -90780,20 +92502,24 @@ def run_repl(input_fn=None, print_fn=print, history_path=None,
 
 
 
-USAGE = """usage: taraz [<file.m> | build <file.m> [-o <prog>] | --repl | -e <code> | --help | --version]
+USAGE = """usage: taraz [<file.m> | build <file.m> [-o <prog>] | --repl | -e <code> | --warm -e <code> | serve | --help | --version]
 
 تراز — جانشین متلب برای مهندسی صنایع
   taraz               محیط تعاملی (REPL)
   taraz file.m        اجرای اسکریپت
   taraz build file.m  ساخت باینری مستقل از پایتون (زیرمجموعهٔ عددی؛ -o نام خروجی)
   taraz -e "code"     اجرای یک‌خطی کد (هم‌معنای -batch)
+  taraz --warm -e "code"  اجرای یک‌خطی روی دیمن گرم (شروع سرد یک بار؛ --warm-stop خاموشش می‌کند)
+  taraz serve         دیمن گرم در پیش‌زمینه
   taraz --version     نسخه
   taraz --help        این راهنما"""
 
 
 def _run_code_cli(src):
     try:
-        interp = run_source(src)
+        # a script file (or -e code) echoes unsuppressed results,
+        # as in MATLAB; ';' still suppresses
+        interp = run_source(src, echo_results=True)
     except (LexError, ParseError, EvalError, ValueError) as e:
         for line in getattr(e, "output", []):
             print(line)
