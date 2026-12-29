@@ -920,5 +920,5 @@ disp(t >= 0)
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۱۷ و ۸۱۸)
 `bloombergEMSX`، `haverdirect`، `wds`، `datascopeSelect`، `quandl`، `history`، `realtime`، `createOrder`، `instbond`، `instcbond`، `instcap`، `instfloor`، `instfixed`، `instfloat`، `instswap`، `instcf`
 
-## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۱۷ و ۸۱۸)
-`bloombergEMSX`، `haverdirect`، `wds`، `datascopeSelect`، `quandl`، `history`، `realtime`، `createOrder`، `instbond`، `instcbond`، `instcap`، `instfloor`، `instfixed`، `instfloat`، `instswap`، `instcf`
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۸۲۱ و ۸۲۲)
+`instasian`، `instbarrier`، `instswaption`، `instadd`، `instfind`، `instselect`، `intenvset`، `intenvget`، `varm`، `bayesvarm`، `normalbvarm`، `semiconjugateblm`، `diffuseblm`، `empiricalblm`، `customblm`، `mixconjugateblm`

@@ -3699,9 +3699,12 @@ _e = _env30("z = i; w = j; p = i * i; i = 5; x = i + 1;")
 check("i/j constants, shadowable like pi",
       _e["z"][0, 0] == 1j and _e["w"][0, 0] == 1j
       and _e["p"][0, 0] == -1 and _e["x"][0, 0] == 6)
-_e = _env30("z = [1+2i, 3-4i]; w = z'; v = z.'; s = sum(z);")
-check("complex matrix, conjugate vs plain transpose",
-      np.allclose(_e["w"], [[1 - 2j], [3 + 4j]])
+_e = _env30("z = [1+2i, 3-4i]; t = [1 2].'; v = z.'; w = z';"
+            " label = 'ok'; s = sum(z);")
+check("plain transpose before another transpose and a quoted string",
+      np.array_equal(_e["t"], [[1], [2]])
+      and _e["label"] == "ok"
+      and np.allclose(_e["w"], [[1 - 2j], [3 + 4j]])
       and np.allclose(_e["v"], [[1 + 2j], [3 - 4j]])
       and _e["s"][0, 0] == 4 - 2j)
 _e = _env30("z = complex(3, 4); w = complex([1 2], [3 4]);"

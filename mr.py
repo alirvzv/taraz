@@ -91,10 +91,11 @@ def tokenize(src):
     while pos < len(src):
         # A ' glued directly onto a value (A', [1 2]', f(x)') is the
         # transpose operator; a ' after whitespace or an operator opens
-        # a string. Without this, A'; s='hi' lexes '; s=' as a string.
+        # a string. Treat the quote in .' as an operator too, or
+        # A.'; s='hi' lexes '; s=' as one string.
         if src[pos] == "'" and pos == prev_end and (
                 prev_kind in ("name", "num", "str")
-                or prev_text in (")", "]", "}")):
+                or prev_text in (")", "]", "}", ".")):
             toks.append(("op", "'", line, pos, pos + 1))
             pos += 1
             prev_end, prev_kind, prev_text = pos, "op", "'"
