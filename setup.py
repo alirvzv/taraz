@@ -26,7 +26,7 @@ os.chdir(_here)
 
 from setuptools import setup
 
-setup(py_modules=["mr", "taraz_cli", "bench", "coverage_report", "aot"],
+setup(py_modules=["mr", "taraz_cli", "taraz_daemon", "bench", "coverage_report", "aot"],
       packages=["taraz_ext", "taraz_ext.phase", "taraz_ext.compat",
                 "taraz_ext.fuzz", "taraz_ext.misc"],
       package_dir={"taraz_ext": "ext",

@@ -66,10 +66,15 @@ import math
 import re
 
 import numpy as _np
-from scipy import integrate as _integrate
-from scipy import interpolate as _interp
-from scipy import optimize as _opt
-from scipy import stats as _stats
+
+# Step 1001 (lazy registry): this module preloads for its
+# _STRUCT_CALL_HOOK, so its SciPy imports must not tax every
+# startup; the proxies load SciPy on first attribute use.
+import mr as _mr_top
+_integrate = _mr_top._lazy_import("scipy.integrate")
+_interp = _mr_top._lazy_import("scipy.interpolate")
+_opt = _mr_top._lazy_import("scipy.optimize")
+_stats = _mr_top._lazy_import("scipy.stats")
 
 
 def register(H):

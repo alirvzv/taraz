@@ -1,0 +1,330 @@
+{
+    "cold_start_lazy_scipy_step1005_2026_12_29": {
+        "cpu_median_seconds": {
+            "change_percent": -11.1,
+            "eager_before": 3.89,
+            "lazy_after": 3.459
+        },
+        "date": "2026-12-29",
+        "method": "Identical command python3 mr.py -e \"disp(1+1)\", interleaved same-session A/B, 5 pairs, eager arm via TARAZ_EAGER_SCIPY=1 (the pre-change path), loadavg ~5.8-7.2; child CPU (getrusage) is the primary reading under parallel-lane load. Outputs identical (2, rc=0); 12-line semantic smoke bit-identical. Guard tests/core/test_coldstart1005.py PASS 13; core suite 1,867 green. GNU Octave absent that session, not measured; no same-session ratio. Report: notes/bench/coldstart1005-fa.md.",
+        "status": "In repo HEAD (step 1005); not yet in PyPI taraz-ie 2.0.0a2. TARAZ_EAGER_SCIPY=1 restores eager import.",
+        "verdict": "Cold-start gap shrunk by ~0.43 s CPU, not closed; largest remaining component is compiling mr.py itself (91,261 lines, ~2.2-2.55 s CPU in script mode).",
+        "wall_median_seconds": {
+            "change_percent": -13.6,
+            "eager_before": 13.084,
+            "lazy_after": 11.3
+        }
+    },
+    "counts": [
+        {
+            "date": "2026-12-29",
+            "method": "Registry length measured in-process (len(mr.BUILTINS)) after step 996 landed on 2026-12-29 (7174 at HEAD 007c56a earlier the same day, +5: rref, semilogx, semilogy, loglog, imshow). The count moves as development lanes land; re-count after each run before quoting.",
+            "name": "built_in_functions",
+            "value": 7179
+        },
+        {
+            "date": "2026-12-29",
+            "method": "python3 test_mr.py core suite, green at HEAD 007c56a (2026-12-29).",
+            "name": "core_tests_passing",
+            "value": 1867
+        },
+        {
+            "date": "2026-12-23",
+            "method": "NIST Statistical Reference Datasets validation in validation/ (README proof table).",
+            "name": "nist_strd_datasets_passed",
+            "value": "58/58"
+        },
+        {
+            "date": "2026-12-23",
+            "method": "Curated real-world external scripts in samples/external/ (README proof table). Curated set; see compat probe below for the unmodified-script figure.",
+            "name": "external_scripts_passing",
+            "value": "141/141"
+        },
+        {
+            "date": "2026-12-29",
+            "method": "48 unmodified real MATLAB course scripts run end-to-end, re-measured 2026-12-29 (step 1006, notes/COMPETITOR-COMPAT-REMEASURE-2026-12-29c-fa.md): 19/48 before the figure('Name',...) fix, 20/48 reproducible after it (a recorded 21/48 included one transient pass while mr.py was being edited in parallel and is not claimed). Corpus rebuilt from the same 8 public repos as the first probe (4/48, 19/48 with shim, notes/COMPETITOR-COMPAT-2026-12-29-fa.md); file selection may differ, so the comparison is approximate. Pass = exit code 0 only; numeric correctness unchecked, so 20/48 is a ceiling. Largest first-failure class: 14/29 need copyrighted MathWorks demo data (cameraman.tif, coins.png, pout.tif, rice.png), not bundled. Fixes in repo HEAD, not yet in PyPI taraz-ie 2.0.0a2.",
+            "name": "real_matlab_course_scripts_passing_unmodified",
+            "value": "20/48"
+        }
+    ],
+    "cumulative_moving_window_defects_step1007": {
+        "date": "2026-12-29",
+        "defects": [
+            "D1 cumsum/cumprod 'omitnan' leave NaN at NaN positions (cumsum([1 NaN 3],'omitnan') -> [1 NaN 4], MATLAB [1 1 4]; leading NaN -> NaN, MATLAB 0/1) - issue #28",
+            "D2 movmax/movmin 'includenan' with 'Endpoints','fill' ignore the fill NaN (movmin([1 2 3],3,'includenan','Endpoints','fill') -> [1 1 2], MATLAB [NaN 1 NaN]) - issue #29"
+        ],
+        "method": "Seeded fuzzing, 900 cases vs documented MATLAB semantics oracle (fuzz/fuzz1007.py, seed 1007007); 24 mismatches (18 D1, 6 D2); 6 minimal repros pinned as expectedFailure in tests/fuzz/test_fuzz1007.py. Octave absent, not measured. Report: notes/fuzz/fuzz1007-fa.md.",
+        "status": "Open, tracked as issues #28 and #29; not yet fixed."
+    },
+    "deletion_defects_d1_d4_closed_step1004": {
+        "date": "2026-12-29",
+        "defects": [
+            "D1 char deletion t([2 4])=[] -> 'acef'",
+            "D2 delete-all keeps orientation ([1 0] row / [0 1] column) across numeric, sparse, cell, struct, object, grid",
+            "D3 short logical mask pads with false (extra false ignored, out-of-range true still errors)",
+            "D4 delete-nothing (all-false mask / empty index) keeps shape; pre-R2026b semantics, R2026b reshape deliberately not taken"
+        ],
+        "method": "Oracle: GNU Octave 8.4.0 + documented MATLAB linear-deletion semantics (notes/fuzz/fuzz997-fa.md). 8/8 minimal repros failed before the fix and pass after; tests/fuzz/test_fuzz997.py 17 tests OK, no expected failures; core suite 1,867 green. Report: notes/compat/compat1004-fa.md.",
+        "status": "Closed in repo HEAD (step 1004); not yet in PyPI taraz-ie 2.0.0a2."
+    },
+    "fft1024_dispatch_remeasure_2026_12_29": {
+        "date": "2026-12-29",
+        "method": "CPU time (time.process_time), median of 5 rounds x 2000 calls, identical input sin(1:1024) / np.sin(arange(1,1025)), interleaved rounds in one process, parallel lanes running (loadavg ~5.5). Taraz side is language-level: for k=1:2000, y=fft(x); end via run_source. Wall time under this load was not usable (NumPy wall median inflated to 0.050-0.094 ms/call while CPU stayed 0.015-0.016).",
+        "numpy_cpu_rounds_s": [
+            0.028763,
+            0.029093,
+            0.038692,
+            0.029307,
+            0.028232
+        ],
+        "numpy_ms_per_call_median": 0.0145,
+        "ratio_taraz_over_numpy": 3.42,
+        "taraz_cpu_rounds_s": [
+            0.098302,
+            0.09582,
+            0.131686,
+            0.133983,
+            0.09944
+        ],
+        "taraz_ms_per_call_median": 0.0497
+    },
+    "first_user_path": {
+        "cold_start_version_ms_range": [
+            31,
+            55
+        ],
+        "date": "2026-12-23",
+        "first_result_command": "taraz -e \"disp(eoq(10000, 50, 2))\"",
+        "first_result_output": "707.107",
+        "method": "Simulated first user: fresh empty venv, Ubuntu 24.04, Python 3.12, public docs only (USER-SIM-fa.md).",
+        "taraz_build_1m_loop_seconds": 0.9,
+        "zero_to_first_correct_result_seconds": 54
+    },
+    "generated": "2026-12-29",
+    "head_to_head_2026_12_29": {
+        "date": "2026-12-29",
+        "method": "Identical workloads/sizes per side; setup outside timing; 1 warmup + 5 timed reps; median reported; seconds, lower is better. Ubuntu 24.04 VM, 4 vCPU, 8 GB; loadavg 2.6-4.9 during measured runs with other work concurrent, so absolute times are a conservative floor and ratios are the reading. Full report: notes/COMPETITOR-BENCH-2026-12-29-fa.md; raw JSON: notes/bench/results-2026-12-29.json. MATLAB not measured (no licence on the machine; no published number substituted).",
+        "startup_to_first_answer_seconds_median": {
+            "julia": 0.719,
+            "note": "Fresh process computing disp(1+1) or equivalent, median of 5, same machine and load conditions as the workloads above.",
+            "octave": 0.2,
+            "python_import_numpy": 0.209,
+            "scilab_cli": 0.416,
+            "taraz_disp_1plus1": 4.977,
+            "taraz_version_only": 0.027
+        },
+        "versions": {
+            "julia": "Julia 1.13.6 (juliaup) + FFTW.jl",
+            "numpy_scipy": "Python 3.12.3, NumPy 1.26.4 (system reference BLAS), SciPy 1.11.4",
+            "octave": "GNU Octave 8.4.0 (apt; latest upstream 11.3.0)",
+            "scilab": "Scilab 2024.0.0 cli (apt; latest 2027.0.0)",
+            "taraz": "2.0.0-alpha.2 (bench at HEAD 9e7a104, 7170 builtins; registry 7174 at HEAD 007c56a later the same day)"
+        },
+        "workloads_seconds_median": {
+            "fft1000000": {
+                "julia": 0.027911,
+                "numpy": 0.015605,
+                "octave": 0.004083,
+                "scilab": 0.018546,
+                "taraz": 0.018794
+            },
+            "fft1024": {
+                "julia": 3e-05,
+                "numpy": 1.3e-05,
+                "octave": 2.3e-05,
+                "scilab": 4e-05,
+                "taraz": 5e-05
+            },
+            "fft1048576": {
+                "julia": 0.056372,
+                "numpy": 0.028879,
+                "octave": 0.017057,
+                "scilab": 0.039909,
+                "taraz": 0.029482
+            },
+            "fft65536": {
+                "julia": 0.001643,
+                "numpy": 0.000724,
+                "octave": 0.000274,
+                "scilab": 0.001269,
+                "taraz": 0.000882
+            },
+            "loop1e6_indexed_s_eq_s_plus_a_i": {
+                "julia": 0.001073,
+                "note": "Compiled figure is the s=s+i variant via taraz build, whole process median; do not extrapolate to interpreted code.",
+                "numpy_python": 0.043397,
+                "octave": 2.821901,
+                "scilab": 0.59041,
+                "taraz": 7.495172,
+                "taraz_compiled_s_eq_s_plus_i_whole_process": 0.005
+            },
+            "matmul1000": {
+                "julia": 0.077606,
+                "numpy": 0.76915,
+                "octave": 0.688153,
+                "scilab": 0.608498,
+                "taraz": 1.314462
+            },
+            "solve1000": {
+                "julia": 0.030322,
+                "numpy": 0.229275,
+                "octave": 0.234633,
+                "scilab": 0.225107,
+                "taraz": 0.222167
+            },
+            "sort1e6": {
+                "julia": 0.021946,
+                "numpy": 0.016316,
+                "octave": 0.224232,
+                "scilab": 0.202814,
+                "taraz": 0.21722
+            },
+            "string10k": {
+                "julia": 0.004523,
+                "numpy_python": 0.000477,
+                "octave": 0.026934,
+                "scilab": 0.018868,
+                "taraz": 0.09177
+            },
+            "struct10k": {
+                "julia_namedtuples": 1.2e-05,
+                "note": "Semantics differ per side (MATLAB struct array vs Scilab list-of-structs vs Python dicts vs Julia NamedTuples); same field values and field-sum.",
+                "numpy_python_dicts": 0.002079,
+                "octave": 2.522132,
+                "scilab": 0.057003,
+                "taraz": 220.558248
+            }
+        }
+    },
+    "known_weaknesses": [
+        "Struct arrays were the worst measured gap (10,000 structs + field sum 220.558 s vs GNU Octave 8.4 2.522 s, 87x, median of 5, 2026-12-29 bench); step 995 copy-on-write fix the same day measured the identical workload at 5.103 s median of 3 under loadavg 6.4-6.5 (n=2000 identical script 21.109 s -> 0.910 s, 23.2x). Session-2 re-measure later 2026-12-29 (loadavg 2.56-3.26, deterministic v=1:n): n=2000 0.253 s and n=10000 1.691 s, median of 5 \u2014 83.4x faster than pre-fix at n=2000 same script, and 0.67x the morning Octave n=10000 figure cross-session. Same-session closure still unproven: Octave was not installed that session and was not measured.",
+        "Cold startup to first answer: 4.977 s vs Octave 0.200 s (25x) in the 2026-12-29 bench; re-measured the same day under parallel load at 5.779-6.111 s wall / 3.676 s CPU vs Octave 0.174-0.215 s wall / 0.122 s CPU (25-33x), and in session 2 at wall medians 4.312 s and 3.727 s (CPU 3.530 s), 17.3-21.4x cross-session vs the morning Octave range \u2014 gap still open, Octave not measured in session 2. Mitigation in repo HEAD (step 1001, not yet in PyPI 2.0.0a2): opt-in warm daemon (taraz --warm) measured 496.2 ms median of 20 under loadavg 11.02 vs 22.197 s cold same session (44.7x); first call still pays startup. Step 1005 (2026-12-29, repo HEAD, not yet in PyPI) made SciPy lazy during extension loading: identical disp(1+1) command, interleaved same-session A/B, child CPU median 3.890 s -> 3.459 s (-11.1%), wall -13.6%; gap shrunk, not closed. --version alone: 0.027 s.",
+        "Interpreted indexed loop 1M (s=s+a(i)): 7.495 s vs Octave 2.822 s (2.7x slower), Scilab 0.590 s, Julia 1.13.6 0.001073 s (median of 5, 2026-12-29); the intended path is taraz build for hot loops (compiled s=s+i variant: 0.005 s whole process).",
+        "Small-FFT dispatch at n=1024: 0.0497 ms/call vs raw NumPy 0.0145 ms/call CPU time (3.4x, median of 5 rounds x 2000 calls, identical input sin(1:1024), 2026-12-29).",
+        "Not yet a drop-in MATLAB replacement: 20/48 unmodified real MATLAB course scripts passed exit-0 in the 2026-12-29 re-measure (step 1006; corpus rebuilt from the same 8 repos as the first 4/48 probe, comparison approximate; numeric correctness unchecked, so 20/48 is a ceiling); 14/29 first failures need copyrighted MathWorks demo data, not bundled. Known differences are documented in COMPAT-fa.md.",
+        "Open fuzz-found defects (step 1007, 2026-12-29, issues #28/#29): cumsum/cumprod 'omitnan' leave NaN at NaN positions instead of carrying the running total; movmax/movmin 'includenan' + 'Endpoints','fill' ignore the fill NaN. 24 mismatches in 900 seeded cases vs documented MATLAB semantics.",
+        "No standalone Windows/macOS/Linux binary release yet; install is pip install taraz-ie."
+    ],
+    "license": "MIT",
+    "links": {
+        "benchmark_method": "https://github.com/alirvzv/taraz/blob/main/BENCHMARK-fa.md",
+        "llms_txt": "https://alirvzv.github.io/taraz/llms.txt",
+        "pypi": "https://pypi.org/project/taraz-ie/",
+        "repository": "https://github.com/alirvzv/taraz",
+        "site": "https://alirvzv.github.io/taraz/"
+    },
+    "note": "Measured numbers only. Each entry carries its date and method. Do not extrapolate compiled-loop speed to interpreted code.",
+    "package": "taraz-ie",
+    "project": "Taraz",
+    "remeasure_session2_2026_12_29": {
+        "cold_startup_disp_1plus1_seconds": {
+            "set1_wall_median": 4.312,
+            "set1_wall_reps": [
+                6.167,
+                5.892,
+                3.366,
+                3.401,
+                4.312
+            ],
+            "set2_cpu_median": 3.53,
+            "set2_wall_median": 3.727,
+            "set2_wall_reps": [
+                3.897,
+                3.727,
+                3.652,
+                3.668,
+                3.82
+            ],
+            "verdict": "Cold-start gap still open. Lower than the morning 4.977-6.111 s is not counted as code progress: load and cache state differed and Octave was not measured same-session.",
+            "vs_octave_morning_0.174_0.215s_cross_session_ratio": "17.3-21.4x"
+        },
+        "date": "2026-12-29",
+        "method": "Second session same day (~14:41-14:46 Tehran), HEAD 4327e95 (step 1000), Ubuntu VM 4 vCPU/8 GB, loadavg 2.56-3.26, parallel lanes running. Struct: identical step-995 script, deterministic v=1:n input, 1 warmup (n=10) + 5 timed runs in one process, tic/toc, median; checksums correct. Cold startup: fresh process per rep, python3 mr.py -e \"disp(1+1)\", two sets of 5, wall median; set 2 also child CPU (getrusage). GNU Octave was NOT installed on the machine this session (which/dpkg empty) and was not measured; every Octave ratio here is cross-session against the morning bench and labelled as such. Report: notes/COMPETITOR-REMEASURE-2026-12-29b-fa.md.",
+        "struct_seconds_median": {
+            "n10000": 1.691,
+            "n10000_reps": [
+                1.62,
+                1.691,
+                2.519,
+                2.223,
+                1.65
+            ],
+            "n2000": 0.253,
+            "n2000_reps": [
+                0.323,
+                0.243,
+                0.253,
+                0.254,
+                0.246
+            ],
+            "verdict": "Gap shrunk below the morning Octave figure cross-session; same-session closure unproven because Octave was absent. Input differs (deterministic 1:n today vs rand in the morning Octave run) and load was lighter than the step-995 after-set, so part of the gain is load, not code.",
+            "vs_octave_morning_n10000_2.522s_cross_session_ratio_taraz_over_octave": 0.67,
+            "vs_pre_fix_n2000_same_script_21.109s": "83.4x faster"
+        }
+    },
+    "startup_remeasure_2026_12_29": {
+        "bench_same_day_earlier": {
+            "octave": 0.2,
+            "ratio": 24.9,
+            "taraz": 4.977
+        },
+        "date": "2026-12-29",
+        "method": "Later the same day, parallel development lanes running on the same 4-vCPU VM; loadavg 1.7-5.6 across the sets. Fresh process per rep, median of 5, wall time; second set also records child CPU time (rusage user+sys). Absolute wall times are conservative under load; ratios are the reading. Commands: python3 mr.py -e \"disp(1+1)\" (HEAD 007c56a, 7174 builtins) and octave-cli --no-gui --eval \"disp(1+1)\" (GNU Octave 8.4.0). Report: notes/COMPETITOR-STARTUP-2026-12-29-fa.md.",
+        "set1_wall_seconds": {
+            "octave_median": 0.215,
+            "octave_reps": [
+                0.228,
+                0.294,
+                0.175,
+                0.215,
+                0.179
+            ],
+            "ratio_taraz_over_octave": 28.4,
+            "taraz_median": 6.111,
+            "taraz_reps": [
+                6.111,
+                14.754,
+                18.0,
+                6.0,
+                5.252
+            ]
+        },
+        "set2_wall_and_cpu_seconds": {
+            "octave_cpu_median": 0.122,
+            "octave_wall_median": 0.174,
+            "octave_wall_reps": [
+                0.225,
+                0.167,
+                0.171,
+                0.174,
+                0.226
+            ],
+            "ratio_cpu": 30.1,
+            "ratio_wall": 33.2,
+            "taraz_cpu_median": 3.676,
+            "taraz_wall_median": 5.779,
+            "taraz_wall_reps": [
+                6.23,
+                5.503,
+                5.558,
+                6.5,
+                5.779
+            ]
+        }
+    },
+    "version_at_measurement": "2.0.0-alpha.2 (PyPI 2.0.0a2); 2026-12-29 measurements span several same-day repo HEADs, each entry's method names its own (head-to-head bench at 9e7a104, startup re-measure and core suite at 007c56a, builtins count after step 996 at a5b0cdc) \u2014 there is no single HEAD for the whole file; session-2 re-measure at HEAD 4327e95 (step 1000), warm daemon step 1001 and D1-D4 closure step 1004 are in repo HEAD and not yet in PyPI 2.0.0a2; lazy-SciPy cold start (step 1005), figure property pairs + corpus re-measure 20/48 (step 1006) and open cumulative/moving-window defects (step 1007, issues #28/#29) are likewise in repo HEAD and not yet in PyPI 2.0.0a2",
+    "warm_daemon_step1001_2026_12_29": {
+        "cold_median_of_5_seconds": 22.197,
+        "date": "2026-12-29",
+        "first_warm_call_daemon_start_seconds": 23.044,
+        "lighter_manual_same_day": {
+            "daemon_start_seconds": 1.837,
+            "warm_per_request_seconds": 0.066
+        },
+        "method": "notes/bench/daemon1001.py, identical command disp(eoq(10000,50,2)) cold vs warm in one session under heavy parallel load (loadavg 11.02 at start); outputs identical. Absolute times are contention-inflated and not a ceiling; the same-session ratio is the reading. Guard tests tests/core/test_daemon1001.py PASS 19/19. Report: notes/bench/daemon1001-fa.md.",
+        "ratio_cold_over_warm_same_session": 44.7,
+        "status": "In repo HEAD (step 1001); not yet in PyPI taraz-ie 2.0.0a2. Opt-in and explicit (taraz --warm / taraz serve), never the default; Unix socket only, no Windows path yet. Resident memory measured in the spark probe: 192,748 KiB.",
+        "verdict": "Repeated calls no longer pay cold startup once the daemon is up; the first call still pays it, and single cold invocation (lazy registry) is untouched. Quiet-machine same-session re-bench vs Octave still owed (Octave absent this session).",
+        "warm_median_of_20_seconds": 0.4962
+    }
+}

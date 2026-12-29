@@ -1336,9 +1336,14 @@ check("and/or/xor/not functions and true/false constructors",
       and _log("x=true(2,3);") == [[True] * 3, [True] * 3]
       and _log("x=false(2);") == [[False, False], [False, False]]
       and _log("x=true;") == [[True]])
-for _bad_mask in ("A=[1 2 3]; x=A([true false]);",
-                  "A=[1 2;3 4]; x=A([true false true],:);",
-                  "A=[1 2 3]; A([true false])=0;",
+check("short logical mask pads with false (Octave, step 997 D3)",
+      val("A=[1 2 3]; x=A([true false]);", "x").tolist() == [[1.0]]
+      and val("A=[1 2 3]; A([true false])=0; x=A;", "x").tolist()
+      == [[0.0, 2.0, 3.0]]
+      and val("A=[1 2 3]; A([true false])=[]; x=A;", "x").tolist()
+      == [[2.0, 3.0]])
+for _bad_mask in ("A=[1 2;3 4]; x=A([true false true],:);",
+                  "A=[1 2 3]; x=A([false false false true]);",
                   "x=[1 2] & [1 2 3];"):
     try:
         run_source(_bad_mask)
@@ -7994,7 +7999,7 @@ _probes94 = {
                        [[0]]),
     "D07": "ارث‌بری چندگانه" in _err94(
         "classdef C94 < handle & handle; end"),
-    "D09": bool(_err94("syms x;"))
+    "D09": val("syms x; w = exist('x', 'var');", "w")[0, 0] == 1
         and val("x = issparse(sparse(eye(2)));", "x")[0, 0],
     "D10": np.allclose(val("x = find([0 5 0 6]);", "x"), [[2, 4]]),
     "D12": any("\u0600" <= ch <= "\u06ff"
