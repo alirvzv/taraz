@@ -1371,7 +1371,19 @@ def _ie_number(name, label, v):
 
 
 def ie_eoq(D, S, H):
-    """Economic order quantity: sqrt(2DS/H). Returns Q* (scalar)."""
+    """Economic order quantity: sqrt(2DS/H). Returns Q* (scalar).
+
+    D annual demand, S cost per order, H holding cost per unit-year.
+    Validated like rop/epq (usersim2, 2026-12-28): a negative input
+    used to return NaN and leak a Python RuntimeWarning with a
+    source path; now it is a named Persian domain error."""
+    D = _ie_number("eoq", "تقاضای سالانه", D)
+    S = _ie_number("eoq", "هزینهٔ هر سفارش", S)
+    H = _ie_number("eoq", "هزینهٔ نگهداری هر واحد در سال", H)
+    if D < 0 or S < 0 or H <= 0:
+        raise ValueError(
+            "eoq: تقاضا و هزینهٔ سفارش نامنفی و هزینهٔ نگهداری "
+            "مثبت است: Q = eoq(D, S, H)")
     return float(np.sqrt(2.0 * D * S / H))
 
 
@@ -6616,8 +6628,11 @@ def ie_seasidx(demand, m):
 
 def ie_mm1(lam, mu):
     """M/M/1 steady state. Returns row vector [rho, L, Lq, W, Wq]."""
+    lam, mu = _queue_rates("mm1", lam, mu)
     if lam >= mu:
-        raise ValueError("mm1: unstable queue (lambda >= mu)")
+        raise ValueError(
+            "mm1: صف ناپایدار است (lambda >= mu)؛ نرخ خدمت را "
+            "بیفزا یا mmc با سرور بیشتر بگیر")
     rho = lam / mu
     L = rho / (1 - rho)
     Lq = rho * rho / (1 - rho)
@@ -11369,7 +11384,7 @@ class Interpreter:
                                     "profile", "version", "NaT",
                                     "missing", "save", "load",
                                     "diary", "echo", "format",
-                                    "dbstatus", "dbstack", "whos", "dbcont",
+                                    "dbstatus", "dbstack", "who", "whos", "dbcont",
                                     "dbstep", "dbquit", "eps", "realmax", "realmin", "flintmax", "intmin", "intmax", "bitmax", "dictionary", "gpuDevice",
                                     "clear", "clearvars",
                                     "gpuDeviceCount",
@@ -18360,6 +18375,23 @@ def _pert_builtin(it, a):
     return _multi_out(it, [table, np.array([[total]]),
                            np.array([path], dtype=float),
                            np.array([[sigma]])])
+
+
+def _eoq_builtin(it, a):
+    if len(a) != 3:
+        raise EvalError(
+            f"eoq سه ورودی می‌خواهد، {len(a)} داده شد: "
+            "Q = eoq(D, S, H) — تقاضای "
+            "سالانه، هزینهٔ هر سفارش، هزینهٔ نگهداری هر واحد در سال")
+    return np.array([[ie_eoq(a[0], a[1], a[2])]])
+
+
+def _mm1_builtin(it, a):
+    if len(a) != 2:
+        raise EvalError(
+            "mm1 دو ورودی می‌خواهد: r = mm1(lambda, mu) — نرخ "
+            "ورود و نرخ خدمت با یک واحد زمان")
+    return ie_mm1(a[0], a[1])
 
 
 def _rop_builtin(it, a):
@@ -32094,7 +32126,17 @@ def _fft_engine():
     Both engines compute the same DFT; results can differ from
     np.fft in the last ulps, as MATLAB's FFTW differs from both --
     there is no bit-exact fft contract to preserve, and _snap_tiny
-    below still zeroes the numerically-zero parts either way."""
+    below still zeroes the numerically-zero parts either way.
+    The helpers below add the measured fast paths on top of the
+    engine (2026-12-28, paired interleaved medians): real input
+    stays real into the engine (the old complex pad copy cost
+    more than the transform saved), large real transforms go
+    through rfft + conjugate-mirror reconstruction, multi-
+    transform batches use pocketfft workers, 'symmetric' ifft
+    is irfft of the kept half, and the ifft real-output test
+    reads the result's imaginary part instead of pre-scanning
+    the input for conjugate symmetry (that scan cost as much
+    as the transform itself)."""
     global _FFT_ENGINE
     if _FFT_ENGINE is None:
         try:
@@ -32132,17 +32174,17 @@ def _snap_tiny(z):
         # emit (all-zero and Inf/NaN inputs) to the +0.0 the old
         # numpy path produced.
         if v is not None:
-            v[v == 0.0] = 0.0
+            np.copyto(v, 0.0, where=v == 0.0)
         else:
-            z.real[z.real == 0.0] = 0.0
-            z.imag[z.imag == 0.0] = 0.0
+            np.copyto(z.real, 0.0, where=z.real == 0.0)
+            np.copyto(z.imag, 0.0, where=z.imag == 0.0)
         return z
     tol = 1e-12 * scale
     if v is not None:
-        v[np.abs(v) <= tol] = 0.0
+        np.copyto(v, 0.0, where=np.abs(v) <= tol)
     else:
-        z.real[np.abs(z.real) <= tol] = 0.0
-        z.imag[np.abs(z.imag) <= tol] = 0.0
+        np.copyto(z.real, 0.0, where=np.abs(z.real) <= tol)
+        np.copyto(z.imag, 0.0, where=np.abs(z.imag) <= tol)
     return z
 
 
@@ -32166,8 +32208,18 @@ def _fft_length(name, v, default, allow_zero=False):
 
 
 def _fft_pad(work, shape):
-    """work zero-padded / truncated to shape, as complex."""
-    out = np.zeros(shape, dtype=complex)
+    """work zero-padded / truncated to shape. Real input stays
+    real: pocketfft's real-input path is far faster than the
+    complex transform of the same data, so widening to complex
+    here (the old behaviour) threw that away on every fft of
+    real data. When the shape already matches, work itself is
+    returned -- the engine never mutates its input (no
+    overwrite_x), so the copy was pure overhead."""
+    if tuple(shape) == work.shape and work.dtype in (
+            np.dtype(float), np.dtype(complex)):
+        return work
+    dtype = complex if np.iscomplexobj(work) else float
+    out = np.zeros(shape, dtype=dtype)
     sl = tuple(slice(0, min(a, b))
                for a, b in zip(work.shape, shape))
     if work.size and all(s > 0 for s in shape):
@@ -32195,25 +32247,127 @@ def _fft_hermitian(arr, axes):
     return bool(np.max(np.abs(diff)) <= 1e-12 * max(scale, 1.0))
 
 
-def _fft_symmetrize(arr, axis):
-    """'symmetric' ifft input: keep indices 0..floor(N/2) along
-    axis (DC/Nyquist imaginary parts dropped) and mirror-conjugate
-    the rest, ignoring the given second half."""
-    n = arr.shape[axis]
-    out = np.array(arr, dtype=complex)
-    keep = n // 2 + 1
-    for k in range(keep, n):
-        dst = [slice(None)] * arr.ndim
-        src_sl = [slice(None)] * arr.ndim
-        dst[axis] = k
-        src_sl[axis] = n - k
-        out[tuple(dst)] = np.conj(arr[tuple(src_sl)])
-    for k in {0, n // 2 if n % 2 == 0 else -1}:
-        if k >= 0:
-            sl = [slice(None)] * arr.ndim
-            sl[axis] = k
-            out[tuple(sl)] = np.real(out[tuple(sl)])
+def _fft_workers(eng, padded, axes):
+    """pocketfft worker count: all cores for large batches of
+    independent transforms (fft2/fftn pages, matrix columns),
+    where threading measured a clear win; single-threaded for
+    one lone vector, where it measured mixed, and for small
+    work, where the pool wakeup costs more than it saves.
+    np.fft has no workers argument and gets none."""
+    if eng is np.fft or padded.size < 65536:
+        return {}
+    batch = padded.size
+    for ax in axes:
+        batch //= padded.shape[ax]
+    if len(axes) == 1 and batch == 1:
+        return {}
+    return {"workers": -1}
+
+
+def _rfft_expand(h, shape, axes):
+    """Full spectrum from an rfft-family half spectrum: the
+    missing part along the last transformed axis is the
+    conjugate mirror F[idx] = conj(F[-idx]) over every
+    transformed axis. h holds indices 0..floor(n/2) along
+    that axis; the rest is filled from h itself, so values
+    agree with a direct complex fft to ulps (the mirror half
+    is exactly conjugate, as the true spectrum is)."""
+    ax = axes[-1]
+    n = shape[ax]
+    keep = h.shape[ax]
+    out = np.empty(shape, dtype=complex)
+    dst = [slice(None)] * len(shape)
+    dst[ax] = slice(0, keep)
+    out[tuple(dst)] = h
+    if keep < n:
+        src = h
+        for other in axes[:-1]:
+            # Row i of the mirror reads row -i (mod m): flip,
+            # then roll the fixed row 0 back to the front.
+            src = np.roll(np.flip(src, other), 1, axis=other)
+        dst[ax] = slice(keep, n)
+        sl = [slice(None)] * len(shape)
+        sl[ax] = slice(n - keep, 0, -1)
+        out[tuple(dst)] = np.conj(src[tuple(sl)])
     return out
+
+
+def _fft_forward(padded, axes):
+    """fft / fft2 / fftn over axes (all of them for fftn).
+    Large real input takes the rfft path -- half the spectrum
+    computed, the rest mirrored -- except large fft2/fftn,
+    where the mirror reconstruction of a 2-D half spectrum
+    measured no better than the threaded real fft2."""
+    eng = _fft_engine()
+    kw = _fft_workers(eng, padded, axes)
+    if not np.iscomplexobj(padded) and padded.size >= 2048 and (
+            len(axes) == 1 or padded.size < 262144):
+        if len(axes) == 1:
+            h = eng.rfft(padded, axis=axes[0], **kw)
+        elif len(axes) == 2:
+            h = eng.rfft2(padded, axes=axes, **kw)
+        else:
+            h = eng.rfftn(padded, **kw)
+        return _rfft_expand(h, padded.shape, axes)
+    if len(axes) == 1:
+        return eng.fft(padded, axis=axes[0], **kw)
+    if len(axes) == 2:
+        return eng.fft2(padded, axes=axes, **kw)
+    return eng.fftn(padded, **kw)
+
+
+def _fft_inverse(padded, axes, symflag):
+    """ifft / ifft2 / ifftn over axes; returns (out, real_done).
+    A 1-D 'symmetric' ifft is exactly irfft of the kept half
+    (indices 0..floor(N/2), DC/Nyquist imaginary parts ignored
+    by irfft as the documented contract requires) -- the old
+    path materialised the mirrored spectrum with a Python loop
+    over N/2 slices, which cost seconds at N = 1e6. For
+    ifft2/ifftn 'symmetric' the established behaviour (real
+    part of the plain inverse) is kept, only flagged done."""
+    eng = _fft_engine()
+    kw = _fft_workers(eng, padded, axes)
+    if symflag == "symmetric" and len(axes) == 1:
+        ax = axes[0]
+        n = padded.shape[ax]
+        sl = [slice(None)] * padded.ndim
+        sl[ax] = slice(0, n // 2 + 1)
+        half = padded[tuple(sl)]
+        if not np.iscomplexobj(half):
+            half = half.astype(complex)
+        return eng.irfft(half, n=n, axis=ax, **kw), True
+    if len(axes) == 1:
+        out = eng.ifft(padded, axis=axes[0], **kw)
+    elif len(axes) == 2:
+        out = eng.ifft2(padded, axes=axes, **kw)
+    else:
+        out = eng.ifftn(padded, **kw)
+    return out, symflag == "symmetric"
+
+
+def _fft_finish_inverse(out, real_done, padded, axes, symflag):
+    """Shape an inverse transform's result: real output when
+    the input was conjugate-symmetric, complex otherwise.
+    The symmetry test reads the result: a symmetric input
+    gives an imaginary part at rounding level (bounded by
+    eps * max|out|, since max|input| <= N * max|out|), so
+    max|imag| <= 1e-12 * max(1, max component) decides it in
+    one pass, where pre-scanning the input for symmetry cost
+    as much as the transform. Non-finite results fall back to
+    the exact input symmetry test, preserving the old
+    Inf/NaN behaviour bit for bit."""
+    if real_done:
+        return _trim_nd(_fft_real(out))
+    if symflag != "nonsymmetric" and out.size:
+        imag_max = float(np.max(np.abs(out.imag)))
+        real_max = float(np.max(np.abs(out.real)))
+        comp = max(imag_max, real_max)
+        if np.isfinite(imag_max) and np.isfinite(real_max):
+            if imag_max <= 1e-12 * max(1.0, comp):
+                return _trim_nd(_fft_real(out))
+        elif _fft_hermitian(padded, set(axes)):
+            return _trim_nd(_fft_real(out))
+    return _trim_nd(_snap_tiny(out))
 
 
 def _fft_real(out):
@@ -32223,7 +32377,8 @@ def _fft_real(out):
     if real.size:
         scale = float(np.max(np.abs(real)))
         if scale and np.isfinite(scale):
-            real[np.abs(real) <= 1e-12 * scale] = 0.0
+            np.copyto(real, 0.0,
+                      where=np.abs(real) <= 1e-12 * scale)
     return _trim_nd(real)
 
 
@@ -32285,16 +32440,12 @@ def _fft_builtin(name):
         if n == 0 or work.shape[dim] == 0:
             return _trim_nd(np.zeros(shape, dtype=complex))
         padded = _fft_pad(work, shape)
-        if symflag == "symmetric":
-            padded = _fft_symmetrize(padded, dim)
-        _eng = _fft_engine()
-        fn = _eng.fft if name == "fft" else _eng.ifft
-        out = fn(padded, axis=dim)
-        if name == "ifft" and symflag != "nonsymmetric" and (
-                symflag == "symmetric"
-                or _fft_hermitian(padded, {dim})):
-            return _fft_real(out)
-        return _trim_nd(_snap_tiny(out))
+        if name == "fft":
+            return _trim_nd(_snap_tiny(
+                _fft_forward(padded, (dim,))))
+        out, real_done = _fft_inverse(padded, (dim,), symflag)
+        return _fft_finish_inverse(
+            out, real_done, padded, (dim,), symflag)
     return run
 
 
@@ -32324,14 +32475,12 @@ def _fft2_builtin(name):
         if work.size == 0:
             return _trim_nd(np.zeros(shape, dtype=complex))
         padded = _fft_pad(work, shape)
-        _eng = _fft_engine()
-        fn = _eng.fft2 if name == "fft2" else _eng.ifft2
-        out = fn(padded, axes=(0, 1))
-        if name == "ifft2" and symflag != "nonsymmetric" and (
-                symflag == "symmetric"
-                or _fft_hermitian(padded, {0, 1})):
-            return _fft_real(out)
-        return _trim_nd(_snap_tiny(out))
+        if name == "fft2":
+            return _trim_nd(_snap_tiny(
+                _fft_forward(padded, (0, 1))))
+        out, real_done = _fft_inverse(padded, (0, 1), symflag)
+        return _fft_finish_inverse(
+            out, real_done, padded, (0, 1), symflag)
     return run
 
 
@@ -32378,14 +32527,13 @@ def _fftn_builtin(name):
         if work.size == 0:
             return _trim_nd(np.zeros(siz, dtype=complex))
         padded = _fft_pad(work, siz)
-        _eng = _fft_engine()
-        fn = _eng.fftn if name == "fftn" else _eng.ifftn
-        out = fn(padded)
-        if name == "ifftn" and symflag != "nonsymmetric" and (
-                symflag == "symmetric" or _fft_hermitian(
-                    padded, set(range(len(siz))))):
-            return _fft_real(out)
-        return _trim_nd(_snap_tiny(out))
+        axes = tuple(range(len(siz)))
+        if name == "fftn":
+            return _trim_nd(_snap_tiny(
+                _fft_forward(padded, axes)))
+        out, real_done = _fft_inverse(padded, axes, symflag)
+        return _fft_finish_inverse(
+            out, real_done, padded, axes, symflag)
     return run
 
 
@@ -32877,6 +33025,8 @@ def _butter_builtin(it, a):
             "'bandpass' یا 'stop' بده")
     from scipy import signal as _signal
     requested = it._nout_stack[-1]
+    # SciPy >= 1.14 rejects a one-element array cutoff here.
+    wn = float(wn[0]) if len(wn) == 1 else wn
     common = dict(btype={"low": "lowpass", "high": "highpass",
                          "bandpass": "bandpass",
                          "stop": "bandstop"}[ftype],
@@ -53787,6 +53937,38 @@ def _cross_builtin(it, a):
         complex if wide is np.clongdouble else float)
 
 
+def daub_coeffs(order):
+    """Daubechies scaling filter of the given order (length
+    2*order), built by spectral factorisation: the roots inside
+    the unit circle of the Daubechies polynomial give the
+    minimum-phase factor, reversed into the textbook order.
+    Replaces scipy.signal.daub, removed from SciPy 1.14;
+    verified against it for orders 1..20 before removal."""
+    from math import comb
+    n = int(order)
+    if n < 1:
+        raise ValueError("daub order must be positive")
+    if n == 1:
+        return np.array([1.0, 1.0]) / np.sqrt(2.0)
+    size = 2 * (n - 1) + 1
+    poly_a = np.zeros(size)
+    for k in range(n):
+        c = comb(n - 1 + k, k) / (4 ** k)
+        term = np.array([comb(2 * k, i) * (-1) ** i
+                         for i in range(2 * k + 1)], dtype=float)
+        off = (n - 1) - k
+        poly_a[off:off + len(term)] += c * ((-1) ** k) * term
+    roots = np.roots(poly_a[::-1])
+    inside = [r for r in roots if abs(r) < 1 - 1e-8]
+    poly = np.array([1.0 + 0j])
+    for r in inside:
+        poly = np.convolve(poly, [-r, 1])
+    base = np.array([comb(n, i) for i in range(n + 1)], dtype=float)
+    h = np.convolve(base, poly).real
+    h = h * np.sqrt(2.0) / np.sum(h)
+    return h[::-1].copy()
+
+
 def _pow2_builtin(it, a):
     """pow2(E) is 2.^E; pow2(X, E) is X .* 2.^fix(E), the ldexp
     scaling -- MathWorks' documented forms, absent until step 35.
@@ -70215,6 +70397,15 @@ def _mvnpdf_builtin(it, a):
     return np.exp(logy).reshape(-1, 1)
 
 
+def _mvnun(lower, upper, mu, sigma):
+    """Rectangle probability for a multivariate normal, via the
+    public multivariate_normal.cdf (scipy.stats._mvn was removed
+    in SciPy 1.14)."""
+    from scipy.stats import multivariate_normal
+    return float(multivariate_normal(mean=mu, cov=sigma).cdf(
+        upper, lower_limit=lower))
+
+
 def _mvncdf_builtin(it, a):
     """mvncdf(X, mu, Sigma): P(Z <= X row-wise) for multivariate
     normal Z; mvncdf(lower, upper, mu, Sigma) is the rectangle
@@ -70228,8 +70419,7 @@ def _mvncdf_builtin(it, a):
                 "mvncdf: lower و upper هم‌بعد mu باشند")
         if np.any(lower > upper):
             raise EvalError("mvncdf: lower از upper بزرگ‌تر نیست")
-        from scipy.stats import _mvn
-        val, _err = _mvn.mvnun(lower, upper, mu, sigma)
+        val = _mvnun(lower, upper, mu, sigma)
         return _scalar_array(float(np.clip(val, 0, 1)))
     if not 1 <= len(a) <= 3:
         raise EvalError(
@@ -70246,11 +70436,9 @@ def _mvncdf_builtin(it, a):
     mu, sigma, w, v = _mvn_params("mvncdf", mu, sigma)
     if len(mu) != dim:
         raise EvalError("mvncdf: بعد mu با ستون‌های X نمی‌خواند")
-    from scipy.stats import _mvn
     out = []
     for row in X:
-        val, _err = _mvn.mvnun(np.full(dim, -np.inf), row, mu,
-                               sigma)
+        val = _mvnun(np.full(dim, -np.inf), row, mu, sigma)
         out.append(float(np.clip(val, 0, 1)))
     return np.array(out).reshape(-1, 1)
 
@@ -70489,9 +70677,8 @@ def _copulacdf_builtin(it, a):
     sp = _special()
     out = []
     if family == "gaussian":
-        from scipy.stats import _mvn
         for row in U:
-            val, _err = _mvn.mvnun(
+            val = _mvnun(
                 np.full(len(row), -np.inf), sp.ndtri(
                     np.clip(row, 1e-15, 1 - 1e-15)),
                 np.zeros(len(row)), rho)
@@ -75159,6 +75346,61 @@ def _load_builtin(it, a):
     return None
 
 
+def _who_builtin(it, a):
+    """who: list workspace variable names (script and -e too, not
+    only the REPL -- usersim2, 2026-12-28). With an output, returns
+    the names as a cell column, as MATLAB does."""
+    if a:
+        raise EvalError("who: who یا names = who")
+    names = sorted(_workspace_vars(it))
+    if it._nout_stack[-1] == 0:
+        it.output.append("  ".join(names) if names else "متغیری نیست")
+        return None
+    return CellArray([[n] for n in names])
+
+
+def _clc_builtin(it, a):
+    """clc: clear the command window. In a script or pipe there is
+    no window, so it is a silent no-op instead of an undefined-name
+    error (usersim2, 2026-12-28); on a terminal it clears."""
+    if a:
+        raise EvalError("clc: clc")
+    if sys.stdout.isatty():
+        sys.stdout.write("\033[2J\033[H")
+        sys.stdout.flush()
+    return None
+
+
+def _input_builtin(it, a):
+    """input(prompt) / input(prompt, 's'): read one line from the
+    student. Numeric form evaluates the line as an expression in
+    the current workspace (empty line gives []), 's' returns the
+    raw text. EOF is a named error, never a hang or a traceback
+    (usersim2, 2026-12-28: course scripts died on undefined input)."""
+    if len(a) not in (1, 2) or not isinstance(a[0], str) \
+            or (len(a) == 2 and a[1] != "s"):
+        raise EvalError(
+            "input: x = input('پرسش؟ ') یا s = input('نام؟ ', 's')")
+    sys.stdout.write(a[0])
+    sys.stdout.flush()
+    line = sys.stdin.readline()
+    if line == "":
+        raise EvalError(
+            "input: ورودی تمام شد (EOF)؛ اسکریپت تعاملی را در "
+            "ترمینال اجرا کن یا داده را در خود اسکریپت بنویس")
+    text = line.rstrip("\n").rstrip("\r")
+    if len(a) == 2:
+        return text
+    if not text.strip():
+        return np.empty((0, 0))
+    stmts = parse_source(text)
+    if len(stmts) == 1 and stmts[0][0] == "expr":
+        return it.eval(stmts[0][1])
+    raise EvalError(
+        "input: یک عبارت عددی بنویس، مثل 42 یا [1 2 3]؛ "
+        "برای متن input(prompt, 's') بگیر")
+
+
 def _whos_file_builtin(it, a):
     """whos: list workspace variables; whos('-file','data.mat'):
     list a .mat file's variables without loading them
@@ -76836,7 +77078,8 @@ _HELP_CATEGORIES = [
     ("سرعت و پروفایل", ["tic", "toc", "profile", "timeit",
                          "version", "publish", "profileflame",
                          "astcache"]),
-    ("فضای کاری و اشکال‌زدایی", ["save", "load", "whos", "diary",
+    ("فضای کاری و اشکال‌زدایی", ["save", "load", "who", "whos",
+                                 "clc", "input", "diary",
                                  "echo", "format", "dbstop",
                                  "dbclear", "dbstatus", "dbstack",
                                  "dbcont", "dbstep", "dbquit",
@@ -80993,6 +81236,9 @@ BUILTIN_HELP = {
     'weekday': 'n = weekday(dt)  یا  [n, name] = weekday(dt)\nروز هفته: یکشنبه 1 تا شنبه 7؛ خروجی دوم نام روز است.\nمثال: n = weekday(datetime(2026, 1, 1))',
     'save': "save('data.mat')  یا  save('data.mat', 'x', 'y')  یا  save data.mat x\nمتغیرهای فضای کاری را در فایل .mat تراز می\u200cنویسد (قالب خود تراز با سربرگ TARAZ-MAT، برگشت دقیق همهٔ نوع\u200cها؛ فایل متلب خوانده نمی\u200cشود). بی\u200cنام فایل matlab.mat و '-append' به فایل موجود می\u200cافزاید.",
     'load': "S = load('data.mat')  یا  load('data.mat')  یا  load data.mat\nبا خروجی، ساختار متغیرها را می\u200cدهد؛ بی\u200cخروجی متغیرها را در فضای کاری جاری می\u200cنشاند. نام متغیر پس از فایل فقط همان\u200cها را می\u200cآورد.",
+    'who': "who  یا  names = who\nنام متغیرهای فضای کاری؛ با خروجی، نام‌ها سلول ستونی برمی‌گردد. در اسکریپت و -e هم کار می‌کند، نه فقط REPL.\nمثال: x = 5; who",
+    'clc': "clc\nپنجرهٔ فرمان را پاک می‌کند؛ در اسکریپت یا لوله بی‌صدا رد می‌شود.\nمثال: clc",
+    'input': "x = input('پرسش؟ ')  یا  s = input('نام؟ ', 's')\nیک خط از کاربر می‌خواند؛ صورت عددی خط را عبارت عددی حساب می‌کند (خط خالی []) و 's' متن خام را می‌دهد. پایان ورودی خطای روشن می‌دهد؛ مثال اجراشدنی ندارد چون تعاملی است و نگهبانش test_usersim2 است.",
     'whos': "whos  یا  whos('-file', 'data.mat')\nفهرست متغیرها با اندازه و کلاس؛ با '-file' متغیرهای فایل .mat را بی\u200cبارگذاری نشان می\u200cدهد و با خروجی ساختارشان را می\u200cدهد.",
     'diary': "diary('log.txt')  یا  diary on  یا  diary off\nورودی و خروجی پنجرهٔ فرمان را در فایل متنی می\u200cنویسد (افزودنی). diary تنها وضعیت را عوض می\u200cکند و s = diary نام فایل جاری یا '' را می\u200cدهد.",
     'echo': "echo on  یا  echo off\nهر خط اسکریپت را پیش از اجرا چاپ می\u200cکند (سطح بالا). s = echo وضعیت 'on'/'off' را می\u200cدهد.\nمثال: echo on",
@@ -88026,6 +88272,7 @@ BUILTIN_ARITY = {
     "mergecats": (-1, 1), "setcats": (2, 1), "countcats": (-1, 1),
     "double": (1, 1),
     "save": (-1, 0), "load": (-1, 1), "whos": (-1, 1),
+    "who": (-1, 1), "clc": (0, 0), "input": (-1, 1),
     "diary": (-1, 1), "echo": (-1, 1), "format": (-1, 1),
     "dbstop": (-1, 0), "dbclear": (-1, 0), "dbstatus": (0, 1),
     "dbstack": (0, 2), "dbcont": (0, 0), "dbstep": (0, 0),
@@ -89025,8 +89272,8 @@ BUILTINS = {
     "upper": _text_transform("upper", str.upper),
     "strtrim": _text_transform("strtrim", str.strip),
     # IE toolbox
-    "eoq": lambda it, a: np.array([[ie_eoq(scalar(a[0]), scalar(a[1]), scalar(a[2]))]]),
-    "mm1": lambda it, a: ie_mm1(scalar(a[0]), scalar(a[1])),
+    "eoq": _eoq_builtin,
+    "mm1": _mm1_builtin,
     "linprog": _linprog_builtin,
     "cpm": _cpm_builtin,
     "pert": _pert_builtin,
@@ -89284,7 +89531,9 @@ BUILTINS = {
     "mergecats": _mergecats_builtin, "setcats": _setcats_builtin,
     "countcats": _countcats_builtin, "double": _double_builtin,
     "save": _save_builtin, "load": _load_builtin,
-    "whos": _whos_file_builtin, "diary": _diary_builtin,
+    "whos": _whos_file_builtin, "who": _who_builtin,
+    "clc": _clc_builtin, "input": _input_builtin,
+    "diary": _diary_builtin,
     "echo": _echo_builtin, "format": _format_builtin,
     "dbstop": _dbstop_builtin, "dbclear": _dbclear_builtin,
     "dbstatus": _dbstatus_builtin, "dbstack": _dbstack_builtin,
