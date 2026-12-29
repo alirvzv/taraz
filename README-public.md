@@ -30,7 +30,7 @@ pip install taraz-ie
 taraz -e "disp(eoq(10000, 50, 2))"     # → 707.107
 ```
 
-<sub>Published on PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/) (2.0.0a1). Requires Python 3.10+ with NumPy and SciPy.</sub>
+<sub>Published on PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/) (2.0.0a2). Requires Python 3.10+ with NumPy and SciPy.</sub>
 
 <img src="assets/terminal.svg" alt="A real Taraz session: EOQ, matrix inverse, M/M/1 queue, linear programming" width="92%">
 

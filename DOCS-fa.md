@@ -1038,3 +1038,12 @@ disp(t >= 0)
 
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۷۰ و ۹۷۱)
 `ocvKeyPointsToStruct`، `ocvMxArrayToCvRect`، `ocvCvRectToMxArray`، `ocvCvBox2DToMxArray`، `ocvMxArrayFromPoints2f`، `clibArray`، `underlyingValue`، `mexOpenCV`، `mmWaveRadar`، `mmWaveRadarSetup`، `sendCommand`، `dca1000`، `startRecording`، `stopRecording`، `isRecording`، `dca1000FileReader`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۷۴ و ۹۷۵)
+`hasData`، `updateProcessingChain`، `ConfigPort`، `DataPort`، `ConfigFile`، `RecordLocation`، `NumDataCubes`، `CurrentPosition`، `Neo4jConnect`، `neo4j`، `nodeLabels`، `relationTypes`، `propertyKeys`، `searchNodeByID`، `searchNode`، `searchRelation`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۷۸ و ۹۷۹)
+`searchRelationByID`، `searchGraph`، `addNodeLabel`، `removeNodeLabel`، `removeNodeProperty`، `removeRelationProperty`، `setNodeProperty`، `setRelationProperty`، `afclient`، `listDatabases`، `selectDatabase`، `getElement`، `getAttributes`، `piclient`، `tags`، `viewer`
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۹۸۲ و ۹۸۳)
+`findElementByName`، `findElementByPath`، `findElementByTemplate`، `findAttributeByPath`، `getRootElements`، `listSupportedUnits`، `hypercube`، `imhypercube`، `geohypercube`، `multicube`، `immulticube`، `geomulticube`، `enviwrite`، `enviinfo`
