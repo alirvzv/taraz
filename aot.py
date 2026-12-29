@@ -280,17 +280,17 @@ Boundary, stated plainly:
       non-singleton dimension, as MATLAB; cumsum(a) /
       cumsum(a,dim) in a scalar context compiles only when
       the result is 1-by-1, and cumsum(x) on a scalar is x
-      itself, a scalar NaN under 'omitnan' the canonical
-      positive NaN, in the assignment form b = cumsum(x)
+      itself, a scalar NaN under 'omitnan' the identity
+      0 (step 1015), in the assignment form b = cumsum(x)
       too when b is indexed somewhere (step 271: the
       scalar-source assignment was the one remaining
       gap, its siblings sort/diff/diag/cummin already
       compiling it; a target never indexed keeps the
       scalar assignment r = cumsum(x)); 'omitnan' holds
-      the running value
-      across a NaN and writes the canonical NaN at the NaN
-      position (a leading NaN seeds 0), exactly the
-      interpreter's fill-accumulate-overwrite; case/space
+      the running value across a NaN and that value stands
+      at the NaN position (a leading NaN seeds 0; step
+      1015, MATLAB semantics), exactly the interpreter's
+      fill-accumulate; case/space
       flag variants, dim 3,
       cumsum(a,[]), a non-literal or doubled dimension, a
       matrix-literal or nested argument, and complex input stay with
@@ -520,9 +520,10 @@ Boundary, stated plainly:
       movmin(x, k, ...) / movmax(x, k, ...) is x
       itself, -0 included, except a NaN x is the
       canonical NaN; under 'Endpoints' (step 355)
-      'fill' padding is +Inf for movmin and -Inf for
-      movmax, counted and never poisoning (an all-NaN
-      omitted window with padding is that Inf), a
+      'fill' padding is NaN for movmin/movmax too
+      (step 1015): dropped under 'omitnan', poisoning
+      under 'includenan', an all-NaN omitted window
+      being the canonical NaN; a
       numeric fill is counted in window order, so a
       left -0 fill beats a +0 element on the tie, and
       'discard' keeps only wholly-inside windows;
@@ -10337,9 +10338,10 @@ class _Gen:
             if form is None:
                 raise AotUnsupported(f"call {name}")
             arr = args[0][1]
+            ident = "0.0" if name == "cumsum" else "1.0"
             return (f"taraz_cum_scalar({_c(arr)},"
                     f" taraz_r_{arr}, taraz_c_{arr},"
-                    f" {1 if form[2] else 0})")
+                    f" {1 if form[2] else 0}, {ident})")
         if name in ("cumsum", "cumprod") and args:
             # Scalar cumsum(x)/cumprod(x) (steps 163/167):
             # the one element itself, -0 and signed NaN
@@ -10353,12 +10355,12 @@ class _Gen:
                 raise AotUnsupported(f"call {name}")
             temps, parts = self._seq([self.expr(args[0])])
             if form[2]:
-                # 'omitnan' on a scalar NaN is the
-                # canonical positive NaN (step 187), as
-                # the interpreter fills, accumulates and
-                # writes np.nan at the NaN position.
+                # 'omitnan' on a scalar NaN is the identity
+                # (0 cumsum, 1 cumprod; step 1015), as the
+                # interpreter fills and accumulates.
+                ident = "0.0" if name == "cumsum" else "1.0"
                 return ("(" + ", ".join(parts)
-                        + f", (isnan({temps[0]}) ? NAN"
+                        + f", (isnan({temps[0]}) ? {ident}"
                         f" : {temps[0]}))")
             return "(" + ", ".join(parts) + f", {temps[0]})"
         if name == "diff" and args and args[0][0] == "var" \
@@ -13526,8 +13528,8 @@ class _Gen:
 
         Shape is preserved exactly, empty included. A scalar
         source is the 1-by-1 case of the same rules (the
-        element itself, a NaN under 'omitnan' the canonical
-        positive NaN), and its read must be definite, as any
+        element itself, a NaN under 'omitnan' the identity
+        0/1, step 1015), and its read must be definite, as any
         scalar read. In place
         is safe in either direction: the helper reads each
         element before writing its own index, and the
@@ -13545,13 +13547,14 @@ class _Gen:
             # Scalar source (step 271): evaluate the read
             # first (it raises unless definite), then store
             # the element itself, a NaN under 'omitnan' the
-            # canonical positive NaN, as the scalar-context
-            # form and the interpreter's fill-overwrite do.
+            # identity (0 cumsum, 1 cumprod; step 1015), as
+            # the scalar-context form and the interpreter do.
             tmp = self._tmp()
             self.emit(f"double {tmp} = {self.expr(value[2][0])};")
             self.register_array(target, 1, 1)
             self._ensure(target, "1.0", "1.0")
-            stored = (f"(isnan({tmp}) ? NAN : {tmp})"
+            ident = "0.0" if value[1] == "cumsum" else "1.0"
+            stored = (f"(isnan({tmp}) ? {ident} : {tmp})"
                       if omitnan else tmp)
             self.emit(f"{_c(target)}[0] = {stored};")
             return
@@ -14067,7 +14070,7 @@ class _Gen:
         same rules (-0 becomes +0, a NaN is
         canonical, or +0 for movsum 'omitnan';
         'fill' padding poisons it unless 'omitnan'
-        (movmin/movmax +-Inf padding counted instead),
+        (movmin/movmax NaN padding likewise, step 1015),
         a numeric fill is counted in its window, and
         'discard' wider than the one element is the
         0-by-1 (dim 1 or default) or 1-by-0 (dim 2)
@@ -50032,18 +50035,18 @@ static void taraz_cumsum(double *dst, const double *a,
             long idx = base
                 + (reverse ? n - 1 - k : k) * stride;
             if (omitnan && isnan(a[idx])) {
-                /* Step 187: the interpreter fills NaN
-                   with 0, accumulates, then writes the
-                   canonical NaN at the NaN position; a
-                   leading NaN therefore seeds acc = 0
-                   (so cumsum([-0 NaN -0], 'omitnan')
-                   ends at +0: the filled 0 truly adds,
-                   flipping -0 to +0) and a later NaN
-                   adds that same filled 0, leaving even
-                   a NaN acc's sign untouched. */
+                /* Step 187/1015: the interpreter fills
+                   NaN with 0 and accumulates; the running
+                   value stands at the NaN position (a
+                   leading NaN seeds acc = 0, so
+                   cumsum([-0 NaN -0], 'omitnan') ends at
+                   +0: the filled 0 truly adds, flipping
+                   -0 to +0; a later NaN adds that same
+                   filled 0, leaving even a NaN acc's sign
+                   untouched). */
                 if (k == 0) acc = 0.0L;
                 else acc += 0.0L;
-                dst[idx] = NAN;
+                dst[idx] = (double)acc;
                 continue;
             }
             if (k == 0) acc = (long double)a[idx];
@@ -50107,8 +50110,9 @@ static void taraz_cumprod(double *dst, const double *a,
                 long idx = base
                     + (reverse ? n - 1 - k : k) * stride;
                 if (omitnan && isnan(a[idx])) {
+                    /* Step 1015: running product stands. */
                     if (k == 0) acc = 1.0;
-                    dst[idx] = NAN;
+                    dst[idx] = acc;
                     continue;
                 }
                 if (k == 0) acc = a[idx];
@@ -50129,11 +50133,11 @@ static void taraz_cumprod(double *dst, const double *a,
                 long idx = base
                     + (reverse ? n - 1 - k : k) * stride;
                 if (omitnan && isnan(a[idx])) {
-                    /* Filled with 1: block and carry
-                       unchanged, canonical NaN written. */
-                    dst[idx] = NAN;
-                    continue;
-                }
+                    /* Filled with 1 (step 1015): block and
+                       carry unchanged, so mc/ec already
+                       hold the running product that stands
+                       at this position; store it below. */
+                } else {
                 int e = 0;
                 double m = a[idx];
                 if (m != 0.0) {
@@ -50153,6 +50157,7 @@ static void taraz_cumprod(double *dst, const double *a,
                 block_e += (long long)e;
                 mc = block_m * carry_m;
                 ec = carry_e + block_e;
+                }
                 /* (double)ldexpl(mc, ec), exactly, without
                    a libm call per element: mc is in
                    [2^-513, 1) or signed zero (512 mantissas
@@ -50713,14 +50718,15 @@ static double taraz_cumminmax_scalar(const double *a, long r,
     return isnan(a[0]) ? NAN : a[0];
 }
 static double taraz_cum_scalar(const double *a, long r,
-                                  long c, long omitnan) {
+                                  long c, long omitnan,
+                                  double ident) {
     /* Scalar context: only a 1-by-1 result compiles; any
        other shape is an array and falls back. The element
        itself, -0 and signed NaN included -- except under
-       'omitnan' (step 187), where a NaN element is the
-       canonical positive NaN. */
+       'omitnan', where a NaN element is the identity
+       (0 cumsum, 1 cumprod; step 1015). */
     if (!a || r != 1 || c != 1) taraz_fail();
-    if (omitnan && isnan(a[0])) return NAN;
+    if (omitnan && isnan(a[0])) return ident;
     return a[0];
 }
 /* Moving mean/sum (steps 191/351), var/std (step
@@ -50830,8 +50836,8 @@ static double taraz_cum_scalar(const double *a, long r,
    stays 0-by-5, dimension 1 being the first
    non-singleton; zeros(0,5) along dimension 2
    becomes 0-by-3). 'fill' NaN padding poisons
-   unless 'omitnan', except movmin +Inf / movmax
-   -Inf padding, counted and never poisoning; a
+   unless 'omitnan' (movmin/movmax NaN padding too,
+   step 1015); a
    numeric fill is counted in every statistic
    (sum and movmean's divisor, var/std mean,
    squared deviations and divisor, min/max and
@@ -51031,7 +51037,7 @@ static void taraz_mov(double *dst, const double *a,
        discard (the operating dimension shortens to
        max(extent - kb - kf, 0) and every window lies
        wholly inside), 2 'fill' (NaN padding, movmin
-       +Inf / movmax -Inf), 3 numeric fill counted
+       NaN padding, step 1015), 3 numeric fill counted
        in the window. */
     if (dim == 0) dim = r != 1 ? 1 : 2;
     long slices = dim == 1 ? c : r;
@@ -51118,10 +51124,9 @@ static void taraz_mov(double *dst, const double *a,
                so a movmin/movmax tie keeps the first
                zero's sign and the median buffer is the
                interpreter's win[counted] order. 'fill'
-               pads are NaN (bad: poison unless
-               'omitnan', never counted) except movmin
-               +Inf / movmax -Inf, counted and never
-               poisoning; a numeric fill is counted (a
+               pads are NaN for every mode (step 1015;
+               bad: poison unless 'omitnan', never
+               counted); a numeric fill is counted (a
                NaN fill, unreachable from a literal, is
                bad the same way). Shrink and discard
                have no counted pads. The sum/ss/prod
@@ -51133,12 +51138,8 @@ static void taraz_mov(double *dst, const double *a,
             long pads_right = ep >= 2
                     && pos + kf >= extent
                 ? pos + kf - extent + 1 : 0;
-            long pad_counted = (ep == 3 && !isnan(fill))
-                || (ep == 2 && (mode == 4 || mode == 5));
-            double pad_value = ep == 2
-                ? (mode == 4 ? (1.0 / 0.0)
-                             : (-1.0 / 0.0))
-                : fill;
+            long pad_counted = ep == 3 && !isnan(fill);
+            double pad_value = fill;
             if (!pad_counted && ep >= 2
                     && pads_left + pads_right > 0
                     && !omitnan)
@@ -51369,21 +51370,13 @@ static double taraz_mov_value(double x, long omitnan,
        351/355) 'discard' wider than the one element
        is the empty result and falls back here (the
        assignment form shapes it in the generator);
-       'fill' NaN padding poisons unless 'omitnan',
-       except movmin +Inf / movmax -Inf padding,
-       counted and never poisoning (a NaN x omitted
-       beside padding is that Inf); a numeric fill
+       'fill' NaN padding poisons unless 'omitnan'
+       (movmin/movmax too, step 1015; a NaN x omitted
+       beside padding is the canonical NaN); a numeric fill
        is counted at its padding positions in every
        statistic, in window order. */
     long pads = kb + kf;
     if (ep == 1 && pads >= 1) taraz_fail();
-    if (ep == 2 && (mode == 4 || mode == 5)) {
-        if (!isnan(x)) return x;
-        if (!omitnan) return NAN;
-        return pads > 0
-            ? (mode == 4 ? (1.0 / 0.0) : (-1.0 / 0.0))
-            : NAN;
-    }
     if (ep == 2 || (ep == 3 && isnan(fill))) {
         if (pads >= 1 && !omitnan) return NAN;
         ep = 0;  /* uncounted padding: shrink below */
