@@ -69,7 +69,7 @@ class TestGradientXY(unittest.TestCase):
 
     def test_bad_method(self):
         with self.assertRaises(EvalError):
-            env("imgradientxy(ones(3), 'roberts');")
+            env("imgradientxy(ones(3), 'bogus');")  # 'roberts' is a documented extension since step261
 
 
 class TestEntropyOrdMode(unittest.TestCase):

@@ -1,0 +1,2556 @@
+{
+ "date": "2026-12-30l",
+ "step": 1201,
+ "summary": {
+  "matrix": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "indexing": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "structcell": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "string": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "stats": {
+   "pass": 9,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 1,
+   "both_error": 0
+  },
+  "signal": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "control": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "functions": {
+   "pass": 10,
+   "diverge": 0,
+   "taraz_error": 0,
+   "octave_error": 0,
+   "both_error": 0
+  },
+  "advanced": {
+   "pass": 0,
+   "diverge": 0,
+   "taraz_error": 1,
+   "octave_error": 0,
+   "both_error": 0,
+   "octave_not_measured": 20,
+   "taraz_ran": 19
+  }
+ },
+ "results": [
+  {
+   "id": "mat01",
+   "area": "matrix",
+   "src": "A=[1 2;3 4]; B=[5 6;7 8]; out=[A*B, A.*B, A.^2]; out=out(:)';",
+   "verdict": "pass",
+   "octave": [
+    19.0,
+    43.0,
+    22.0,
+    50.0,
+    5.0,
+    21.0,
+    12.0,
+    32.0,
+    1.0,
+    9.0,
+    4.0,
+    16.0
+   ],
+   "taraz": [
+    19.0,
+    43.0,
+    22.0,
+    50.0,
+    5.0,
+    21.0,
+    12.0,
+    32.0,
+    1.0,
+    9.0,
+    4.0,
+    16.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat02",
+   "area": "matrix",
+   "src": "A=[2 1;1 3]; out=[det(A) trace(A) rank(A) cond(A) norm(A)];",
+   "verdict": "pass",
+   "octave": [
+    5.000000000000001,
+    5.0,
+    2.0,
+    2.6180339887498953,
+    3.6180339887498953
+   ],
+   "taraz": [
+    5.000000000000001,
+    5.0,
+    2.0,
+    2.6180339887498953,
+    3.6180339887498953
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat03",
+   "area": "matrix",
+   "src": "A=[4 1;1 4]; e=sort(real(eig(A)))'; out=[e sum(e) prod(e)];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    5.0,
+    8.0,
+    15.0
+   ],
+   "taraz": [
+    3.0,
+    5.0,
+    8.0,
+    15.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat04",
+   "area": "matrix",
+   "src": "A=[1 2 3;4 5 6]; s=svd(A)'; out=[s sum(s)];",
+   "verdict": "pass",
+   "octave": [
+    9.508032000695724,
+    0.7728696356734843,
+    10.280901636369208
+   ],
+   "taraz": [
+    9.508032000695724,
+    0.7728696356734844,
+    10.280901636369208
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat05",
+   "area": "matrix",
+   "src": "A=[3 1;1 2]; x=A\\[5;5]; out=[x' (A*x)'];",
+   "verdict": "pass",
+   "octave": [
+    1.0000000000000002,
+    2.0,
+    5.000000000000001,
+    5.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    5.0,
+    5.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat06",
+   "area": "matrix",
+   "src": "A=[1 2;3 4]; out=[inv(A)(:)'];",
+   "verdict": "pass",
+   "octave": [
+    -1.9999999999999996,
+    1.4999999999999998,
+    0.9999999999999998,
+    -0.4999999999999999
+   ],
+   "taraz": [
+    -1.9999999999999998,
+    1.4999999999999998,
+    1.0,
+    -0.49999999999999994
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat07",
+   "area": "matrix",
+   "src": "A=magic(4); out=[sum(A) sum(A,2)' sum(diag(A)) sum(diag(flipud(A)))];",
+   "verdict": "pass",
+   "octave": [
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0
+   ],
+   "taraz": [
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0,
+    34.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat08",
+   "area": "matrix",
+   "src": "A=[1 2;3 4]; [Q,R]=qr(A); out=[abs(diag(R))' norm(Q'*Q-eye(2))];",
+   "verdict": "pass",
+   "octave": [
+    3.1622776601683795,
+    0.6324555320336751,
+    0.0
+   ],
+   "taraz": [
+    3.1622776601683795,
+    0.6324555320336751,
+    0.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat09",
+   "area": "matrix",
+   "src": "A=reshape(1:12,3,4); out=[size(A) numel(A) ndims(A) length(A)];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    4.0,
+    12.0,
+    2.0,
+    4.0
+   ],
+   "taraz": [
+    3.0,
+    4.0,
+    12.0,
+    2.0,
+    4.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "mat10",
+   "area": "matrix",
+   "src": "A=[1 0 2;0 3 0]; out=[nnz(A) any(A(:)) all(A(:)) sum(A(:)>1)];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    1.0,
+    0.0,
+    2.0
+   ],
+   "taraz": [
+    3.0,
+    1.0,
+    0.0,
+    2.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx01",
+   "area": "indexing",
+   "src": "A=reshape(1:20,4,5); out=[A(2,3) A(end,end) A(1,:) A(:,end)'];",
+   "verdict": "pass",
+   "octave": [
+    10.0,
+    20.0,
+    1.0,
+    5.0,
+    9.0,
+    13.0,
+    17.0,
+    17.0,
+    18.0,
+    19.0,
+    20.0
+   ],
+   "taraz": [
+    10.0,
+    20.0,
+    1.0,
+    5.0,
+    9.0,
+    13.0,
+    17.0,
+    17.0,
+    18.0,
+    19.0,
+    20.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx02",
+   "area": "indexing",
+   "src": "A=1:10; out=[A(2:2:end) A(end:-1:6)];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    4.0,
+    6.0,
+    8.0,
+    10.0,
+    10.0,
+    9.0,
+    8.0,
+    7.0,
+    6.0
+   ],
+   "taraz": [
+    2.0,
+    4.0,
+    6.0,
+    8.0,
+    10.0,
+    10.0,
+    9.0,
+    8.0,
+    7.0,
+    6.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx03",
+   "area": "indexing",
+   "src": "A=[5 3 8 1 9 2]; out=[A(A>4) sum(A>4) find(A>4)];",
+   "verdict": "pass",
+   "octave": [
+    5.0,
+    8.0,
+    9.0,
+    3.0,
+    1.0,
+    3.0,
+    5.0
+   ],
+   "taraz": [
+    5.0,
+    8.0,
+    9.0,
+    3.0,
+    1.0,
+    3.0,
+    5.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx04",
+   "area": "indexing",
+   "src": "A=[10 20 30 40]; A([1 3])=[]; out=[A length(A)];",
+   "verdict": "pass",
+   "octave": [
+    20.0,
+    40.0,
+    2.0
+   ],
+   "taraz": [
+    20.0,
+    40.0,
+    2.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx05",
+   "area": "indexing",
+   "src": "A=zeros(3); A(2,2)=7; A(1,:)=[1 2 3]; out=A(:)';",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    0.0,
+    0.0,
+    2.0,
+    7.0,
+    0.0,
+    3.0,
+    0.0,
+    0.0
+   ],
+   "taraz": [
+    1.0,
+    0.0,
+    0.0,
+    2.0,
+    7.0,
+    0.0,
+    3.0,
+    0.0,
+    0.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx06",
+   "area": "indexing",
+   "src": "A=reshape(1:9,3,3); out=[diag(A)' triu(A)(:)' tril(A)(:)'];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    5.0,
+    9.0,
+    1.0,
+    0.0,
+    0.0,
+    4.0,
+    5.0,
+    0.0,
+    7.0,
+    8.0,
+    9.0,
+    1.0,
+    2.0,
+    3.0,
+    0.0,
+    5.0,
+    6.0,
+    0.0,
+    0.0,
+    9.0
+   ],
+   "taraz": [
+    1.0,
+    5.0,
+    9.0,
+    1.0,
+    0.0,
+    0.0,
+    4.0,
+    5.0,
+    0.0,
+    7.0,
+    8.0,
+    9.0,
+    1.0,
+    2.0,
+    3.0,
+    0.0,
+    5.0,
+    6.0,
+    0.0,
+    0.0,
+    9.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx07",
+   "area": "indexing",
+   "src": "A=[3 1 4 1 5 9 2 6]; [v,i]=sort(A); out=[v i];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    9.0,
+    2.0,
+    4.0,
+    7.0,
+    1.0,
+    3.0,
+    5.0,
+    8.0,
+    6.0
+   ],
+   "taraz": [
+    1.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    9.0,
+    2.0,
+    4.0,
+    7.0,
+    1.0,
+    3.0,
+    5.0,
+    8.0,
+    6.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx08",
+   "area": "indexing",
+   "src": "A=[3 1 4 1 5 9 2 6]; [mx,imx]=max(A); [mn,imn]=min(A); out=[mx imx mn imn];",
+   "verdict": "pass",
+   "octave": [
+    9.0,
+    6.0,
+    1.0,
+    2.0
+   ],
+   "taraz": [
+    9.0,
+    6.0,
+    1.0,
+    2.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx09",
+   "area": "indexing",
+   "src": "A=ones(2,3); B=2*ones(2,3); C=[A B; B A]; out=[size(C) C(3,4) sum(C(:))];",
+   "verdict": "pass",
+   "octave": [
+    4.0,
+    6.0,
+    1.0,
+    36.0
+   ],
+   "taraz": [
+    4.0,
+    6.0,
+    1.0,
+    36.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "idx10",
+   "area": "indexing",
+   "src": "A=reshape(1:24,2,3,4); out=[size(A) A(2,3,4) sum(A(:)) squeeze(A(:,1,:))(:)'];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    3.0,
+    4.0,
+    24.0,
+    300.0,
+    1.0,
+    2.0,
+    7.0,
+    8.0,
+    13.0,
+    14.0,
+    19.0,
+    20.0
+   ],
+   "taraz": [
+    2.0,
+    3.0,
+    4.0,
+    24.0,
+    300.0,
+    1.0,
+    2.0,
+    7.0,
+    8.0,
+    13.0,
+    14.0,
+    19.0,
+    20.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc01",
+   "area": "structcell",
+   "src": "s.x=3; s.y=4; out=[s.x s.y numel(fieldnames(s)) isfield(s,'x') isfield(s,'z')];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    4.0,
+    2.0,
+    1.0,
+    0.0
+   ],
+   "taraz": [
+    3.0,
+    4.0,
+    2.0,
+    1.0,
+    0.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc02",
+   "area": "structcell",
+   "src": "for i=1:3, st(i).a=i; st(i).b=i*i; end; out=[[st.a] [st.b] length(st)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    3.0,
+    1.0,
+    4.0,
+    9.0,
+    3.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    3.0,
+    1.0,
+    4.0,
+    9.0,
+    3.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc03",
+   "area": "structcell",
+   "src": "c={1,'ab',[1 2 3]}; out=[c{1} length(c{2}) sum(c{3}) numel(c) iscell(c)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    6.0,
+    3.0,
+    1.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    6.0,
+    3.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc04",
+   "area": "structcell",
+   "src": "c=num2cell([10 20 30]); out=[c{1} c{2} c{3} size(c)];",
+   "verdict": "pass",
+   "octave": [
+    10.0,
+    20.0,
+    30.0,
+    1.0,
+    3.0
+   ],
+   "taraz": [
+    10.0,
+    20.0,
+    30.0,
+    1.0,
+    3.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc05",
+   "area": "structcell",
+   "src": "s=struct('a',{1,2,3},'b',{4,5,6}); out=[[s.a] [s.b] numel(s)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    3.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    3.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc06",
+   "area": "structcell",
+   "src": "c={{1,2},{3,4,5}}; out=[c{1}{2} c{2}{3} numel(c{2})];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    5.0,
+    3.0
+   ],
+   "taraz": [
+    2.0,
+    5.0,
+    3.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc07",
+   "area": "structcell",
+   "src": "s.a.b.c=42; out=[s.a.b.c isstruct(s.a) isstruct(s.a.b)];",
+   "verdict": "pass",
+   "octave": [
+    42.0,
+    1.0,
+    1.0
+   ],
+   "taraz": [
+    42.0,
+    1.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc08",
+   "area": "structcell",
+   "src": "c={'x','yy','zzz'}; L=cellfun(@length,c); out=[L sum(L)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    3.0,
+    6.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    3.0,
+    6.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc09",
+   "area": "structcell",
+   "src": "s=struct('p',1,'q',2,'r',3); s=rmfield(s,'q'); out=[numel(fieldnames(s)) s.p s.r isfield(s,'q')];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    1.0,
+    3.0,
+    0.0
+   ],
+   "taraz": [
+    2.0,
+    1.0,
+    3.0,
+    0.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sc10",
+   "area": "structcell",
+   "src": "A=[1 2;3 4]; c=mat2cell(A,[1 1],[1 1]); out=[c{1,1} c{2,2} numel(c) sum(cellfun(@sum,c))];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    4.0,
+    4.0,
+    4.0,
+    6.0
+   ],
+   "taraz": [
+    1.0,
+    4.0,
+    4.0,
+    4.0,
+    6.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str01",
+   "area": "string",
+   "src": "t='hello'; out=[length(t) double(t)];",
+   "verdict": "pass",
+   "octave": [
+    5.0,
+    104.0,
+    101.0,
+    108.0,
+    108.0,
+    111.0
+   ],
+   "taraz": [
+    5.0,
+    104.0,
+    101.0,
+    108.0,
+    108.0,
+    111.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str02",
+   "area": "string",
+   "src": "t=['ab' 'cd' 'ef']; out=[length(t) double(t)];",
+   "verdict": "pass",
+   "octave": [
+    6.0,
+    97.0,
+    98.0,
+    99.0,
+    100.0,
+    101.0,
+    102.0
+   ],
+   "taraz": [
+    6.0,
+    97.0,
+    98.0,
+    99.0,
+    100.0,
+    101.0,
+    102.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str03",
+   "area": "string",
+   "src": "out=[strcmp('abc','abc') strcmp('abc','abd') strncmp('abcd','abc',3) strcmpi('AbC','aBc')];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    0.0,
+    1.0,
+    1.0
+   ],
+   "taraz": [
+    1.0,
+    0.0,
+    1.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str04",
+   "area": "string",
+   "src": "t=upper('aBc'); u=lower('AbC'); out=[double(t) double(u)];",
+   "verdict": "pass",
+   "octave": [
+    65.0,
+    66.0,
+    67.0,
+    97.0,
+    98.0,
+    99.0
+   ],
+   "taraz": [
+    65.0,
+    66.0,
+    67.0,
+    97.0,
+    98.0,
+    99.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str05",
+   "area": "string",
+   "src": "t=strrep('a-b-c','-','+'); out=[length(t) double(t)];",
+   "verdict": "pass",
+   "octave": [
+    5.0,
+    97.0,
+    43.0,
+    98.0,
+    43.0,
+    99.0
+   ],
+   "taraz": [
+    5.0,
+    97.0,
+    43.0,
+    98.0,
+    43.0,
+    99.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str06",
+   "area": "string",
+   "src": "k=strfind('banana','an'); out=[k length(k)];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    4.0,
+    2.0
+   ],
+   "taraz": [
+    2.0,
+    4.0,
+    2.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str07",
+   "area": "string",
+   "src": "t=sprintf('%d-%05.2f-%s',7,3.14159,'xy'); out=[length(t) double(t)];",
+   "verdict": "pass",
+   "octave": [
+    10.0,
+    55.0,
+    45.0,
+    48.0,
+    51.0,
+    46.0,
+    49.0,
+    52.0,
+    45.0,
+    120.0,
+    121.0
+   ],
+   "taraz": [
+    10.0,
+    55.0,
+    45.0,
+    48.0,
+    51.0,
+    46.0,
+    49.0,
+    52.0,
+    45.0,
+    120.0,
+    121.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str08",
+   "area": "string",
+   "src": "n=str2double('3.25'); m=str2double('1e3'); out=[n m isnan(str2double('abc'))];",
+   "verdict": "pass",
+   "octave": [
+    3.25,
+    1000.0,
+    1.0
+   ],
+   "taraz": [
+    3.25,
+    1000.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str09",
+   "area": "string",
+   "src": "t=num2str(12345); out=[length(t) double(t)];",
+   "verdict": "pass",
+   "octave": [
+    5.0,
+    49.0,
+    50.0,
+    51.0,
+    52.0,
+    53.0
+   ],
+   "taraz": [
+    5.0,
+    49.0,
+    50.0,
+    51.0,
+    52.0,
+    53.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "str10",
+   "area": "string",
+   "src": "parts=strsplit('a,bb,ccc',','); out=[numel(parts) length(parts{1}) length(parts{2}) length(parts{3})];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    1.0,
+    2.0,
+    3.0
+   ],
+   "taraz": [
+    3.0,
+    1.0,
+    2.0,
+    3.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta01",
+   "area": "stats",
+   "src": "x=[2 4 4 4 5 5 7 9]; out=[mean(x) median(x) std(x) var(x) range(x)];",
+   "verdict": "pass",
+   "octave": [
+    5.0,
+    4.5,
+    2.138089935299395,
+    4.571428571428571,
+    7.0
+   ],
+   "taraz": [
+    5.0,
+    4.5,
+    2.138089935299395,
+    4.571428571428571,
+    7.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta02",
+   "area": "stats",
+   "src": "x=1:100; out=[prctile(x,25) prctile(x,50) prctile(x,75) iqr(x)];",
+   "verdict": "pass",
+   "octave": [
+    25.5,
+    50.5,
+    75.5,
+    50.0
+   ],
+   "taraz": [
+    25.5,
+    50.5,
+    75.5,
+    50.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta03",
+   "area": "stats",
+   "src": "x=[1 2 3 4 5]; y=[2 4 5 4 5]; C=corrcoef(x,y); out=[C(1,2) C(2,1)];",
+   "verdict": "pass",
+   "octave": [
+    0.7745966692414834,
+    0.7745966692414834
+   ],
+   "taraz": [
+    0.7745966692414833,
+    0.7745966692414833
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta04",
+   "area": "stats",
+   "src": "x=[3 1 4 1 5 9 2 6 5 3]; out=[mode(x) sum(x==5) skewness(x) kurtosis(x)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    0.6800647393157097,
+    2.8357470612240827
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    0.6800647393157099,
+    2.835747061224083
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta05",
+   "area": "stats",
+   "src": "out=[normpdf(0) normcdf(1) norminv(0.975) tcdf(2,10) chi2cdf(3,2)];",
+   "verdict": "octave_error",
+   "octave": null,
+   "taraz": [
+    0.3989422804014327,
+    0.8413447460685429,
+    1.959963984540054,
+    0.9633059826146299,
+    0.7768698398515702
+   ],
+   "octave_err": "    /tmp/tmpwcueuqhj/case.m at line 1 column 4",
+   "taraz_err": null
+  },
+  {
+   "id": "sta06",
+   "area": "stats",
+   "src": "x=[1 2 3 4 5 6]; out=[cumsum(x) cumprod(x) diff(x)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    3.0,
+    6.0,
+    10.0,
+    15.0,
+    21.0,
+    1.0,
+    2.0,
+    6.0,
+    24.0,
+    120.0,
+    720.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "taraz": [
+    1.0,
+    3.0,
+    6.0,
+    10.0,
+    15.0,
+    21.0,
+    1.0,
+    2.0,
+    6.0,
+    24.0,
+    120.0,
+    720.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta07",
+   "area": "stats",
+   "src": "A=[1 2;3 4;5 6]; out=[mean(A) std(A) sum(A) prod(A)];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    4.0,
+    2.0,
+    2.0,
+    9.0,
+    12.0,
+    15.0,
+    48.0
+   ],
+   "taraz": [
+    3.0,
+    4.0,
+    2.0,
+    2.0,
+    9.0,
+    12.0,
+    15.0,
+    48.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta08",
+   "area": "stats",
+   "src": "x=[10 20 30 40]; w=[1 2 3 4]; out=[sum(x.*w)/sum(w) trapz(x) trapz(w,x)];",
+   "verdict": "pass",
+   "octave": [
+    30.0,
+    75.0,
+    75.0
+   ],
+   "taraz": [
+    30.0,
+    75.0,
+    75.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta09",
+   "area": "stats",
+   "src": "p=polyfit([0 1 2 3],[1 3 7 13],2); out=[p polyval(p,4)];",
+   "verdict": "pass",
+   "octave": [
+    0.9999999999999997,
+    1.0000000000000007,
+    1.0000000000000004,
+    20.999999999999996
+   ],
+   "taraz": [
+    0.9999999999999997,
+    1.0000000000000009,
+    1.0000000000000018,
+    21.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sta10",
+   "area": "stats",
+   "src": "out=[factorial(10) nchoosek(10,3) gamma(0.5) beta(2,3) gcd(48,36) lcm(4,6)];",
+   "verdict": "pass",
+   "octave": [
+    3628800.0,
+    120.0,
+    1.772453850905516,
+    0.08333333333333333,
+    12.0,
+    12.0
+   ],
+   "taraz": [
+    3628800.0,
+    120.0,
+    1.7724538509055159,
+    0.08333333333333333,
+    12.0,
+    12.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig01",
+   "area": "signal",
+   "src": "x=sin(2*pi*(0:7)/8); y=fft(x); out=[abs(y) sum(abs(y))];",
+   "verdict": "pass",
+   "octave": [
+    1.1442377452219667e-17,
+    4.0,
+    1.6529836499704674e-16,
+    4.836404543964438e-16,
+    2.33486982377251e-16,
+    4.836404543964438e-16,
+    1.6529836499704674e-16,
+    4.0,
+    8.000000000000002
+   ],
+   "taraz": [
+    0.0,
+    4.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    4.0,
+    8.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig02",
+   "area": "signal",
+   "src": "x=[1 2 3 4]; out=[real(ifft(fft(x))) fftshift(x)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    3.0,
+    4.0,
+    1.0,
+    2.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    3.0,
+    4.0,
+    1.0,
+    2.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig03",
+   "area": "signal",
+   "src": "a=[1 2 3]; b=[1 1]; out=[conv(a,b) length(conv(a,b))];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    3.0,
+    5.0,
+    3.0,
+    4.0
+   ],
+   "taraz": [
+    1.0,
+    3.0,
+    5.0,
+    3.0,
+    4.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig04",
+   "area": "signal",
+   "src": "x=ones(1,8); y=filter([0.5 0.5],1,x); out=y;",
+   "verdict": "pass",
+   "octave": [
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "taraz": [
+    0.5,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig05",
+   "area": "signal",
+   "src": "out=[nextpow2(100) nextpow2(128) nextpow2(129) pow2(10)];",
+   "verdict": "pass",
+   "octave": [
+    7.0,
+    7.0,
+    8.0,
+    1024.0
+   ],
+   "taraz": [
+    7.0,
+    7.0,
+    8.0,
+    1024.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig06",
+   "area": "signal",
+   "src": "x=[0 1 0 -1 0 1 0 -1]; out=[abs(fft(x))];",
+   "verdict": "pass",
+   "octave": [
+    0.0,
+    0.0,
+    4.0,
+    0.0,
+    0.0,
+    0.0,
+    4.0,
+    0.0
+   ],
+   "taraz": [
+    0.0,
+    0.0,
+    4.0,
+    0.0,
+    0.0,
+    0.0,
+    4.0,
+    0.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig07",
+   "area": "signal",
+   "src": "t=0:0.1:1; y=sin(2*pi*t); out=[length(t) sum(y) max(y) min(y)];",
+   "verdict": "pass",
+   "octave": [
+    11.0,
+    -6.890185696795333e-16,
+    0.9510565162951535,
+    -0.9510565162951536
+   ],
+   "taraz": [
+    11.0,
+    -2.334368168011243e-16,
+    0.9510565162951535,
+    -0.9510565162951536
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig08",
+   "area": "signal",
+   "src": "x=[5 4 3 2 1]; out=[flip(x) fliplr(x) flipud(x')'];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0
+   ],
+   "taraz": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig09",
+   "area": "signal",
+   "src": "A=[1 2;3 4]; out=[rot90(A)(:)' rot90(A,2)(:)'];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    1.0,
+    4.0,
+    3.0,
+    4.0,
+    2.0,
+    3.0,
+    1.0
+   ],
+   "taraz": [
+    2.0,
+    1.0,
+    4.0,
+    3.0,
+    4.0,
+    2.0,
+    3.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "sig10",
+   "area": "signal",
+   "src": "x=1:10; out=[movmean(x,3)];",
+   "verdict": "pass",
+   "octave": [
+    1.5,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    7.0,
+    8.0,
+    9.0,
+    9.5
+   ],
+   "taraz": [
+    1.5,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    7.0,
+    8.0,
+    9.0,
+    9.5
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl01",
+   "area": "control",
+   "src": "s=0; for i=1:100, s=s+i; end; out=[s];",
+   "verdict": "pass",
+   "octave": [
+    5050.0
+   ],
+   "taraz": [
+    5050.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl02",
+   "area": "control",
+   "src": "n=1; while n<1000, n=n*2; end; out=[n log2(n)];",
+   "verdict": "pass",
+   "octave": [
+    1024.0,
+    10.0
+   ],
+   "taraz": [
+    1024.0,
+    10.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl03",
+   "area": "control",
+   "src": "x=7; if x>10, r=1; elseif x>5, r=2; else, r=3; end; out=[r];",
+   "verdict": "pass",
+   "octave": [
+    2.0
+   ],
+   "taraz": [
+    2.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl04",
+   "area": "control",
+   "src": "r=0; switch 3, case 1, r=10; case {2,3}, r=30; otherwise, r=99; end; out=[r];",
+   "verdict": "pass",
+   "octave": [
+    30.0
+   ],
+   "taraz": [
+    30.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl05",
+   "area": "control",
+   "src": "s=0; for i=1:10, if mod(i,3)==0, continue; end; if i>8, break; end; s=s+i; end; out=[s];",
+   "verdict": "pass",
+   "octave": [
+    27.0
+   ],
+   "taraz": [
+    27.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl06",
+   "area": "control",
+   "src": "try, error('boom'); catch ME, out=[length(ME.message) double(ME.message)]; end;",
+   "verdict": "pass",
+   "octave": [
+    4.0,
+    98.0,
+    111.0,
+    111.0,
+    109.0
+   ],
+   "taraz": [
+    4.0,
+    98.0,
+    111.0,
+    111.0,
+    109.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl07",
+   "area": "control",
+   "src": "A=zeros(3,4); for i=1:3, for j=1:4, A(i,j)=i*10+j; end; end; out=A(:)';",
+   "verdict": "pass",
+   "octave": [
+    11.0,
+    21.0,
+    31.0,
+    12.0,
+    22.0,
+    32.0,
+    13.0,
+    23.0,
+    33.0,
+    14.0,
+    24.0,
+    34.0
+   ],
+   "taraz": [
+    11.0,
+    21.0,
+    31.0,
+    12.0,
+    22.0,
+    32.0,
+    13.0,
+    23.0,
+    33.0,
+    14.0,
+    24.0,
+    34.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl08",
+   "area": "control",
+   "src": "f=@(x) x.^2+1; out=[f(3) f([1 2 3])];",
+   "verdict": "pass",
+   "octave": [
+    10.0,
+    2.0,
+    5.0,
+    10.0
+   ],
+   "taraz": [
+    10.0,
+    2.0,
+    5.0,
+    10.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl09",
+   "area": "control",
+   "src": "x=[1 -2 3 -4 5]; out=[sum(x>0) sum(x<0) sum(abs(x)) sign(x)];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    2.0,
+    15.0,
+    1.0,
+    -1.0,
+    1.0,
+    -1.0,
+    1.0
+   ],
+   "taraz": [
+    3.0,
+    2.0,
+    15.0,
+    1.0,
+    -1.0,
+    1.0,
+    -1.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "ctl10",
+   "area": "control",
+   "src": "out=[1==1 1~=2 3>2 3<=3 (1<2)&&(2<3) (1>2)||(2<3) ~(1>2)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "taraz": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun01",
+   "area": "functions",
+   "src": "out=[sin(pi/2) cos(0) tan(pi/4) exp(1) log(exp(2)) log10(1000) sqrt(2)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    1.0,
+    0.9999999999999999,
+    2.718281828459045,
+    2.0,
+    3.0,
+    1.4142135623730951
+   ],
+   "taraz": [
+    1.0,
+    1.0,
+    1.0,
+    2.718281828459045,
+    2.0,
+    3.0,
+    1.4142135623730951
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun02",
+   "area": "functions",
+   "src": "out=[floor(3.7) ceil(3.2) round(3.5) round(-3.5) fix(-3.7) rem(17,5) mod(-17,5)];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    4.0,
+    4.0,
+    -4.0,
+    -3.0,
+    2.0,
+    3.0
+   ],
+   "taraz": [
+    3.0,
+    4.0,
+    4.0,
+    -4.0,
+    -3.0,
+    2.0,
+    3.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun03",
+   "area": "functions",
+   "src": "z=3+4i; out=[real(z) imag(z) abs(z) angle(z) conj(z)==3-4i];",
+   "verdict": "pass",
+   "octave": [
+    3.0,
+    4.0,
+    5.0,
+    0.9272952180016122,
+    1.0
+   ],
+   "taraz": [
+    3.0,
+    4.0,
+    5.0,
+    0.9272952180016121,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun04",
+   "area": "functions",
+   "src": "out=[isprime(97) isprime(91) primes(20)];",
+   "verdict": "pass",
+   "octave": [
+    1.0,
+    0.0,
+    2.0,
+    3.0,
+    5.0,
+    7.0,
+    11.0,
+    13.0,
+    17.0,
+    19.0
+   ],
+   "taraz": [
+    1.0,
+    0.0,
+    2.0,
+    3.0,
+    5.0,
+    7.0,
+    11.0,
+    13.0,
+    17.0,
+    19.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun05",
+   "area": "functions",
+   "src": "x=linspace(0,1,5); y=logspace(0,2,3); out=[x y];",
+   "verdict": "pass",
+   "octave": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "taraz": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun06",
+   "area": "functions",
+   "src": "out=[zeros(1,3) ones(1,2) eye(2)(:)' repmat(7,1,3)];",
+   "verdict": "pass",
+   "octave": [
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0,
+    1.0,
+    7.0,
+    7.0,
+    7.0
+   ],
+   "taraz": [
+    0.0,
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0,
+    1.0,
+    7.0,
+    7.0,
+    7.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun07",
+   "area": "functions",
+   "src": "A=[1.5 2.5;3.5 4.5]; out=[round(A)(:)' floor(A)(:)'];",
+   "verdict": "pass",
+   "octave": [
+    2.0,
+    4.0,
+    3.0,
+    5.0,
+    1.0,
+    3.0,
+    2.0,
+    4.0
+   ],
+   "taraz": [
+    2.0,
+    4.0,
+    3.0,
+    5.0,
+    1.0,
+    3.0,
+    2.0,
+    4.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun08",
+   "area": "functions",
+   "src": "out=[hypot(3,4) atan2(1,1) sinh(0) cosh(0) erf(0) erfc(0)];",
+   "verdict": "pass",
+   "octave": [
+    5.0,
+    0.7853981633974483,
+    0.0,
+    1.0,
+    0.0,
+    1.0
+   ],
+   "taraz": [
+    5.0,
+    0.7853981633974483,
+    0.0,
+    1.0,
+    0.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun09",
+   "area": "functions",
+   "src": "x=[2 3 5 7 11]; out=[arrayfun(@(v) v*v,x) sum(arrayfun(@isprime,x))];",
+   "verdict": "pass",
+   "octave": [
+    4.0,
+    9.0,
+    25.0,
+    49.0,
+    121.0,
+    5.0
+   ],
+   "taraz": [
+    4.0,
+    9.0,
+    25.0,
+    49.0,
+    121.0,
+    5.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "fun10",
+   "area": "functions",
+   "src": "out=[bitand(12,10) bitor(12,10) bitxor(12,10) bitshift(1,4) strcmp(dec2bin(13),'1101')];",
+   "verdict": "pass",
+   "octave": [
+    8.0,
+    14.0,
+    6.0,
+    16.0,
+    1.0
+   ],
+   "taraz": [
+    8.0,
+    14.0,
+    6.0,
+    16.0,
+    1.0
+   ],
+   "octave_err": null,
+   "taraz_err": null
+  },
+  {
+   "id": "adv01",
+   "area": "advanced",
+   "src": "A=sparse([1 0 2;0 3 0]); out=[nnz(A) full(A)(:)' issparse(A) sum(full(A(:)))];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    3.0,
+    1.0,
+    0.0,
+    0.0,
+    3.0,
+    2.0,
+    0.0,
+    1.0,
+    6.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv02",
+   "area": "advanced",
+   "src": "s=\"hello\"; out=[strlength(s) double(char(s))];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    5.0,
+    104.0,
+    101.0,
+    108.0,
+    108.0,
+    111.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv03",
+   "area": "advanced",
+   "src": "t=table([1;2;3],[4;5;6],'VariableNames',{'a','b'}); out=[height(t) width(t) sum(t.a) sum(t.b)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    3.0,
+    2.0,
+    6.0,
+    15.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv04",
+   "area": "advanced",
+   "src": "d=datetime(2026,12,30); out=[year(d) month(d) day(d) weekday(d)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    2026.0,
+    12.0,
+    30.0,
+    4.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv05",
+   "area": "advanced",
+   "src": "m=containers.Map({'a','b'},{1,2}); out=[m('a') m('b') m.Count isKey(m,'a')];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    1.0,
+    2.0,
+    2.0,
+    1.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv06",
+   "area": "advanced",
+   "src": "A=[1 2 3]; B=[10;20]; C=A+B; out=[size(C) C(:)'];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    2.0,
+    3.0,
+    11.0,
+    21.0,
+    12.0,
+    22.0,
+    13.0,
+    23.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv07",
+   "area": "advanced",
+   "src": "A=reshape(1:8,2,2,2); B=pagemtimes(A,A); out=[size(B) B(:)'];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    2.0,
+    2.0,
+    2.0,
+    7.0,
+    10.0,
+    15.0,
+    22.0,
+    67.0,
+    78.0,
+    91.0,
+    106.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv08",
+   "area": "advanced",
+   "src": "f=@(t,y) -y; [t,y]=ode45(f,[0 1],1); out=[round(y(end)*1e6)/1e6 round(exp(-1)*1e6)/1e6];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    0.36788,
+    0.367879
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv09",
+   "area": "advanced",
+   "src": "x=fminsearch(@(v) (v(1)-3)^2+(v(2)+1)^2,[0 0]); out=[round(x*1e4)/1e4];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    3.0,
+    -1.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv10",
+   "area": "advanced",
+   "src": "xq=interp1([0 1 2],[0 1 4],[0.5 1.5],'spline'); out=[xq];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    0.25,
+    2.25
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv11",
+   "area": "advanced",
+   "src": "[X,Y]=meshgrid(1:3,1:2); out=[size(X) sum(X(:)) sum(Y(:))];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    2.0,
+    3.0,
+    12.0,
+    9.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv12",
+   "area": "advanced",
+   "src": "subs=[1;2;1;2;1]; vals=[10;20;30;40;50]; out=[accumarray(subs,vals)' sum(vals)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    90.0,
+    60.0,
+    150.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv13",
+   "area": "advanced",
+   "src": "t=regexprep('a1b22c333','\\d+','#'); out=[length(t) double(t)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    6.0,
+    97.0,
+    35.0,
+    98.0,
+    35.0,
+    99.0,
+    35.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv14",
+   "area": "advanced",
+   "src": "j=jsonencode(struct('a',1,'b',2)); out=[length(j) double(j)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    17.0,
+    123.0,
+    34.0,
+    97.0,
+    34.0,
+    58.0,
+    49.0,
+    46.0,
+    48.0,
+    44.0,
+    34.0,
+    98.0,
+    34.0,
+    58.0,
+    50.0,
+    46.0,
+    48.0,
+    125.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv15",
+   "area": "advanced",
+   "src": "c=categorical({'red','blue','red'}); out=[numel(categories(c)) sum(c=='red')];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    2.0,
+    2.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv16",
+   "area": "advanced",
+   "src": "A=[3 1 2]; B=sortrows([A' (1:3)'],1); out=[B(:)'];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    1.0,
+    2.0,
+    3.0,
+    2.0,
+    3.0,
+    1.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv17",
+   "area": "advanced",
+   "src": "x=[1 2 3 4 5]; out=[movstd(x,3) movmax(x,3)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    0.7071067811865476,
+    1.0,
+    1.0,
+    1.0,
+    0.7071067811865476,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    5.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv18",
+   "area": "advanced",
+   "src": "g=graph([1 2 3],[2 3 1]); out=[numnodes(g) numedges(g) degree(g)'];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    3.0,
+    3.0,
+    2.0,
+    2.0,
+    2.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv19",
+   "area": "advanced",
+   "src": "s=string({'ab','cde'}); out=[strlength(s) numel(s)];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": [
+    2.0,
+    3.0,
+    2.0
+   ],
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": null
+  },
+  {
+   "id": "adv20",
+   "area": "advanced",
+   "src": "A=[1 2;3 4]; d=decomposition(A); out=[(d\\[5;11])'];",
+   "verdict": "octave_not_measured",
+   "octave": null,
+   "taraz": null,
+   "octave_err": "octave absent after VM replacement 2026-12-30 ~11:15 UTC; still absent 15 min post-boot",
+   "taraz_err": "EvalError: \u062e\u0637 1: \u062a\u0627\u0628\u0639 \u062a\u0639\u0631\u06cc\u0641\u200c\u0646\u0634\u062f\u0647: decomposition"
+  }
+ ],
+ "toolbox": [
+  {
+   "name": "butter",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "filtfilt",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "spectrogram",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "pwelch",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "fir1",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "freqz",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 2
+  },
+  {
+   "name": "chirp",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "hilbert",
+   "group": "signal",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "fitdist",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "normfit",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "anova1",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "regress",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "kmeans",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "pca",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "glmfit",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "tcdf",
+   "group": "stats",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "fmincon",
+   "group": "optim",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "quadprog",
+   "group": "optim",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "fsolve",
+   "group": "optim",
+   "taraz": true,
+   "octave_exist": 2
+  },
+  {
+   "name": "lsqnonlin",
+   "group": "optim",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "linprog",
+   "group": "optim",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "intlinprog",
+   "group": "optim",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "tf",
+   "group": "control",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "ss",
+   "group": "control",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "step",
+   "group": "control",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "bode",
+   "group": "control",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "lqr",
+   "group": "control",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "pole",
+   "group": "control",
+   "taraz": true,
+   "octave_exist": 0
+  },
+  {
+   "name": "rgb2gray",
+   "group": "image",
+   "taraz": true,
+   "octave_exist": 2
+  },
+  {
+   "name": "edge",
+   "group": "image",
+   "taraz": true,
+   "octave_exist": 0
+  }
+ ]
+}

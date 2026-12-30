@@ -196,8 +196,7 @@ class TestCompat597(unittest.TestCase):
                 "'Fx',[0 1]); s=class(pd);")
         self.assertIn("Distribution", e["s"])
 
-    @unittest.expectedFailure
-    def test_d2_pdobj_pdf_dispatch(self):
+    def test_d2_pdobj_pdf_dispatch(self):  # closed step 1177
         self.assertAlmostEqual(
             val("pd=makedist('Normal'); s=pdf(pd,0);"),
             0.3989422804014327, delta=1e-12)

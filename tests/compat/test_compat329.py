@@ -601,7 +601,7 @@ class TestD9Medfilt2(unittest.TestCase):
         np.testing.assert_allclose(
             fval(f"x=medfilt2({mat_literal(a)},[3 3],"
                  "'symmetric');"),
-            ndi.median_filter(a, size=(3, 3), mode="mirror"),
+            ndi.median_filter(a, size=(3, 3), mode="reflect"),  # MATLAB symmetric repeats border (step1146)
             atol=1e-12)
 
 

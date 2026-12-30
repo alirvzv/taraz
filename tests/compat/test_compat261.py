@@ -206,14 +206,14 @@ class TestD9D10D11D12(unittest.TestCase):
         np.testing.assert_allclose(
             val("x=imfilter(reshape(0:24,5,5)',ones(3)/9,"
                 "'symmetric');"),
-            ndi.correlate(A, np.ones((3, 3)) / 9, mode="mirror"),
+            ndi.correlate(A, np.ones((3, 3)) / 9, mode="reflect"),  # MATLAB symmetric repeats border (step1146)
             atol=1e-12)
         # conv form mirrors too
         h = np.array([[1., 2], [3, 4]])
         np.testing.assert_allclose(
             val("x=imfilter(reshape(0:24,5,5)',[1 2;3 4],"
                 "'symmetric','conv');"),
-            ndi.convolve(A, h, mode="mirror"), atol=1e-12)
+            ndi.convolve(A, h, mode="reflect"), atol=1e-12)
 
     def test_d10_imfilter_nan_propagates(self):
         J = val("x=imfilter([1 nan;3 4],ones(3)/9);")

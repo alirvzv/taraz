@@ -147,13 +147,11 @@ class TestImageGreen1140(unittest.TestCase):
 
 
 class TestImageDefects1140(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d01_regionprops_binary(self):
         self.assertTrue(close(
             val("s=regionprops(logical([1 0 1;0 0 0;1 1 0]),'Area');"
                 " y=[length(s) sort([s.Area])];"), [[3, 1, 1, 2]]))
 
-    @unittest.expectedFailure
     def test_d02_class_preserve(self):
         self.assertTrue(close(val(
             "y=double(strcmp(class(imfilter(uint8([0 128;255 64]),"
@@ -165,7 +163,6 @@ class TestImageDefects1140(unittest.TestCase):
             "y=double(strcmp(class(im2uint8([0 0.5 1])),'uint8'));"),
             [[1]]))
 
-    @unittest.expectedFailure
     def test_d03_symmetric_pad(self):
         self.assertTrue(close(val(
             "y=imfilter([1 2 3;4 5 6;7 8 9],ones(3)/9,'symmetric');"),
@@ -174,7 +171,6 @@ class TestImageDefects1140(unittest.TestCase):
             "y=medfilt2([1 2 3;4 5 6;7 8 9],[3 3],'symmetric');"),
             [[2, 3, 3], [4, 5, 6], [7, 7, 8]]))
 
-    @unittest.expectedFailure
     def test_d04_edge_forms(self):
         got = val("y=edge([0 0 0 0;0 0 0 0;1 1 1 1;1 1 1 1],"
                   "'sobel',[],'horizontal');")
@@ -185,7 +181,6 @@ class TestImageDefects1140(unittest.TestCase):
         self.assertTrue(close(got[0, :2], [0, 0], tol=1e-6))
         self.assertGreater(got[0, 2], 0)
 
-    @unittest.expectedFailure
     def test_d05_regionprops_forms(self):
         self.assertTrue(close(val(
             "cc=bwconncomp(logical([1 0 1;0 0 0;1 1 0]),4);"
@@ -207,13 +202,11 @@ class TestImageDefects1140(unittest.TestCase):
             val("y=imwarp([1 2;3 4],affine2d([1 0 0;0 1 0;1 0 1]),"
                 "'FillValues',9);"), [[9, 1], [9, 3]]))
 
-    @unittest.expectedFailure
     def test_d06_psnr_peak(self):
         self.assertTrue(close(
             val("y=psnr(uint8([0 255]),uint8([0 0]));"),
             [[10 * np.log10(255 ** 2 / 32512.5)]]))
 
-    @unittest.expectedFailure
     def test_d06_rotate_symmetry(self):
         got = np.asarray(val("y=imrotate(ones(7,7),45,'nearest','crop');"),
                          dtype=float)
@@ -236,7 +229,6 @@ class TestImageDefects1140(unittest.TestCase):
             "strel('arbitrary',[0 1 0;1 0 1;0 1 0]));"),
             [[0, 0, 0], [0, 1, 0], [0, 0, 0]]))
 
-    @unittest.expectedFailure
     def test_d06_missing_names(self):
         for name in ("bwmorph", "superpixels", "phantom", "radon",
                      "impyramid", "imfuse"):
@@ -250,7 +242,6 @@ class TestImageDefects1140(unittest.TestCase):
         self.assertTrue(close(val("y=size(getnhood(strel('disk',2)));"),
                               [[5, 5]]))
 
-    @unittest.expectedFailure
     def test_d06_bwperim_default_conn(self):
         self.assertTrue(close(
             val("y=bwperim([0 1 0;1 1 1;0 1 0]);"),

@@ -1,0 +1,358 @@
+{
+ "date": "2026-12-30",
+ "machine": "Ubuntu 24.04 VM, 4 vCPU; CPU clock pinned 1198 MHz during runs; loadavg 6.22->2.25 (1-min) during the reported run; parallel daily-routine agents + dev loop contending; an earlier run under loadavg ~15 discarded, a second full run under loadavg 2.53->10.37 superseded by this one",
+ "contention_witness": "raw Python scalar loop 1M: wall 0.16-0.80s / cpu 0.156s today vs 0.043s wall on 2026-12-29 (numpy_python loop1e6_indexed) and 0.050s in README table; absolute wall/CPU seconds today inflated roughly 3-10x and are NOT comparable to yesterday/README absolutes; interleaved Taraz/NumPy ratios and order-of-magnitude loop result remain valid",
+ "method": "identical workloads/sizes per side, same data (seed 42) injected into both; setup outside timing; 1 warmup + 5 timed reps interleaved Taraz/NumPy; median reported; seconds; wall and process CPU both recorded. Taraz = local tree engine in-process (mr.Interpreter, fresh interpreter per rep) via notes/bench/bench_2026-12-30.py; cold start and AOT via ./taraz CLI from the local tree. NumPy side: scipy.fft for fft/fft2 (same as 2026-12-29 bench_numpy.py), np.matmul/solve/sort, plain Python loops.",
+ "versions": {
+  "taraz": "2.0.0-alpha.2 local tree, git HEAD 5812727 at run start (step1154), 1c349ed at run end (step1153 committed mid-run by dev loop)",
+  "numpy_scipy": "Python 3.12.3, NumPy 1.26.4 (system BLAS), SciPy 1.11.4",
+  "octave": "NOT INSTALLED on this machine (which octave empty); not installed for this run; no Octave measurement today, comparison is vs raw NumPy and yesterday/README numbers only"
+ },
+ "workloads_seconds_median": {
+  "fft1048576": {
+   "taraz_wall": 0.27537889699988227,
+   "taraz_cpu": 0.10151518400000015,
+   "numpy_wall": 0.18300661200009927,
+   "numpy_cpu": 0.054772416000000046,
+   "ratio_wall_taraz_over_numpy": 1.5047483475609773,
+   "checksum_taraz": 811551.7375706176,
+   "checksum_numpy": 811551.7375706176,
+   "loadavg_before": [
+    6.21826171875,
+    6.4013671875,
+    4.79443359375
+   ],
+   "loadavg_after": [
+    5.80029296875,
+    6.3115234375,
+    4.77392578125
+   ]
+  },
+  "fft2_1024x1024": {
+   "taraz_wall": 0.3118950410002981,
+   "taraz_cpu": 0.11192412999999979,
+   "numpy_wall": 0.06933055399986188,
+   "numpy_cpu": 0.018838772999999698,
+   "ratio_wall_taraz_over_numpy": 4.49866650425034,
+   "checksum_taraz": 202275.4528262805,
+   "checksum_numpy": 202275.4528262805,
+   "loadavg_before": [
+    5.80029296875,
+    6.3115234375,
+    4.77392578125
+   ],
+   "loadavg_after": [
+    5.80029296875,
+    6.3115234375,
+    4.77392578125
+   ]
+  },
+  "matmul500": {
+   "taraz_wall": 0.4807674710000356,
+   "taraz_cpu": 0.1827780739999998,
+   "numpy_wall": 0.3130531599999813,
+   "numpy_cpu": 0.1449460720000002,
+   "ratio_wall_taraz_over_numpy": 1.535737479858259,
+   "checksum_taraz": 31251167.87587472,
+   "checksum_numpy": 31251167.87587472,
+   "loadavg_before": [
+    5.80029296875,
+    6.3115234375,
+    4.77392578125
+   ],
+   "loadavg_after": [
+    4.90771484375,
+    6.10302734375,
+    4.72216796875
+   ]
+  },
+  "matmul1000": {
+   "taraz_wall": 3.1068567939996683,
+   "taraz_cpu": 1.3127023829999995,
+   "numpy_wall": 3.8099398929998642,
+   "numpy_cpu": 1.3229973080000015,
+   "ratio_wall_taraz_over_numpy": 0.8154608422321845,
+   "checksum_taraz": 249826059.82847014,
+   "checksum_numpy": 249826059.82847014,
+   "loadavg_before": [
+    4.90771484375,
+    6.10302734375,
+    4.72216796875
+   ],
+   "loadavg_after": [
+    3.55224609375,
+    5.65771484375,
+    4.625
+   ]
+  },
+  "solve1000": {
+   "taraz_wall": 1.2901818840000487,
+   "taraz_cpu": 0.4215858059999995,
+   "numpy_wall": 0.9863593380000566,
+   "numpy_cpu": 0.42107059599999985,
+   "ratio_wall_taraz_over_numpy": 1.308024199999995,
+   "checksum_taraz": 4.740754687965413e-12,
+   "checksum_numpy": 4.740754687965413e-12,
+   "loadavg_before": [
+    3.55224609375,
+    5.65771484375,
+    4.625
+   ],
+   "loadavg_after": [
+    2.90576171875,
+    5.412109375,
+    4.56103515625
+   ]
+  },
+  "sort1e6": {
+   "taraz_wall": 0.31638762500006123,
+   "taraz_cpu": 0.12281089000000023,
+   "numpy_wall": 0.30731177300003765,
+   "numpy_cpu": 0.12033224400000009,
+   "ratio_wall_taraz_over_numpy": 1.0295330436300028,
+   "checksum_taraz": 1.000000394326487,
+   "checksum_numpy": 1.000000394326487,
+   "loadavg_before": [
+    2.90576171875,
+    5.412109375,
+    4.56103515625
+   ],
+   "loadavg_after": [
+    2.8330078125,
+    5.35498046875,
+    4.546875
+   ]
+  },
+  "loop1e6_scalar_jit_on": {
+   "taraz_wall": 8.18829998934234e-05,
+   "taraz_cpu": 8.15530000011222e-05,
+   "numpy_wall": 0.1632360090002294,
+   "numpy_cpu": 0.0630596109999999,
+   "ratio_wall_taraz_over_numpy": 0.000501623388092687,
+   "checksum_taraz": 500000500000.0,
+   "checksum_numpy": 500000500000.0,
+   "loadavg_before": [
+    2.8330078125,
+    5.35498046875,
+    4.546875
+   ],
+   "loadavg_after": [
+    2.8330078125,
+    5.35498046875,
+    4.546875
+   ]
+  },
+  "loop1e6_indexed_jit_on": {
+   "taraz_wall": 0.0029056809999019606,
+   "taraz_cpu": 0.0027436479999991548,
+   "numpy_wall": 0.1240226069999153,
+   "numpy_cpu": 0.05349932300000049,
+   "ratio_wall_taraz_over_numpy": 0.023428639908399482,
+   "checksum_taraz": 500000500000.0,
+   "checksum_numpy": 500000500000.0,
+   "loadavg_before": [
+    2.8330078125,
+    5.35498046875,
+    4.546875
+   ],
+   "loadavg_after": [
+    2.8330078125,
+    5.35498046875,
+    4.546875
+   ]
+  },
+  "loop1e6_scalar_jit_off": {
+   "taraz_wall": 7.446099971275544e-05,
+   "taraz_cpu": 7.427099999901543e-05,
+   "numpy_wall": 0.1724755769996591,
+   "numpy_cpu": 0.05677548099999896,
+   "ratio_wall_taraz_over_numpy": 0.00043171909326560835,
+   "checksum_taraz": 500000500000.0,
+   "checksum_numpy": 500000500000.0,
+   "loadavg_before": [
+    2.8330078125,
+    5.35498046875,
+    4.546875
+   ],
+   "loadavg_after": [
+    2.60595703125,
+    5.265625,
+    4.52197265625
+   ]
+  },
+  "loop1e6_indexed_jit_off": {
+   "taraz_wall": 0.0027627560002656537,
+   "taraz_cpu": 0.00274343699999946,
+   "numpy_wall": 0.09786611000026824,
+   "numpy_cpu": 0.051440563999999966,
+   "ratio_wall_taraz_over_numpy": 0.028229956215262683,
+   "checksum_taraz": 500000500000.0,
+   "checksum_numpy": 500000500000.0,
+   "loadavg_before": [
+    2.60595703125,
+    5.265625,
+    4.52197265625
+   ],
+   "loadavg_after": [
+    2.60595703125,
+    5.265625,
+    4.52197265625
+   ]
+  },
+  "loop1e6_indexed_random_jit_on": {
+   "taraz_wall": 0.19208484699993278,
+   "taraz_cpu": 0.07253005699999804,
+   "numpy_wall": 0.11816628699989451,
+   "numpy_cpu": 0.052198812000000316,
+   "ratio_wall_taraz_over_numpy": 1.6255469463985466,
+   "checksum_taraz": 499976.56905797997,
+   "checksum_numpy": 499976.56905797997,
+   "loadavg_before": [
+    2.60595703125,
+    5.265625,
+    4.52197265625
+   ],
+   "loadavg_after": [
+    2.60595703125,
+    5.265625,
+    4.52197265625
+   ]
+  },
+  "loop1e6_squares_jit_on": {
+   "taraz_wall": 0.3909185019997494,
+   "taraz_cpu": 0.09141505199999855,
+   "numpy_wall": 0.3265361750000011,
+   "numpy_cpu": 0.13402534700000146,
+   "ratio_wall_taraz_over_numpy": 1.1971675175032235,
+   "checksum_taraz": 3.3333383333312755e+17,
+   "checksum_numpy": 3.3333383333312755e+17,
+   "loadavg_before": [
+    2.60595703125,
+    5.265625,
+    4.52197265625
+   ],
+   "loadavg_after": [
+    2.39697265625,
+    5.177734375,
+    4.49755859375
+   ]
+  }
+ },
+ "coldstart_disp_1plus1_seconds_median": {
+  "wall": 1.5319005329997708,
+  "cpu": 0.6230690000000001,
+  "reps_wall": [
+   1.4903101229997446,
+   1.5678326600000219,
+   1.507967102999828,
+   2.5813326419997793,
+   1.5976899819997925,
+   1.5319005329997708,
+   1.6680573610001375,
+   1.1375005549998605,
+   1.1815475429998514
+  ],
+  "reps_cpu": [
+   0.6396649999999999,
+   0.6090949999999999,
+   0.5938610000000002,
+   0.7040209999999998,
+   0.6129060000000002,
+   0.5715019999999997,
+   0.6230690000000001,
+   0.6368130000000001,
+   0.6421000000000001
+  ],
+  "readme_claim": "approx 0.376 CPU, median of 9 interleaved, 2026-12-30 step 1106"
+ },
+ "taraz_aot_loop1e6_scalar_whole_process_seconds_median": 0.005164961999980733,
+ "baselines": {
+  "2026-12-29_taraz_wall": {
+   "fft1000000": {
+    "julia": 0.027911,
+    "numpy": 0.015605,
+    "octave": 0.004083,
+    "scilab": 0.018546,
+    "taraz": 0.018794
+   },
+   "fft1024": {
+    "julia": 3e-05,
+    "numpy": 1.3e-05,
+    "octave": 2.3e-05,
+    "scilab": 4e-05,
+    "taraz": 5e-05
+   },
+   "fft1048576": {
+    "julia": 0.056372,
+    "numpy": 0.028879,
+    "octave": 0.017057,
+    "scilab": 0.039909,
+    "taraz": 0.029482
+   },
+   "fft65536": {
+    "julia": 0.001643,
+    "numpy": 0.000724,
+    "octave": 0.000274,
+    "scilab": 0.001269,
+    "taraz": 0.000882
+   },
+   "loop1e6_indexed": {
+    "julia": 0.001073,
+    "numpy_python": 0.043397,
+    "octave": 2.821901,
+    "scilab": 0.59041,
+    "taraz": 7.495172
+   },
+   "matmul1000": {
+    "julia": 0.077606,
+    "numpy": 0.76915,
+    "octave": 0.688153,
+    "scilab": 0.608498,
+    "taraz": 1.314462
+   },
+   "solve1000": {
+    "julia": 0.030322,
+    "numpy": 0.229275,
+    "octave": 0.234633,
+    "scilab": 0.225107,
+    "taraz": 0.222167
+   },
+   "sort1e6": {
+    "julia": 0.021946,
+    "numpy": 0.016316,
+    "octave": 0.224232,
+    "scilab": 0.202814,
+    "taraz": 0.21722
+   },
+   "string10k": {
+    "julia": 0.004523,
+    "numpy_python": 0.000477,
+    "octave": 0.026934,
+    "scilab": 0.018868,
+    "taraz": 0.09177
+   },
+   "struct10k": {
+    "julia_namedtuples": 1.2e-05,
+    "numpy_python_dicts": 0.002079,
+    "octave": 2.522132,
+    "scilab_list_of_structs": 0.057003,
+    "taraz": 220.558248
+   }
+  },
+  "readme_table_taraz": {
+   "loop1e6_scalar": 3.189,
+   "loop1e6_compiled": 0.004,
+   "matmul500": 0.198,
+   "solve1000": 0.446,
+   "fft1M": 0.032,
+   "sort1M": 0.305
+  }
+ },
+ "notes": [
+  "Loop recognition: scalar s=s+i 1M now 82us and indexed s=s+a(i) over a=1:1e6 now 2.9ms, JIT on AND off (exact-integer reduction vectorisation, step1154); README 3.189s and 2026-12-29 indexed 7.495s are obsolete in Taraz favour. Non-recognised loops today (contended): indexed over random data 0.192s wall / 0.073s cpu; s=s+i*i 0.391s wall / 0.091s cpu (JIT on).",
+  "fft2 1024x1024 ratio vs NumPy 4.50x wall / 5.94x cpu is the one matrix-side red flag; absolute today (0.312s wall) is contention-inflated, ratio is not explained by contention alone since reps interleaved. Needs quiet-machine re-measure against the 12.4ms baseline before any README change.",
+  "AOT whole-process 0.0052s consistent with README 0.004s compiled figure.",
+  "Cold-start CPU 0.623s vs README approx 0.376s: inconclusive under pinned 1198MHz clock + contention; re-measure on quiet machine before judging regression.",
+  "Checksums matched Taraz vs NumPy on every workload."
+ ]
+}

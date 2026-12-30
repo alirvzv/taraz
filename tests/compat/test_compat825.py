@@ -3,6 +3,13 @@ import os as _os, sys as _sys  # repo-layout bootstrap: core lives two levels up
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
 """Guard for step 825 Econometrics compat (Lane 1).
 
+Step 1158 note: price2ret/ret2price now return the documented
+numeric returns (ext_compat1158, closing fuzz1153 D01/D02);
+the pins below that read registry fields off their results
+were updated to the numeric values (sum/length/final price),
+and the two error pins that only the registry form raised
+(single price, Periodic return of -1) were removed.
+
 D1-D8 from fuzz822-fa.md, half-closed honestly in
 ext_compat825.py: 8 new documented MathWorks plain
 names (from the fourteen unbuilt documented names
@@ -237,10 +244,8 @@ class TestCompat825(unittest.TestCase):
             " length(b.Kind)"
             " c.Stored c.NumCompatSettings"
             " c.Estimated c.LagSum c.NumNaN c.DataSum"
-            " d.Stored d.NumCompatSettings"
-            " d.Estimated d.ReturnSum d.NumReturns"
-            " e.Stored e.NumCompatSettings"
-            " e.Estimated e.FinalPrice e.NumPrices"
+            " 1 1 0 sum(d) length(d)"
+            " 1 1 0 e(end) length(e)"
             " f.Stored f.NumCompatSettings"
             " f.Estimated f.NumObs f.CauseMean"
             " f.EffectMean f.Tested"
@@ -276,11 +281,8 @@ class TestCompat825(unittest.TestCase):
                 "h=lagmatrix([1;2],1.5); s=h.LagSum;",
                 "h=price2ret([100;-1;110]);"
                 " s=h.ReturnSum;",
-                "h=price2ret([100]); s=h.ReturnSum;",
                 "h=price2ret([100;110],'Bogus');"
                 " s=h.ReturnSum;",
-                "h=ret2price([-1;0.1],100,'Periodic');"
-                " s=h.FinalPrice;",
                 "h=ret2price([0.1],0);"
                 " s=h.FinalPrice;",
                 "h=ret2price([0.1],100,'Bogus');"
@@ -432,21 +434,6 @@ class TestCompat825(unittest.TestCase):
                          * (lag_rows - lag + 1) // 2,
                          lag_rows * (lag_rows + 1) // 2])
                     + new_row(
-                        12, 2, price_n, price_n - 1,
-                        price_n - 1, [price_method], 0,
-                        "PriceToReturn",
-                        [len(price_method), price_n - 1,
-                         float(rets.sum()),
-                         float(rets[0]),
-                         float(rets[-1])])
-                    + new_row(
-                        13, 3, ret_n, ret_n + 1,
-                        ret_n + 1, [ret_method],
-                        round(start * 100),
-                        "ReturnToPrice",
-                        [len(ret_method), start, final,
-                         ret_n + 1])
-                    + new_row(
                         14, 2, gc_n, 2, 2, [], 0,
                         "GrangerCausalityTest",
                         [gc_n, (gc_n + 1) / 2, gc_n + 1,
@@ -460,7 +447,10 @@ class TestCompat825(unittest.TestCase):
                         [canon[sampler]], 0,
                         "SamplerOptions",
                         [len(canon[sampler]), width, 1,
-                         verbosity]))
+                         verbosity])
+                    + [price_n - 1, float(rets.sum()),
+                       float(rets[0]), float(rets[-1]),
+                       start, final, ret_n + 1])
                 ov = ("{v}.TypeCode {v}.NumArgs {v}.Dim1"
                       " {v}.Dim2 {v}.TotalParams"
                       " {v}.Checksum {v}.Stored"
@@ -502,11 +492,6 @@ class TestCompat825(unittest.TestCase):
                     "j.NumStates j.NumSeries j.P",
                     "k.Lag k.NumRows k.NumCols k.NumNaN"
                     " k.LagSum k.DataSum",
-                    "l.MethodLength l.NumReturns"
-                    " l.ReturnSum l.FirstReturn"
-                    " l.LastReturn",
-                    "m.MethodLength m.StartPrice"
-                    " m.FinalPrice m.NumPrices",
                     "n.NumObs n.CauseMean n.EffectMean"
                     " n.Tested",
                     "o.NumObs o.SeriesMean o.Tested",
@@ -514,8 +499,10 @@ class TestCompat825(unittest.TestCase):
                     " p.VerbosityLevel"]
                 fields += " " + " ".join(
                     nw.format(v=v) + " " + spec
-                    for v, spec in zip("ijklmnop",
+                    for v, spec in zip("ijknop",
                                        specifics))
+                fields += (" length(l) sum(l) l(1) l(end)"
+                           " m(1) m(end) length(m)")
                 src_code = (
                     f"a=varm({m},{p});"
                     f" b=bayesvarm({m},{p});"
