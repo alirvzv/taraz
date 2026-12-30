@@ -229,8 +229,14 @@ class TestD3PolyshapeBool(unittest.TestCase):
             val("x=xor([1 1 0],[1 0 0]);"), [[0, 1, 0]])
         e = env("y=buffer(1:10,4,1);x=y(1,1);")
         self.assertEqual(float(np.asarray(e['x']).ravel()[0]), 0)
-        with self.assertRaises(mr.EvalError):
-            env(self.A + "c=intersect(a,[0 0;1 1]);")
+        # Step 1139: intersect(pgon,lineseg) is the documented
+        # MathWorks form ([in,out] line segments inside and
+        # outside the polyshape), fuzz1135 D09; the segment
+        # [0 0;1 1] lies inside the 2-by-2 square a
+        e = env(self.A + "[c,o]=intersect(a,[0 0;1 1]);")
+        np.testing.assert_array_equal(
+            np.asarray(e['c'], float), [[0, 0], [1, 1]])
+        self.assertEqual(np.asarray(e['o']).size, 0)
 
 
 class TestD4TriObjectForms(unittest.TestCase):
@@ -386,21 +392,24 @@ class TestD9AlphaAreaPerimeter(unittest.TestCase):
                                      .ravel()[0]), 4.0, places=12)
 
     def test_finite_alpha_segment(self):
+        # Step 1139 correction: the alpha shape is the
+        # polygonal union of Delaunay triangles whose
+        # circumradius does not exceed alpha (MathWorks
+        # alphaShape/alphaTriangulation/boundaryFacets), not
+        # a circular-arc shape.  Both triangles of the unit
+        # square have circumradius sqrt(2)/2 < 0.8, so the
+        # shape is the whole square: area 1, perimeter 4.
+        # The previous arc-segment expectation was the
+        # fuzz1135 D01 defect.
         alpha = 0.8
-        # 4 boundary edges of length 1; segment of the
-        # radius-alpha circle on a unit chord, arc length
-        s = 0.5
-        segment = alpha ** 2 * math.asin(s / alpha) \
-            - math.sqrt(alpha ** 2 - s ** 2) * s
-        arc = 2 * alpha * math.asin(s / alpha)
         e = env(f"shp=alphaShape({SQ},{alpha});"
                 "a=area(shp);p=perimeter(shp);")
         self.assertAlmostEqual(float(np.asarray(e['a'])
                                      .ravel()[0]),
-                               1 - 4 * segment, places=12)
+                               1.0, places=12)
         self.assertAlmostEqual(float(np.asarray(e['p'])
                                      .ravel()[0]),
-                               4 * arc, places=12)
+                               4.0, places=12)
         # polyshape area/perimeter still delegate
         self.assertEqual(
             num("x=area(polyshape([0 2 2 0],[0 0 1 1]));"), 2)

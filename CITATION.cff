@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use Taraz in your research, please cite it as below."
+title: "Taraz"
+abstract: "Taraz is a free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox."
+authors:
+  - family-names: "Bozorgi"
+    given-names: "Alireza"
+version: "2.0.0a2"
+license: MIT
+repository-code: "https://github.com/alirvzv/taraz"
+url: "https://alirvzv.github.io/taraz/"
+keywords:
+  - matlab-like
+  - industrial-engineering
+  - operations-research
+  - numerical-computing
+  - simulation

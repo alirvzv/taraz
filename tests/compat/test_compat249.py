@@ -250,10 +250,9 @@ class TestEmptyAndExist249(unittest.TestCase):
             self.assertEqual(e[k].shape, (0, 3), k)
         self.assertEqual(e["T"].shape, (0, 3))
         self.assertEqual(e["D"].shape, (0, 3))
-        # hours(zeros(0,2)) itself loses the column count
-        # in Taraz (shape (0,0)); hms follows its input
+        # step 1109: hours(zeros(0,2)) keeps shape (0,2)
         for k in ("hd", "md", "sd"):
-            self.assertEqual(e[k].shape, (0, 0), k)
+            self.assertEqual(e[k].shape, (0, 2), k)
 
     def test_exist(self):
         for name in ("isweekend", "quarter", "week",

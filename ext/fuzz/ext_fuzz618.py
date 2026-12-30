@@ -844,7 +844,7 @@ def register(H):
     reg("sosfiltfilt", b_sosfiltfilt,
         "y = sosfiltfilt(sos,x)\nفیلتر صفر-فاز پیش‌رو-پس‌رو با "
         "بخش‌های درجهٔ دوم.\nمثال: y=sosfiltfilt([1 0 0 1 0 0],"
-        "[1;2;3]); s=y(2)", (2, 1))
+        "[1;2;3;4;5;6;7;8]); s=y(2)", (2, 1))
     reg("pmtm", b_pmtm,
         "[pxx,f] = pmtm(x,nw,nfft,fs,method)\nبرآورد چگالی "
         "طیفی چندباریکه‌ای تامسون با باریکه‌های DPSS.\n"

@@ -270,7 +270,7 @@ disp(t >= 0)
 
 ### جدول
 
-`table`، `istable`، `timetable`، `istimetable`، `retime`، `height`، `width`، `summary`، `head`، `tail`، `readtable`، `writetable`، `addvars`، `removevars`، `renamevars`، `table2array`، `array2table`، `cell2table`، `table2cell`، `struct2table`، `table2struct`، `stack`، `unstack`، `rowfun`، `varfun`، `groupfilter`، `table2timetable`، `timetable2table`، `movevars`، `convertvars`، `splitvars`، `mergevars`، `vartype`، `timerange`، `withtol`
+`table`، `istable`، `istabular`، `timetable`، `istimetable`، `retime`، `height`، `width`، `summary`، `head`، `tail`، `readtable`، `writetable`، `addvars`، `removevars`، `renamevars`، `table2array`، `array2table`، `cell2table`، `table2cell`، `struct2table`، `table2struct`، `stack`، `unstack`، `rowfun`، `varfun`، `groupfilter`، `table2timetable`، `timetable2table`، `movevars`، `convertvars`، `splitvars`، `mergevars`، `vartype`، `timerange`، `withtol`
 
 ### تاریخ و زمان
 
@@ -543,7 +543,7 @@ disp(t >= 0)
 
 ## نمایهٔ توابع برنامهٔ دوم (گام ۳۳۴)
 
-`triangulation`، `alphaShape`، `barycentricToCartesian`، `cartesianToBarycentric`، `edgeAttachments`، `vertexAttachments`، `edges`، `featureEdges`، `faceNormal`، `vertexNormal`، `isInterior`، `boundaryFacets`، `convexHull`، `criticalAlpha`، `alphaSpectrum`، `nearestNeighbor`، `subtract`، `overlaps`، `polybool`، `polybuffer`، `poly2ccw`، `poly2cw`، `ispolycw`، `reducem`، `interpm`
+`triangulation`، `alphaShape`، `barycentricToCartesian`، `cartesianToBarycentric`، `edgeAttachments`، `vertexAttachments`، `edges`، `featureEdges`، `faceNormal`، `vertexNormal`، `isInterior`، `boundaryFacets`، `convexHull`، `criticalAlpha`، `alphaSpectrum`، `nearestNeighbor`، `subtract`، `overlaps`، `polybool`، `polybuffer`، `poly2ccw`، `poly2cw`، `ispolycw`، `reducem`، `interpm`، `numRegions`، `numHoles`، `inShape`، `alphaTriangulation`، `boundaryshape`، `turningdist`، `sortboundaries`، `rmslivers`
 
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۳۳۷ و ۳۳۸)
 
@@ -1065,3 +1065,52 @@ disp(t >= 0)
 
 ## نمایهٔ توابع برنامهٔ دوم (گام ۱۰۷۵)
 `orienteer`
+
+## نمایهٔ توابع برنامهٔ دوم (گام ۱۰۹۱)
+
+`cutstock` — برش انباری یک‌بعدی با تولید ستون گیل‌مور–گوموری و کران LP؛ نمونهٔ درسی در `samples/ie-course/cutstock1091.m`.
+`fleetassign` — تخصیص دقیق ناوگان هواپیما به پروازها با MILP زمان–مکان و کران LP؛ نمونهٔ درسی در `samples/ie-course/fleetassign1096.m`.
+`gateassign` — تخصیص دقیق گیت فرودگاه به پروازها با MILP گراف تعارض و کران LP؛ نمونهٔ درسی در `samples/ie-course/gateassign1101.m`.
+`blockreloc` — جابه‌جایی بلوکی کانتینر در محوطه با بهینهٔ دقیق A* و کران پذیرفتنی؛ نمونهٔ درسی در `samples/ie-course/blockreloc1107.m`.
+`pitclosure` — حد نهایی معدن روباز به‌صورت بستار بیشینهٔ گراف جهت‌دار با کاهش پیکار به برش کمینه؛ گزارش در `notes/ie1112-fa.md`.
+`invroute` — مسیریابی موجودی دقیق با DP لایه‌ای بر بردار موجودی و تور Held-Karp؛ نمونهٔ درسی در `samples/ie-course/invroute1117.m`.
+`edgecount` — شمار یال‌های گراف یا دی‌گراف، با یال‌های چندگانه و پادموازی.
+`biconncomp` — مؤلفه‌های دوهمبند گراف بی‌جهت.
+`transclosure` — بستار تراگذری دی‌گراف.
+`transreduction` — کاهش تراگذری دی‌گراف.
+
+## نمایهٔ توابع برنامهٔ دوم (گام‌های ۱۱۱۹ و ۱۱۲۲ و ۱۱۲۴ و ۱۱۲۷)
+`minlatency` — [route, arrivals, total, info] = minlatency(coords, weights, service, params)
+`tripchain` — [succ, fleet, deadhead, info] = tripchain(trips, params)
+`buttap` — buttap(n) نمونهٔ آنالوگ باترورث: [z,p,k] = buttap(n)
+`cheb1ap` — cheb1ap(n,Rp) نمونهٔ آنالوگ چبیشف نوع ۱
+`cheb2ap` — cheb2ap(n,Rs) نمونهٔ آنالوگ چبیشف نوع ۲
+`ellipap` — ellipap(n,Rp,Rs) نمونهٔ آنالوگ بیضوی
+`lp2lp` — lp2lp(b,a,Wo) تبدیل پایین‌گذر آنالوگ به پایین‌گذر
+`lp2hp` — lp2hp(b,a,Wo) تبدیل پایین‌گذر آنالوگ به بالاگذر
+`lp2bp` — lp2bp(b,a,Wo,Bw) تبدیل پایین‌گذر به میان‌گذر
+`lp2bs` — lp2bs(b,a,Wo,Bw) تبدیل پایین‌گذر به میان‌نگذر
+`prony` — [b,a] = prony(h,nb,na) روش پرونی
+`stmcb` — [b,a] = stmcb(h,nb,na) تکرار استیگلیتز-مک‌براید
+`impinvar` — [bz,az] = impinvar(b,a,fs) ناوردایی ضربه
+`tf2latc` — [k,v] = tf2latc(b,a) صورت شبکه‌ای/نردبانی
+`latc2tf` — [b,a] = latc2tf(k,v) از شبکه‌ای به تابع تبدیل
+`schurrc` — [k,e] = schurrc(r) ضرایب بازتاب از خودهمبستگی
+`durbin` — [a,e,k] = durbin(r,n) بازگشت لوینسون-دوربین
+`zerophase` — [hr,w] = zerophase(b,a,n) پاسخ فاز صفر
+`impzlength` — len = impzlength(b,a) طول مؤثر پاسخ ضربه
+`iirnotch` — [b,a] = iirnotch(wo,bw) فیلتر شکافی آی‌آی‌آر
+`iirpeak` — [b,a] = iirpeak(wo,bw) فیلتر قله‌ای آی‌آی‌آر
+`iircomb` — [b,a] = iircomb(n,bw,type) فیلتر شانه‌ای
+`firgauss` — b = firgauss(k,n) فیلتر گاوسی از آبشار جعبه‌ای
+`cfirpm` — b = cfirpm(n,f,a) طراحی FIR هم‌موج مختلط و غیرخطی‌فاز؛ [b,delta,opt] = cfirpm(n,f,{@multiband,a},w,sym)
+`fircls` — b = fircls(n,f,amp,up,lo) طراحی FIR چندباندی کمترین مربعات مقید
+`fircls1` — b = fircls1(n,wo,dp,ds) طراحی FIR پایین‌گذر کمترین مربعات مقید؛ 'high' برای بالاگذر
+`designfilt` — d = designfilt(resp,Name,Value) طراحی فیلتر دیجیتال؛ resp چون 'lowpassfir' و 'lowpassiir'
+`multistart` — ms = multistart() حل‌گر چندآغازه (MultiStart)؛ [x,fval] = run(ms,problem,k)
+`globalsearch` — gs = globalsearch() جست‌وجوی سراسری (GlobalSearch)؛ [x,fval] = run(gs,problem)
+`optimvar` — x = optimvar('x','LowerBound',0) متغیر مسئله‌محور؛ prob.Objective = (x-2)^2
+`optimproblem` — prob = optimproblem مسئلهٔ مسئله‌محور؛ sol = solve(prob,x0)
+`shipconsol` — [loads, trucks, total, info] = shipconsol(orders, params) تجمیع محموله و اعزام دقیق
+`carseq` — [seq, cost, info] = carseq(models, weights) توالی‌سازی دقیق خط مونتاژ مدل‌مخلوط
+`shelfspace` — [alloc, profit, info] = shelfspace(products, shelf) تخصیص دقیق فضای قفسهٔ خرده‌فروشی با آستانهٔ دیده‌شدن

@@ -9,12 +9,12 @@
 
 # Taraz (تراز)
 
-### Write MATLAB. Get an Industrial Engineering toolbox for free. Compile hot loops to native code.
+### The toolbox MATLAB sells separately is one function call here — and free.
 
 [![PyPI](https://img.shields.io/pypi/v/taraz-ie.svg)](https://pypi.org/project/taraz-ie/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
-[![Core tests](https://img.shields.io/badge/core%20tests-1%2C864%20passing-22c55e.svg)](#proof-not-promises)
+[![Core tests](https://img.shields.io/badge/core%20tests-1%2C867%20passing-22c55e.svg)](#proof-not-promises)
 [![NIST StRD](https://img.shields.io/badge/NIST%20StRD-58%2F58-22c55e.svg)](#proof-not-promises)
 [![External scripts](https://img.shields.io/badge/external%20scripts-141%2F141-22c55e.svg)](#proof-not-promises)
 
@@ -32,7 +32,9 @@ taraz -e "disp(eoq(10000, 50, 2))"     # → 707.107
 
 <sub>Published on PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/) (2.0.0a2). Requires Python 3.10+ with NumPy and SciPy.</sub>
 
-<img src="assets/terminal.svg" alt="A real Taraz session: EOQ, matrix inverse, M/M/1 queue, linear programming" width="92%">
+<img src="assets/terminal.svg" alt="A Taraz terminal session: EOQ, M/M/1 queue and matrix arithmetic" width="92%">
+
+[![Try in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/alirvzv/taraz/blob/main/examples/taraz_colab.ipynb)
 
 </div>
 
@@ -61,20 +63,27 @@ because none of them gives you all of this in one install:
 | IE / OR toolbox included | ✅ free | 💲 paid add-ons | ❌ | ❌ assemble it yourself |
 | Native binary from your script | ✅ `taraz build` | 💲 Compiler add-on | ❌ | ❌ |
 | Free and open source | ✅ MIT | ❌ | ✅ | ✅ |
-| Help per function, example for most | ✅ 7,183 builtins | partial | partial | varies |
+| Help per function, example for most | ✅ 7,236 builtins | partial | partial | varies |
 
 ## Proof, not promises
 
 Every number below is measured, and the evidence lives in this repository.
+One command re-runs the core tests, the NIST StRD validation and a
+benchmark subset, and prints the table:
+
+```bash
+python verify.py
+```
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,183** | help text for every one; an example line for 7,025 of them |
-| Core test suite | **1,867 passing** | `python3 test_mr.py` |
+| Built-in functions | **7,236** | help text for every one; an example line for most of them |
+| Core test suite | **1,868 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
 | External real-world scripts | **141 / 141 passing** | `samples/external/` |
 | Zero to first correct result | **54 seconds** | fresh venv, docs only — [USER-SIM-fa.md](USER-SIM-fa.md) |
 | Cold start (`--version`) | **31–55 ms** | version banner only, no script run |
+| Cold start, real script (`-e "disp(1+1)"`) | **≈376 ms CPU** | median of 9 interleaved, 2026-12-30 step 1106 (was 465.7 ms before deferred side-module loading); NumPy import is most of the remainder |
 | Hot loop, compiled vs Octave | **≈400× faster** | [BENCHMARK-fa.md](BENCHMARK-fa.md) |
 
 ## Speed, measured against GNU Octave 8.4
@@ -113,7 +122,7 @@ r = mm1(8, 10);                 % M/M/1 queue → [0.8  4  3.2  0.5  0.4]
 x = linprog([-3;-5], [1 0; 0 2; 3 2], [4; 12; 18]);
 disp(x')                        % LP optimum → 2  6
 
-help eoq                        % help text for all 7,183 builtins, example for most
+help eoq                        % help text for all 7,236 builtins, example for most
 ```
 
 ```bash
@@ -147,12 +156,12 @@ The goal is stated plainly: **the most complete free numerical language for
 industrial engineering** — MATLAB's syntax, the toolboxes MATLAB sells,
 and speed that does not ask you to leave. The plan, in order:
 
-- [x] Language + IE toolbox, 7,183 builtins, NIST-validated
+- [x] Language + IE toolbox, 7,236 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head-to-head against GNU Octave
 - [x] **PyPI release `taraz-ie`** — published via Trusted Publishing; `pip install taraz-ie`
 - [ ] **X — close the measured gaps.** FFT fast path (gap closed 2026-12-28: 5.6× → ~1.1× behind Octave, re-measured; Octave figure from 2026-12-23) and wider AOT coverage, so more of a real script compiles instead of interprets
-- [ ] **Y — switch the engine to Rust.** The language and its 1,867-test core stay; the interpreter core moves to a compiled Rust engine, which is how the scalar-loop gap closes for good instead of being worked around
+- [ ] **Y — switch the engine to Rust.** The language and its 1,868-test core stay; the interpreter core moves to a compiled Rust engine, which is how the scalar-loop gap closes for good instead of being worked around
 - [ ] **Z — standalone distribution.** Single-binary releases for Windows, macOS and Linux, so a student installs Taraz like an app, not a Python package
 - [ ] First external users and their scripts in the test suite — every real script that fails becomes a permanent test
 
@@ -167,7 +176,7 @@ grouped. If you are new, you only need four things:
 | `mr.py` | The interpreter core — start here to understand Taraz |
 | `aot.py` | The native-code compiler behind `taraz build` |
 | `ext/<family>/ext_*.py` | Extension modules, one per function family, auto-loaded by the core |
-| `tests/<family>/test_*.py` | Guard tests; `python3 test_mr.py` runs the 1,867-test core suite |
+| `tests/<family>/test_*.py` | Guard tests; `python3 test_mr.py` runs the 1,868-test core suite |
 | [`samples/ie-course/`](samples/ie-course/) | Complete IE course workflows, each with an independent witness script |
 | [`samples/external/`](samples/external/) | Real-world external scripts Taraz is tested against |
 | [`validation/`](validation/) | NIST StRD reference validation |

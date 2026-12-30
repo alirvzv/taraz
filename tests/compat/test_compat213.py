@@ -465,9 +465,11 @@ class TestVartype213(unittest.TestCase):
     def test_vartype_errors(self):
         with self.assertRaises(EvalError):  # unknown type
             env("S = vartype('bogus');")
-        with self.assertRaises(EvalError):  # subscript form
-            env("T = table([1;2],{'a';'b'});"
+        # subscript form: closed step 1098 (documented MATLAB);
+        # numeric variable only, cellstr variable dropped
+        e = env("T = table([1;2],{'a';'b'});"
                 "U = T(:,vartype('numeric'));")
+        self.assertEqual(numcol(e["U"], 0), [[1.0], [2.0]])
 
 
 class TestTimerangeWithtol213(unittest.TestCase):

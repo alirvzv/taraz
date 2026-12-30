@@ -21,7 +21,8 @@ matrix norm p=3) MATLAB documented semantics govern.  See
 fuzz/fuzz1073.py header for the full contract list.
 
 TestLinAlgGreen pins correct behaviour.
-TestLinAlgDefects1073 pins D1-D3 as expectedFailure:
+TestLinAlgDefects1073: D1 closed in step 1077 (pins removed,
+tests now green); D2-D3 remain pinned expectedFailure:
   D1 single class dropped (20/20 fuzz cases): class(det(single(
      [2 0;0 3]))) is 'double', MATLAB/Octave 'single'; same for
      norm (vector and matrix), trace, cond, rcond, dot (also
@@ -152,7 +153,6 @@ class TestLinAlgGreen(unittest.TestCase):
 
 
 class TestLinAlgDefects1073(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d1_single_scalar_summaries(self):
         for expr in ("det(single([2 0;0 3]))", "norm(single([3 4]))",
                      "norm(single([1 2;3 4]))",
@@ -166,7 +166,6 @@ class TestLinAlgDefects1073(unittest.TestCase):
                      "condest(single([1 2;3 4]))"):
             self.assertEqual(val(f"y=class({expr});"), "single", expr)
 
-    @unittest.expectedFailure
     def test_d1_single_factors_subspaces(self):
         for expr in ("logm(single([2.718281828459045 0;"
                      "0 2.718281828459045]))",
@@ -177,7 +176,6 @@ class TestLinAlgDefects1073(unittest.TestCase):
                      "balance(single([1 100;0.01 1]))"):
             self.assertEqual(val(f"y=class({expr});"), "single", expr)
 
-    @unittest.expectedFailure
     def test_d1_single_mixed_divide(self):
         for expr in ("single([2 0;0 4])\\[2;8]",
                      "[2 0;0 4]\\single([2;8])",

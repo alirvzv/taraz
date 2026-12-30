@@ -234,7 +234,11 @@ class SortrowsEquality(unittest.TestCase):
 
     def test_timing_sanity(self):
         # Loose only: bench numbers live in fuzz/bench1068.py
-        # (measured post/pre ~0.031 at 100000x3).
+        # (measured post/pre ~0.031 at 100000x3). Since step 1090
+        # the core itself is native-fast and the wrapper delegates
+        # real input to it, so post now tracks pre instead of
+        # beating it; the sanity is that delegation stays cheap
+        # (bench1090.py carries the before/after numbers).
         rng = np.random.default_rng(20261229)
         A = rng.random((30_000, 3))
         times = {}
@@ -251,7 +255,7 @@ class SortrowsEquality(unittest.TestCase):
         seat(POST)
         pre = statistics.median(times["pre"])
         post = statistics.median(times["post"])
-        self.assertLess(post, 0.25 * pre,
+        self.assertLess(post, 3.0 * pre + 0.005,
                         f"pre {pre:.4f} post {post:.4f}")
 
 

@@ -3528,8 +3528,6 @@ for _bad28 in (
         "x = fmincon(@(x) x(1)^2, [0; 0], [1 1], [1; 1]);",
         "x = fmincon(@(x) x(1)^2, [0; 0], [1 1], []);",
         "x = fmincon(@(x) x(1)^2, [0; 0], [], [], [], [],"
-        " [1; 0], [0; 1]);",
-        "x = fmincon(@(x) x(1)^2, [0; 0], [], [], [], [],"
         " [0; 0; 0], []);",
         "x = fmincon(@(x) x(1)^2, [0; 0], [], [], [], [], [], [],"
         " 5);",
@@ -3540,6 +3538,13 @@ for _bad28 in (
     except (EvalError, ParseError):
         check(f"bad optimisation rejected: {_bad28}", True)
 
+
+# step 1124: inconsistent bounds are documented flag -2, not an error
+_e28b = run_source("[x,f,flag] = fmincon(@(x) x(1)^2, [0; 0],"
+                   " [], [], [], [], [1; 0], [0; 1]);").env
+check("fmincon inconsistent bounds flag -2 (step 1124)",
+      _e28b["flag"][0, 0] == -2 and _e28b["f"].size == 0
+      and (_e28b["x"] == 0).all())
 
 # --- phase 29: FFT and basic signal processing
 def _env29(src):
@@ -4407,7 +4412,7 @@ check("intprog integer optimum matches LP vertex, output struct",
       and _e["fv"][0, 0] == -36 and _e["flag"][0, 0] == 1
       and _e["out"].data[0][0]["gap"][0, 0] == 0)
 _e = _env33("[x, fv] = intlinprog([-8; -11; -6; -4], 'all',"
-            " [2 3 4 5], 7, [], [], [], [1; 1; 1; 1]);"
+            " [2 3 4 5], 7, [], [], [0; 0; 0; 0], [1; 1; 1; 1]);"
             " [x2, fv2] = intprog([-1; -1], 1, [2 2], 5);")
 check("intprog knapsack binary and mixed integer/continuous",
       np.array_equal(_e["x"], [[1], [1], [0], [0]])
@@ -5732,6 +5737,15 @@ check("map KeyType/ValueType, uniform values enforced",
               "false); m('b') = 'x'; s = m('b');", "s") == "x"
       and val("m = containers.Map({'a', 'b'}, {1, 'x'}); "
               "t = m.ValueType;", "t") == "any")
+check("map integer/single KeyType (step 1093, documented)",
+      val("m = containers.Map('KeyType', 'int32', 'ValueType', "
+          "'double'); m(2) = 20; m(1) = 10; t = m.KeyType;",
+          "t") == "int32"
+      and val("m = containers.Map('KeyType', 'int32', 'ValueType', "
+              "'double'); m(2) = 20; y = m(2);", "y")[0, 0] == 20
+      and val("m = containers.Map('KeyType', 'single', "
+              "'ValueType', 'double'); t = m.KeyType;",
+              "t") == "single")
 check("map class/isa and values with a key set",
       val("m = containers.Map(); c = class(m);", "c")
       == "containers.Map"
@@ -5754,7 +5768,6 @@ check("map display lists properties and entries",
 for _bad60 in ("m = containers.Map({'a'}, {1}); y = m('zz');",
                "m = containers.Map({'a'}, {1}); m('b') = 'x';",
                "m = containers.Map({'a', 'b'}, {1});",
-               "m = containers.Map('KeyType', 'int32');",
                "m = containers.Map(); m(3) = 1;",
                "k = keys(3);"):
     try:
@@ -6442,8 +6455,11 @@ check("lsqcurvefit residual keeps ydata shape, options honoured",
               [0, 0]) == 0
       and val("o = optimset('lsqnonlin'); v = o.TolX;", "v")[0, 0]
       == 1e-6)
+# step 1124: lsqnonlin inconsistent bounds are flag -2, not an error
+_e70b = run_source("[x,r,res,flag] = lsqnonlin(@(x) x - 1, 0, 2, 1);").env
+check("lsqnonlin inconsistent bounds flag -2 (step 1124)",
+      _e70b["flag"][0, 0] == -2 and _e70b["x"][0, 0] == 0)
 for _bad70 in ("x = lsqnonlin(@(x) x - 1);",
-               "x = lsqnonlin(@(x) x - 1, 0, 2, 1);",
                "x = lsqcurvefit(@(x, xd) x*xd, 1, [1 2 3], [2 4]);",
                "x = lsqcurvefit(@(x, xd) [x; x], 1, [1 2 3],"
                " [2 4 6]);",
@@ -6577,8 +6593,11 @@ check("linprog legacy x=linprog(f,A,b) unchanged",
       np.allclose(val("x = linprog([-3; -5], [1 0; 0 2; 3 2],"
                       " [4; 12; 18]);", "x").ravel(), [2, 6],
                   atol=1e-9))
+# step 1124: linprog inconsistent bounds are flag -2, not an error
+_e72b = run_source("[x,f,flag] = linprog([1], [], [], [], [], 5, 1);").env
+check("linprog inconsistent bounds flag -2 (step 1124)",
+      _e72b["flag"][0, 0] == -2 and _e72b["x"].size == 0)
 for _bad72 in ("x = linprog([1; 1], [1 0], [1; 2]);",
-               "x = linprog([1], [], [], [], [], 5, 1);",
                "x = linprog([1; 1], [1 0; 0 1]);",
                "[x, fv] = linprog(struct('Aineq', [1]));",
                "x = linprog([1], [], [], [], [], [], [],"
@@ -8321,8 +8340,9 @@ def _err98(src):
         return str(e)
     return ""
 check("timetable/retime misuse is a Persian error",
-      "صعودی" in _err98(
-          "TT = timetable(datetime(2026, 1, [2; 1]), [1; 2]);")
+      # step 1098: unsorted row times are documented MATLAB and
+      # accepted now; misuse below still errors in Persian
+      _err98("TT = timetable(datetime(2026, 1, [2; 1]), [1; 2]);") == ""
       and bool(_err98("TT = timetable([1; 2], [1; 2]);"))
       and "retime" in _err98("""
 t = datetime(2026, 1, 1) + days([0; 1]);
@@ -11257,14 +11277,16 @@ check("quadprog problem struct form",
 _errs149 = 0
 for _bad149 in ("[x, f] = quadprog([1 2 3], [1; 1]);",
                 "[x, f] = quadprog(eye(2), [1; 1; 1]);",
-                "[x, f] = quadprog(eye(2), [], [1 1], [1; 2]);",
-                "[x, f] = quadprog(eye(2), [], [], [], [], [],"
-                " [2; 0], [1; 1]);"):
+                "[x, f] = quadprog(eye(2), [], [1 1], [1; 2]);"):
     try:
         run_source(_bad149)
     except EvalError:
         _errs149 += 1
-check("quadprog misuse is an error", _errs149 == 4)
+check("quadprog misuse is an error", _errs149 == 3)
+_e149b = run_source("[x,f,flag] = quadprog(eye(2), [], [], [], [], [],"
+                    " [2; 0], [1; 1]);").env
+check("quadprog inconsistent bounds flag -2 (step 1124)",
+      _e149b["flag"][0, 0] == -2)
 
 
 
