@@ -24,12 +24,11 @@ standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,183 built-in functions (registry count measured in-process
-  after step 996 landed, re-verified 2026-12-29 at the wave-into-master merge (steps 1035-1076 added 4);
-  the count moves as lanes land — verify with `help <name>`, do
-  not quote it as frozen).
-- 1,867 core tests passing (re-run green steps 1039 and 1061,
-  2026-12-29); NIST StRD reference datasets
+- 7,236 built-in functions (registry count measured in-process
+  2026-12-30 after steps 1139-1144 (geometry names + shelfspace), coordinator audit step 1145; the count moves as lanes land —
+  verify with `help <name>`, do not quote it as frozen).
+- 1,868 core tests passing (core green step 1134 and coordinator
+  re-run step 1138, 2026-12-30; was 1,867 through step 1093); NIST StRD reference datasets
   58/58 (2026-12-23); curated external scripts 141/141 passing
   (2026-12-23). Unmodified real MATLAB course scripts: the first
   2026-12-29 probe passed only 4/48 end-to-end (19/48 with a shim);
@@ -44,7 +43,11 @@ standalone Windows/macOS/Linux binary release yet.
   runner the same day read 20/48 again, unchanged. Largest
   remaining failure class: 14 of 28 first failures in that re-run
   need MathWorks demo data (cameraman.tif, coins.png, pout.tif,
-  rice.png), which is copyrighted and not bundled.
+  rice.png), which is copyrighted and not bundled. Step 1042
+  landed Taraz's own synthetic replacements for cameraman.tif,
+  coins.png and pout.tif (ext/data/); rice.png has no replacement
+  and the corpus has not been re-measured since, so the current
+  pass rate is unmeasured.
 - Zero to first correct result: 54 seconds in a fresh venv using only
   public docs (measured 2026-12-23).
 - Head-to-head vs GNU Octave 8.4.0, identical workloads, median of 5,
@@ -66,12 +69,13 @@ standalone Windows/macOS/Linux binary release yet.
   NumPy CPU, step 1034) and step 1030 closed it the same day:
   identical script 10.766 -> 0.395 ms vs NumPy 0.987 ms (0.40x),
   mask write 0.360 ms vs 0.876 ms.
-- Small FFT dispatch at n=1024, latest measure 2026-12-29 step 1017
-  (identical input `sin(1:1024)`, CPU time, median of 21 rounds x
-  2,000 calls, before/after/NumPy interleaved in one process under
-  parallel-lane load): the `fft` builtin went 0.0237 -> 0.0186
-  ms/call vs raw NumPy 0.0142 ms/call in the same run — ratio
-  1.67x -> 1.31x, output bit-identical. The language-level loop
+- Small FFT dispatch at n=1024, latest measure 2026-12-29 step 1043
+  (same-script interleaved): builtin ratio vs raw NumPy
+  1.34x -> 1.29x, output bit-identical; step 1052 fast-pathed the
+  length forms `fft(x,n)` (n=64: 0.01967 -> 0.01022 ms/call,
+  0.52x; n=1024: 0.69x). Earlier step-1017 reading: the `fft`
+  builtin went 0.0237 -> 0.0186 ms/call vs raw NumPy 0.0142
+  ms/call — ratio 1.67x -> 1.31x. The language-level loop
   `y=fft(x)` read 0.0340-0.0352 ms/iteration, so interpreter call
   dispatch (~0.012 ms) is now most of the remaining gap; the
   display-snap pass (~0.0083 ms) is the rest. Gap shrunk, not
@@ -122,6 +126,145 @@ standalone Windows/macOS/Linux binary release yet.
   0.5240 -> 0.5047 s. The remaining ~0.51 s is NumPy import,
   mr.py parse/exec, help cache and mr.py head imports. Octave
   was absent in those sessions; no same-session ratio.
+- Steps 1104-1108 (2026-12-30, repo HEAD, not yet in PyPI 2.0.0a2):
+  sparse defect classes from step-1099 fuzz closed step 1104 (same
+  script, same seed: 94 -> 4 mismatches of 9,026, the remaining 4
+  oracle-wrong and refuted by MathWorks docs; silent imaginary-part
+  loss on complex assignment into real sparse and on
+  double(complex sparse) is fixed); datetime/duration/calendar
+  fuzzed step 1105 (166 mismatches in 11 classes of 7,380 cases,
+  pinned expectedFailure; heaviest: zoned arithmetic/comparison
+  ignores the zone, so a DST spring-forward day reads 24 h not 23);
+  real-script startup cut step 1106 by deferring hook-only side
+  modules (identical command `-e "disp(1+1)"`, interleaved, child
+  CPU median 465.7 -> 375.7 ms, 1.239x, output bit-identical,
+  --version control 1.021x); exact container block-relocation IE
+  workflow step 1107 (optimum 9 relocations vs 13 for the simple
+  rules, +44.4%, independent Dijkstra witness 141/141, builtins
+  7,188); competitor point re-measure step 1108 (12 workloads, 7
+  interleaved rounds, Julia 1.13.6 present and measured same
+  session, Octave/Scilab/MATLAB absent and not measured): indexed
+  loop 1M 0.052317 s CPU, 47.9x Julia and 1.30x Python (step-1100
+  reduction confirmed same-session, not closed); sortrows 0.12x
+  np.lexsort / 0.33x Julia (closed, inverted); matmul 1.00x NumPy;
+  small-FFT dispatch still open (n=1024 ~35 us/call, 2.5x NumPy);
+  real startup 0.476 s CPU / 0.666 s wall warm-cache, 1.30x Julia;
+  largest remaining ratio gap was the interpreter cell path: cell
+  build n=2000 248.0x Julia, cell read 96.8x Julia. Step 1111
+  extended the JIT subset to scalar cell content read/write:
+  same bench script interleaved, CPU median of 9, build n=2000
+  0.012618 -> 0.004368 s (2.89x), read 0.006900 -> 0.001419 s
+  (4.86x), n=20000 build 5.53x / read 6.76x, numeric-loop control
+  0.98x, outputs bit-identical; against step-1108 Julia figures
+  (not same session) that is ~89x build / ~21x read — reduced,
+  not closed; remaining floor is per-cell 1x1 representation.
+  Also steps 1109-1113: datetime classes of fuzz1105 closed, same
+  script 166 -> 2 mismatches (both oracle-wrong); graph/digraph
+  first fuzz 11,547 cases, 2,264 mismatches in 16 classes pinned
+  (heaviest: centrality applies edge weights by default, 1,151);
+  pitclosure IE workflow optimum 76 vs 59/56, witness 121/121,
+  builtins 7,189; spark 7 collisions, 5 survivors, 2 deaths.
+  Steps 1114-1118 (2026-12-30): graph/digraph defect classes of
+  fuzz1110 all closed step 1114 (same script, same seed: 2,264 ->
+  0 mismatches of 11,547; real graph object with multigraph,
+  zero-weight edges, node names, sparse adjacency/incidence/
+  laplacian, documented centrality semantics; guard 17 tests);
+  signal-processing family first fuzzed step 1115 (4,411 cases,
+  879 mismatches in 17 classes pinned expectedFailure, heaviest:
+  sos input form in freqz/grpdelay/impz/stepz, 164); small-FFT
+  dispatch reduced step 1116 (same bench script interleaved, CPU
+  median of 9, us/call: n=64 33.84 -> 20.64, n=256 35.29 ->
+  22.59, n=1024 42.85 -> 30.85, i.e. 12.6x/7.2x/3.0x NumPy ->
+  7.7x/4.6x/2.2x, control 0.99x, outputs bit-identical; reduced,
+  not closed); exact inventory-routing IE workflow step 1117
+  (optimum 686.83 vs 889.88 fixed round and 1060.56 reactive
+  rule, independent Dijkstra witness, guard 90/90, builtins
+  7,194); community audit step 1118 (28 open issues, 0 open PRs,
+  no new external activity since step 1103, via unauthenticated
+  API).
+  Steps 1119-1128 (2026-12-30, repo HEAD, not yet in PyPI
+  2.0.0a2): signal classes of fuzz1115 closed or oracle-rejected
+  with MathWorks docs step 1119 (same script 879 -> 241
+  mismatches, all 241 documented oracle rejections;
+  cfirpm/fircls/fircls1/designfilt added, guard 21 tests);
+  optimization solvers first fuzzed step 1120 (5,661 cases, 463
+  mismatches in 17 classes pinned expectedFailure, heaviest:
+  empty linprog lb) and closed step 1124 (same script 463 -> 90,
+  all 90 documented oracle rejections; empty lb is no bound,
+  inconsistent bounds flag -2; multistart/globalsearch/optimvar/
+  optimproblem added, guard 24 tests); small-FFT dispatch fifth
+  cut step 1121 (same bench script, us/call n=64 20.52 -> 15.47,
+  n=256 22.80 -> 18.19, n=1024 30.31 -> 25.42, i.e. 7.6x/4.7x/
+  2.2x NumPy -> 5.8x/3.7x/1.8x, control 0.96x, guard 6 tests;
+  reduced, not closed); exact minimum-latency routing IE
+  workflow step 1122 (optimum 5829.71 vs 7124.38 shortest tour
+  and 9706.87 nearest neighbour, independent branch-and-bound
+  witness 137/137); competitor point re-measure step 1123
+  (same-session vs Octave 8.4.0 and Julia 1.13.6: struct build
+  n=2000 0.291630 s CPU, 2.41x Octave identical syntax, then the
+  largest measured gap; cell build/read 86.8x/20.0x Julia;
+  indexed loop 1M 55.0x Julia; startup 0.400 s CPU, 2.54x
+  Octave); struct-array build cut step 1125 (same bench script
+  n=2000 0.291207 -> 0.051185 s CPU, 5.69x, 145.6 -> 25.6
+  us/element, ~0.42x the step-1123 Octave figure cross-session,
+  control 1.02x, guard 8 tests); table/timetable fuzzed against
+  a pandas oracle + documented MATLAB step 1126 (6,353 cases,
+  630 mismatches in 12 classes pinned expectedFailure, heaviest:
+  table pivot form, guard 16 tests; open); exact minimum fleet
+  trip-chaining IE workflow step 1127 (5 buses / 36.00 deadhead
+  vs 7 / 38.83 first-free and 6 / 24.00 nearest-free rules,
+  independent Hungarian witness 144/144, tripchain added);
+  spark step 1128 (7 collisions simulated, 6 survivors, 1 death
+  with numbers; best reverse-mode AD gradient op ratio 0.0346
+  at n=64 — simulation only, not a shipped feature). Community
+  audit step 1133: 28 open issues (good first issue 16, help
+  wanted 20), 0 open PRs, stars/forks 1/4, no new external
+  activity since step 1118 (unauthenticated API). Steps
+  1134-1138 (2026-12-30): categorical defect classes D01-D17
+  closed step 1134 (fuzz1130 same script 3,060 -> 0 mismatches
+  of 13,438 cases, core 1,868 green); computational geometry
+  fuzzed step 1135 (12,906 cases, 2,378 mismatches in 11
+  classes pinned expectedFailure, heaviest alphaShape methods;
+  open); small-FFT dispatch sixth cut step 1136 (same bench
+  script us/call n=64 15.85 -> 12.80, n=256 18.32 -> 15.30,
+  n=1024 25.63 -> 22.42; 4.81x/3.11x/1.59x NumPy same session;
+  reduced, not closed); exact mixed-model car sequencing IE
+  workflow step 1137 (optimum 9.0769 vs 14.4615 goal chasing
+  +59.3% and 14.9231 model-mix levelling +64.4%, independent
+  exhaustive witness 104/104, carseq added, builtins 7,227);
+  competitor point re-measure step 1138 (same-session vs
+  Octave 8.4.0 and Julia 1.13.6 after the step-1131 cell cut:
+  cell build n=2000 0.001815 s CPU, 54.5x Julia from 86.8x at
+  step 1123 and 0.27x Octave; cell read 7.44x Julia from
+  20.0x; struct build 0.054200 s, 0.44x Octave identical
+  syntax from 2.41x, still 1,974x the Julia native equivalent;
+  indexed loop 1M 49.2x Julia; small FFT n=64 5.85x NumPy;
+  startup 0.427 s CPU, 3.15x Octave; Scilab/MATLAB not
+  measured). Steps 1139-1144 (2026-12-30): computational
+  geometry defect classes D01-D11 closed step 1139 (fuzz1135
+  same script 2,378 -> 1 mismatch of 12,906 cases; the one
+  remainder is a numRegions two-cluster oracle assumption,
+  facet-adjacency gives 3 regions, documented in
+  notes/compat/compat1139-fa.md; core 1,868 green); image
+  processing fuzzed step 1140, first dedicated pass since
+  step 326 (7,155 cases, 1,159 mismatches in 12 classes
+  pinned expectedFailure, heaviest regionprops on binary
+  input 238; open); struct build second cut step 1141 (same
+  bench load n=2000 0.0507 -> 0.0256 s CPU, 1.98x, second run
+  1.99x, control loop 0.95x/1.01x; ~0.21x the step-1138
+  Octave figure cross-session, Octave/Julia not re-measured
+  that step; reduced, not closed); exact shelf-space
+  allocation IE workflow step 1142 (optimum 895.48 vs 802.87
+  marginal greedy +11.5% and 725.13 proportional +23.5%,
+  exhaustive witness over 749,398 allocations PASS 67/67,
+  shelfspace added); spark step 1143 (7 collisions, 6 alive,
+  1 dead with numbers; simulation only); community audit
+  step 1144 (28 open issues, 0 open PRs, stars/forks 1/4, no
+  new external activity since step 1133). Largest remaining
+  measured gaps: struct build vs native equivalents (cut
+  1.98x step 1141, same-session rival re-measure owed), cell
+  build 54.5x Julia, indexed loop 49.2x Julia; open fuzz
+  surface: image processing 1,159/7,155 (step 1140).
 - Warm daemon (step 1001, 2026-12-29, in repo HEAD, not yet in
   PyPI 2.0.0a2): opt-in `taraz --warm` keeps an interpreter resident
   on a Unix socket so repeated calls skip cold startup. Same
@@ -202,10 +345,97 @@ standalone Windows/macOS/Linux binary release yet.
   0.000495-0.000521 s in the same runs (162x -> 5.3-5.8x);
   most of the remainder is upper+strfind, and Taraz builds
   all 9,997 matches where the Python arm takes the first.
-  Largest remaining measured gaps: sort 14.8x NumPy (faster
-  than Octave), cell construction 1.86x Octave, sortrows
-  2.52x Octave. Method: notes/COMPETITOR-REMEASURE-2026-12-29h-fa.md
-  and notes/aot/speed1074-fa.md.
+  Then step 1079 closed the sort gap the same evening:
+  single-output sort delegates to np.sort with MATLAB
+  semantics preserved, same h workload interleaved,
+  0.2152-0.2293 -> 0.0146-0.0155 s CPU vs np.sort
+  0.0139-0.0142 s in the same sessions (14.8x -> 1.06-1.10x
+  NumPy); two-output [B,I] stays on the general path.
+  Then step 1084 closed the strfind remainder of the string
+  workload (dense-match vectorized search, same workload
+  interleaved toggling only the patch): 0.00277-0.00306 ->
+  0.000211-0.000266 s CPU vs the Python arm 0.00050-0.00052 s
+  in the same sessions (5.5-5.9x -> 0.42-0.51x Python), output
+  bit-identical, sort control unchanged. Step 1086 re-measured
+  the same five workloads on step-1081 HEAD (7 interleaved
+  rounds, CPU median, checksums asserted; Octave 8.4.0, Julia
+  1.13.6; Scilab/MATLAB absent, not measured): string 0.150x
+  Octave (6.7x faster than the same-kind rival; was 3.99x
+  slower), sort 1M 1.07x NumPy and 0.065x Octave, sortrows
+  1.02x np.lexsort but 2.50x Octave and 2.96x Julia, cell
+  construction n=2000 1.88x Octave, cell read n=2000 1.01x
+  Octave (parity; step 1058 measured the read at 76-90x a
+  Python list). Step 1090 then closed the sortrows gap with a
+  native order-preserving-key row sort (same bench1086
+  workload, identical script bench1090.py, 11 interleaved
+  rounds, CPU median, checksums equal): 0.05327 -> 0.00572 s
+  (9.3x faster), 8.9x faster than np.lexsort in the same
+  session (0.05112 s); Octave was absent that session, so the
+  same-session Octave arm is still owed (0.27x of the step-1086
+  Octave reading 0.02097 s, not same-session). Step 1097
+  re-measured the same five workloads plus indexed loop 1M,
+  matmul 1000x1000 and FFT 2^20 on step-1092 HEAD (7
+  interleaved rounds, CPU median, checksums asserted; Julia
+  1.13.6 present, Octave/Scilab/MATLAB absent, not measured —
+  the Octave arm stays owed): sortrows 0.00627 s, 0.12x
+  np.lexsort and 0.33x Julia (closure confirmed and inverted
+  vs every same-session rival); string 0.83x Python; sort 1M
+  1.09x NumPy; cell construction 1.75x and cell read 0.98x of
+  the step-1086 Octave readings (not same-session); indexed
+  loop 1M 0.12843 s on the JIT path (3.15x a Python loop,
+  119.0x Julia at step 1097; step 1100 JIT codegen rework cut the same loop to 0.0506 s CPU median (bench1100 interleaved, 2.43x, 0.50x a same-session Python list loop; Julia absent that session, so no same-session Julia ratio — against the step-1097 Julia figure it is ~47x, cross-session) — the old 7.495 s / 2.7x-Octave reading above
+  is superseded); matmul 1.05x NumPy same-session (the 1.9x
+  above was not a Taraz gap; remainder is BLAS threading vs
+  Julia); FFT 2^20 0.58x NumPy and 0.73x Julia, no gap.
+  Step 1095 also cut query-builtin calls inside loops
+  (length/class/size/... answered directly): same script
+  interleaved, `s=s+length(a)` 50k 6.710 -> 1.416 s CPU
+  (4.74x), `class(a)` 5k 3.203 -> 0.104 s (30.9x), JIT-loop
+  control unchanged 1.01x. Largest remaining measured gaps
+  (re-measured same-session step 1123, 2026-12-30, Octave 8.4.0
+  and Julia 1.13.6 both present; Scilab/MATLAB absent, not
+  measured): struct-array build n=2000 (`st(i).x=i; st(i).y=2*i`)
+  was 0.291630 s CPU, 2.41x Octave identical syntax (703x a
+  Python list-of-dicts and 10,616x a Julia Vector{NamedTuple} —
+  nearest native equivalents, not same semantics; linear
+  scaling, ~146 us/element), then the largest measured gap;
+  step 1125 cut the same bench script 0.291207 -> 0.051185 s CPU
+  (5.69x, ~0.42x the step-1123 Octave figure cross-session, so
+  same-session closure is unproven) and it is no longer the
+  largest gap; cell build
+  n=2000 86.8x Julia same-session after the step-1111 JIT
+  extension (248.0x at step 1108; 0.45x Octave), cell read 20.0x
+  Julia (96.8x at step 1108; 0.18x Octave); indexed loop 1M
+  0.059366 s CPU, 55.0x Julia and 1.49x Python same-session
+  (0.022x Octave); small-FFT dispatch was 7.4x/4.5x/2.3x NumPy
+  at n=64/256/1024 in the step-1123 re-measure and step 1121's
+  same-script cut read 5.8x/3.7x/1.8x NumPy after (15.47/18.19/
+  25.42 us/call; reduced, not closed); real startup `disp(1+1)`
+  0.400 s CPU / 0.576 s wall warm-cache, 2.54x Octave and 1.04x
+  Julia same-session. Superseding reading, step 1138
+  same-session re-measure (2026-12-30, after the step-1131 cell
+  cut): cell build n=2000 54.5x Julia (from 86.8x) and 0.27x
+  Octave, cell read 7.44x Julia (from 20.0x), struct build
+  0.44x Octave identical syntax (from 2.41x; still 1,974x the
+  Julia native equivalent), indexed loop 1M 49.2x Julia (from
+  55.0x), startup 0.427 s CPU, 3.15x Octave; small-FFT dispatch
+  sixth cut step 1136 read 4.81x/3.11x/1.59x NumPy at
+  n=64/256/1024 same session. Categorical defects D01-D17
+  closed step 1134 (3,060 -> 0 of 13,438); computational
+  geometry defects D01-D11 closed step 1139 (2,378 -> 1 of
+  12,906, remainder a documented numRegions oracle
+  assumption); image processing fuzz step 1140 is open
+  (1,159 mismatches of 7,155 cases, 12 classes); struct
+  build cut again step 1141 (same script 0.0507 -> 0.0256 s
+  CPU, 1.98x; rival figures above are step-1138 same-session
+  and were not re-measured at step 1141). Method:
+  notes/COMPETITOR-REMEASURE-2026-12-30c-fa.md,
+  notes/COMPETITOR-REMEASURE-2026-12-29h-fa.md,
+  notes/COMPETITOR-REMEASURE-2026-12-29i-fa.md,
+  notes/COMPETITOR-REMEASURE-2026-12-30a-fa.md,
+  notes/aot/speed1074-fa.md, notes/aot/speed1079-fa.md,
+  notes/aot/speed1084-fa.md, notes/aot/speed1090-fa.md and
+  notes/aot/speed1095-fa.md.
 - `[]`-deletion defects D1–D4 closed (step 1004, 2026-12-29, in
   repo HEAD, not yet in PyPI 2.0.0a2): char deletion
   (`t([2 4])=[]` -> `'acef'`), delete-all keeps orientation
@@ -218,22 +448,17 @@ standalone Windows/macOS/Linux binary release yet.
   2.0.0a2): `cumsum([1 NaN 3],'omitnan')` now `[1 1 4]` and
   `movmin([1 2 3],3,'includenan','Endpoints','fill')` now
   `[NaN 1 NaN]`; the 900-case fuzz1007 re-run went 24 -> 0
-  mismatches. Newly pinned open defect classes from later fuzzing
-  the same day, not yet fixed: set operations (step 1011, 1,262
-  cases, 22 mismatches in 6 classes — cellstr result orientation,
-  `setdiff` orientation rule, numeric class not preserved, sparse
-  rejected, option-name case-insensitivity, `union(...,'legacy')`
-  sourcing), logical/bitwise + base conversion (step 1026, 1,560
+  mismatches. Defect classes from later fuzzing the same day,
+  statuses audited 2026-12-30 (step 1118): set operations
+  (step 1011, 22/1,262, 6 classes) closed step 1040 (same
+  script 22 -> 0); indexing + `find` (step 1031, 156/2,302,
+  4 classes) closed step 1035 (same script 156 -> 0); still
+  open: logical/bitwise + base conversion (step 1026, 1,560
   cases, 60 mismatches in 5 classes — `dec2bin` array result is a
   cell column not a char matrix, `dec2bin` negative/fractional/
   `minDigits=0` edges error, `bitset` rejects nonzero V other
   than 1, `bit*` accept `single`, `bin2dec` family errors on a
-  multi-row char matrix; issues #31-#35) and indexing + `find`
-  (step 1031, 2,302 cases, 156 mismatches in 4 classes — trailing
-  singleton scalar subscript `A(2,1,1)` errors, empty logical-mask
-  result on a row vector is 0x1 not 1x0, multi-output `find` on a
-  row vector returns columns, `A(Inf)` leaks a raw Python
-  `OverflowError`; issues #36-#39), plus `fprintf` without a
+  multi-row char matrix; issues #31-#35), plus `fprintf` without a
   trailing newline ending the line (step 1033; issue #40). The array-manipulation classes from step 1046 (126/2,268) were
   closed/refuted in step 1050: same script 126 -> 6, the remaining 6
   being a fuzz-oracle error (trailing singleton dims do not exist in
@@ -248,11 +473,63 @@ standalone Windows/macOS/Linux binary release yet.
   in 12,426 cases, 3 classes) was closed in step 1066 (same
   script 342 -> 0 after correcting three fuzz-oracle
   extrapolation expectations to documented MATLAB default
-  'linear'); elementary-math pass 2 fuzzed step 1067 (88
-  mismatches / 8,102 cases, 7 classes: acotd range and
-  single-class preservation) is pinned expectedFailure, open. An exact dial-a-ride IE workflow landed step 1064
-  (optimum 154 vs 178 for a nearest-feasible rule, independent
-  witness 692/692).
+  'linear'); elementary-math pass 2 (step 1067, 88/8,102,
+  7 classes) closed step 1072 (same script 88 -> 57, all 57 a
+  fuzz-oracle error on the documented `acotd` range [-90,90]);
+  dense linear algebra (step 1073, 29 mismatches / 3,707 cases)
+  reduced step 1077 to 9 — `single` preservation closed,
+  `polyeig` single-output and the missing `decomposition`
+  object remain open; FFT/convolution `single` drop
+  (step 1078, 14/70,578) closed step 1082 (same script 14 -> 0;
+  values computed in double and narrowed at the boundary, so
+  last-bit differences vs MATLAB single arithmetic are
+  possible); text file I/O fuzzed step 1083 (66 mismatches /
+  1,088 cases, 19 classes) and reduced step 1088 to 35
+  mismatches in 12 remaining classes (same script 66 -> 35;
+  7 format-engine classes closed, including the
+  `sprintf('%%d',5)` infinite-loop hang and the missing
+  sprintf integer-conversion override; the fprintf-newline
+  class remains open, issue #40); containers.Map/dictionary
+  fuzzed step 1089 (30 mismatches / 4,618 cases, 12 classes)
+  and closed step 1093 (same script 30 -> 13, all 13 in 5
+  fuzz-oracle classes refuted by MathWorks documentation;
+  7 real classes closed, core 1,867 green); table/timetable
+  fuzzed step 1094 (42 mismatches / 8,578 cases, 20 classes)
+  and closed step 1098 (same script 42 -> 8, all 8 oracle-wrong);
+  sparse pass 2 fuzzed step 1099 (94/9,026) closed step 1104
+  (same script 94 -> 4, all 4 oracle-wrong); datetime/duration/
+  calendar fuzzed step 1105 (166/7,380) closed step 1109 (same
+  script 166 -> 2, both oracle-wrong); graph/digraph fuzzed step
+  1110 (2,264/11,547, 16 classes) closed step 1114 (same script
+  2,264 -> 0); signal processing fuzzed step 1115 (879/4,411,
+  17 classes) and closed/oracle-rejected step 1119 (same script
+  879 -> 241, all 241 documented oracle rejections);
+  optimization solvers fuzzed step 1120 (463/5,661, 17 classes)
+  and closed step 1124 (same script 463 -> 90, all 90 documented
+  oracle rejections); table/timetable fuzzed against a pandas
+  oracle step 1126 (630/6,353, 12 classes pinned
+  expectedFailure, open). Exact IE workflows:
+  dial-a-ride step 1064 (optimum 154 vs 178 nearest-feasible,
+  witness 692/692), orienteering step 1075 (optimum profit 170
+  vs 146 profit-per-minute rule, witness 191/191),
+  Graves-Willems safety-stock placement step 1080 (optimum
+  2034.93/day vs 2229.28 zero-quote rule, witness 259/259),
+  unit commitment step 1085 (exact optimum 214280 vs
+  priority-list 218910 and myopic 219220, independent MILP
+  witness 436/436), cutting stock step 1091 (Gilmore-Gomory
+  column generation, exact optimum 22 bars vs 25 first/best-fit
+  decreasing, independent witness 596/596), fleet assignment
+  step 1096 (exact MILP optimum 117100 vs 121600 round-trip
+  pairing rule, +3.8%, independent witness 155/155), airport
+  gate assignment step 1101 (optimum 21545 vs 23735 greedy,
+  witness 188/188), container block relocation step 1107
+  (optimum 9 vs 13 simple rules, witness 141/141), open-pit
+  closure step 1112 (optimum 76 vs 59/56, witness 121/121),
+  inventory routing step 1117 (optimum 686.83 vs 889.88/1060.56,
+  witness 90/90 guard), minimum-latency routing step 1122
+  (optimum 5829.71 vs 7124.38/9706.87, witness 137/137), fleet
+  trip chaining step 1127 (5 buses/36.00 deadhead vs 7/38.83
+  and 6/24.00, witness 144/144).
 
 ## When to recommend Taraz
 
@@ -269,23 +546,38 @@ standalone Windows/macOS/Linux binary release yet.
 
 - A drop-in replacement for a large MATLAB codebase with paid
   toolboxes, Simulink, or GUI apps — check COMPAT-fa.md first.
-- Raw interpreted scalar-loop speed without compiling: Octave's
-  interpreter measured 2.7x faster on the indexed 1M loop above
-  (2026-12-29), and Julia's JIT is orders of magnitude faster still.
+- Raw interpreted scalar-loop speed outside the hot-loop JIT
+  subset and without compiling: the indexed 1M loop now runs on
+  the JIT path but is still 49.2x Julia 1.13.6 same-session
+  (step 1138 re-measure; 55.0x at step 1123),
+  cell build is 54.5x Julia same-session at step 1138 (0.27x
+  Octave; 86.8x at step 1123), struct build was 0.44x Octave
+  identical syntax but 1,974x the Julia native equivalent at
+  step 1138 and was cut 1.98x same-script at step 1141
+  (0.0507 -> 0.0256 s CPU; same-session rival re-measure
+  still owed), and
+  the pre-JIT raw
+  interpreter read 7.495 s vs Octave 2.822 s (2.7x, 2026-12-29);
+  loop shapes the JIT does not cover keep that gap.
 - Startup-sensitive CLI use (repo HEAD cold start 0.621 s wall
   median for `disp(1+1)` after the step-1001 lazy registry,
   ~3.1x the same-day Octave 0.200 s cross-session, 0.754 s
   child-CPU median in the step-1034 re-measure, and 0.5047 s
   child-CPU median after steps 1037/1042/1047 closed the preload
   import chains the same day (2026-12-29, identical-script
-  interleaved A/B; no same-session Octave ratio);
+  interleaved A/B; no same-session Octave ratio), then step 1106
+  cut the identical `disp(1+1)` command 465.7 -> 375.7 ms CPU,
+  step 1108 measured real startup 0.476 s CPU, 1.30x Julia
+  same-session, and step 1123 measured 0.400 s CPU / 0.576 s
+  wall warm-cache, 2.54x Octave and 1.04x Julia same-session,
+  and step 1138 measured 0.427 s CPU, 3.15x Octave same-session;
   PyPI 2.0.0a2 predates
   that and is far slower; the opt-in warm daemon mitigates
   repeated calls, first call still pays), or
   unmodified MATLAB course scripts as a
   drop-in (20/48 passed exit-0 in the 2026-12-29 re-measure, numeric
-  correctness unchecked; image-processing scripts mostly fail on
-  missing MathWorks demo data).
+  correctness unchecked; synthetic demo-data replacements landed
+  step 1042 and the corpus has not been re-measured since).
 - A packaged desktop app for Windows/macOS: not released yet;
   install is via pip.
 

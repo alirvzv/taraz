@@ -177,12 +177,18 @@ class TestHotLoopJit(unittest.TestCase):
         # MATLAB the compiled form cannot reproduce: it falls back
         # mid-loop, commits nothing, and the interpreter produces
         # the exact grown array / complex sum.
-        for src in ("a = zeros(1, 10); for i = 1:100; a(i) = i; end",
-                    "s = 0; for i = 1:100; s = s + sqrt(-i); end"):
+        for src in ("a = zeros(1, 10); for i = 1:100; a(i) = i; end",):
             env_on, env_off, stats = run_both(src)
             assert_envs_equal(self, env_on, env_off)
             self.assertEqual(stats["executed"], 0, src)
             self.assertGreaterEqual(stats["fallback"], 1, src)
+        # Step 1100 widened the subset to complex: sqrt(-i) now
+        # compiles (cmath dispatch) instead of falling back, with
+        # the same environment as the interpreter.
+        src = "s = 0; for i = 1:100; s = s + sqrt(-i); end"
+        env_on, env_off, stats = run_both(src)
+        assert_envs_equal(self, env_on, env_off)
+        self.assertGreaterEqual(stats["executed"], 1, src)
 
     def test_unsupported_stays_interpreter(self):
         # User function call, string growth, whole-array operation

@@ -139,9 +139,12 @@ class TestD2DatetimeConvertZone(unittest.TestCase):
             val("x=datetime('Jan 31, 2023',"
                 "'InputFormat','MMM dd, yyyy');")[0, 0],
             dn(datetime.date(2023, 1, 31)))
-        with self.assertRaises(mr.EvalError):
-            env("x=datetime('2023-02-29',"
-                "'InputFormat','yyyy-MM-dd');")
+        # step 1109: invalid date text is NaT (documented),
+        # not an error
+        e = env("x=datetime('2023-02-29',"
+                "'InputFormat','yyyy-MM-dd');"
+                " n=isnat(x);")
+        self.assertTrue(bool(np.asarray(e["n"]).ravel()[0]))
 
     def test_timezone_posix_dst_offset(self):
         # 2023-07-01 12:00 America/New_York = 16:00 UTC, EDT

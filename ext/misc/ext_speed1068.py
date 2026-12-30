@@ -177,6 +177,12 @@ def register(H):
                 signs = directions
             else:
                 return prev(it, a)
+        if cols and v.dtype.kind != "c" and comparison != "abs":
+            # Step 1090 seated the durable native row-sort in the
+            # core (_sortrows_numeric_order in mr.py); real input
+            # under 'auto'/'real' goes there, and this wrapper now
+            # only carries complex and ComparisonMethod 'abs'.
+            return prev(it, a)
         if not cols:
             order = np.arange(v.shape[0])
         else:
