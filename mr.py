@@ -10583,9 +10583,24 @@ def scalar(v):
     return float(a)
 
 
+def _index_oob(shape, dim, x):
+    """Detailed out-of-range index error: requested index, matrix
+    size and the selected dimension's length (daily user
+    simulation 2026-12-30, friction 9)."""
+    size = "×".join(str(d) for d in shape) if shape else "0"
+    return IndexError(
+        f"اندیس {int(x)} بیرون از محدوده است؛ "
+        f"اندازهٔ ماتریس {size} است و بعد "
+        f"انتخاب‌شده {dim} عنصر دارد")
+
 def friendly_error(e):
     msg = str(e)
     if isinstance(e, IndexError) or "out of bounds" in msg:
+        # A detailed Persian index message (size and requested
+        # index named at the raise site) passes through as is;
+        # only the bare internal marker gets the generic text.
+        if "اندیس" in msg:
+            return msg
         return "اندیس بیرون از محدودهٔ ماتریس است"
     if "matmul" in msg or "shapes" in msg or "broadcast" in msg \
             or "dimension" in msg:
@@ -13839,6 +13854,16 @@ class Interpreter:
                     "عملگر یکانی روی سلول‌آرایه کار نمی‌کند؛ "
                     "با cellfun روی خانه‌ها اعمالش کن")
             if isinstance(raw, StructArray):
+                # step 1204: append-only hook lists, consulted
+                # before the legacy single-assignment slot (which
+                # ext_compat333 overwrites without chaining, so a
+                # module sorting before it could never register a
+                # struct operator through the slot alone)
+                for _hook in globals().get(
+                        "_STRUCT_UNOP_HOOKS", ()):
+                    _out = _hook(node[1], raw)
+                    if _out is not None:
+                        return _out
                 _hook = globals().get("_SYS_UNOP_HOOK")
                 if _hook is not None:
                     _out = _hook(node[1], raw)
@@ -13897,8 +13922,15 @@ class Interpreter:
                     t = np.conj(t)
                 return GpuArray(np.array(t))
             if isinstance(raw, StructArray):
-                # step 497: fi structs transpose their data
-                # through the ext_compat497 hook (None = absent)
+                # step 1204: append-only hook list first (see
+                # the unop site); then step 497: fi structs
+                # transpose their data through the ext_compat497
+                # hook (None = absent)
+                for _hook in globals().get(
+                        "_STRUCT_TRANSPOSE_HOOKS", ()):
+                    _out = _hook(raw, kind == "ctranspose")
+                    if _out is not None:
+                        return _out
                 _hook = globals().get("_FIXED_TRANSPOSE_HOOK")
                 if _hook is not None:
                     _out = _hook(raw, kind == "ctranspose")
@@ -14530,8 +14562,14 @@ class Interpreter:
                 f"عملگر {op} روی سلول‌آرایه کار نمی‌کند؛ "
                 "با cellfun روی خانه‌ها اعمالش کن")
         if isinstance(lv, StructArray) or isinstance(rv, StructArray):
-            # step 333: dynamic-system structs carry algebra
-            # through the ext_compat333 hook (None = absent)
+            # step 1204: append-only hook list first (see the
+            # unop site); then step 333: dynamic-system structs
+            # carry algebra through the ext_compat333 hook
+            # (None = absent)
+            for _hook in globals().get("_STRUCT_BINOP_HOOKS", ()):
+                _out = _hook(op, lv, rv)
+                if _out is not None:
+                    return _out
             _hook = globals().get("_SYS_BINOP_HOOK")
             if _hook is not None:
                 _out = _hook(op, lv, rv)
@@ -16609,7 +16647,7 @@ class Interpreter:
             if not np.isfinite(x) or float(x) != int(x) or x < 1:
                 raise EvalError("اندیس باید عدد صحیح مثبت باشد")
             if x > dim and not allow_grow:
-                raise IndexError("index out of bounds")
+                raise _index_oob(shape, dim, x)
             out.append(int(x) - 1)
         return out
 
@@ -16765,7 +16803,7 @@ class Interpreter:
                         or x < 1:
                     raise EvalError("اندیس باید عدد صحیح مثبت باشد")
                 if dim is not None and x > dim and not allow_grow:
-                    raise IndexError("index out of bounds")
+                    raise _index_oob(shape, dim, x)
                 idx.append(int(x) - 1)  # 1-based -> 0-based
             out.append((np.asarray(idx, dtype=np.intp), v.shape))
         return out
