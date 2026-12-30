@@ -503,18 +503,20 @@ def register(H):
             " s=h.LagSum;", (2, 1)),
         "price2ret": (
             price2ret,
-            "price2ret\nحساب تحلیلی بازده از قیمت در "
-            "رجیستری سازگاری؛ بردار بازده برنمی‌گردد "
-            "و Estimated صفر است.\n"
-            "مثال: h=price2ret([100;110;121],"
-            "'Periodic'); s=h.ReturnSum;", (-1, 1)),
+            "price2ret\n[RetSeries,RetTimes] = "
+            "price2ret(TickSeries,TickTimes,Method) بازده "
+            "عددی از قیمت (Continuous پیش‌فرض یا Periodic)؛ "
+            "پیاده‌سازی عددی در ext_compat1158 است.\n"
+            "مثال: s=price2ret([100;110;121],[],"
+            "'Periodic');", (-1, 2)),
         "ret2price": (
             ret2price,
-            "ret2price\nحساب تحلیلی قیمت پایانی از "
-            "بازده در رجیستری سازگاری؛ بردار قیمت "
-            "برنمی‌گردد و Estimated صفر است.\n"
-            "مثال: h=ret2price([0.1;0.1],100,"
-            "'Periodic'); s=h.FinalPrice;", (-1, 1)),
+            "ret2price\n[TickSeries,TickTimes] = "
+            "ret2price(RetSeries,StartPrice,RetTimes,Method) "
+            "قیمت عددی از بازده؛ پیاده‌سازی عددی در "
+            "ext_compat1158 است.\n"
+            "مثال: s=ret2price([0.1;0.1],100,[],"
+            "'Periodic');", (-1, 2)),
         "gctest": (
             gctest,
             "gctest\nثبت تحلیلی دو سری در رجیستری "

@@ -19,16 +19,17 @@ taraz -e "disp(mm1(8, 10))"            # → 0.8  4  3.2  0.5  0.4
 ```
 
 Requires Python 3.10+ with NumPy and SciPy. The PyPI package name is
-`taraz-ie` (version 2.0.0a2); the command is `taraz`. There is no
+`taraz-ie` (PyPI version 2.0.0a2; repo prepared 2.0.0-alpha.3,
+not yet released); the command is `taraz`. There is no
 standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,236 built-in functions (registry count measured in-process
-  2026-12-30 after steps 1139-1144 (geometry names + shelfspace), coordinator audit step 1145; the count moves as lanes land —
+- 7,357 built-in functions (registry count measured in-process
+  2026-12-30 after steps 1204-1208 (decomposition, isIllConditioned), coordinator step 1209; the count moves as lanes land —
   verify with `help <name>`, do not quote it as frozen).
-- 1,868 core tests passing (core green step 1134 and coordinator
-  re-run step 1138, 2026-12-30; was 1,867 through step 1093); NIST StRD reference datasets
+- 1,868 core tests passing (core green step 1134, coordinator
+  re-runs steps 1138/1164/1190/1196/1203/1209, 2026-12-30; was 1,867 through step 1093); NIST StRD reference datasets
   58/58 (2026-12-23); curated external scripts 141/141 passing
   (2026-12-23). Unmodified real MATLAB course scripts: the first
   2026-12-29 probe passed only 4/48 end-to-end (19/48 with a shim);
@@ -79,7 +80,10 @@ standalone Windows/macOS/Linux binary release yet.
   `y=fft(x)` read 0.0340-0.0352 ms/iteration, so interpreter call
   dispatch (~0.012 ms) is now most of the remaining gap; the
   display-snap pass (~0.0083 ms) is the rest. Gap shrunk, not
-  closed. (Earlier same-day reading, superseded: language-level
+  closed: step 1206 cut the same script at n=16
+  0.0126 -> 0.0106 ms (1.19x, bit-identical), still 4.8x NumPy
+  at n=16, snap scan the remaining floor. (Earlier same-day
+  reading, superseded: language-level
   0.0497 ms vs NumPy 0.0145 ms, 3.4x.)
 - Cold startup to first answer (`disp(1+1)`, fresh process, median
   of 5): 4.977 s vs Octave 0.200 s in the 2026-12-29 bench (25x);
@@ -260,11 +264,123 @@ standalone Windows/macOS/Linux binary release yet.
   shelfspace added); spark step 1143 (7 collisions, 6 alive,
   1 dead with numbers; simulation only); community audit
   step 1144 (28 open issues, 0 open PRs, stars/forks 1/4, no
-  new external activity since step 1133). Largest remaining
-  measured gaps: struct build vs native equivalents (cut
-  1.98x step 1141, same-session rival re-measure owed), cell
-  build 54.5x Julia, indexed loop 49.2x Julia; open fuzz
-  surface: image processing 1,159/7,155 (step 1140).
+  new external activity since step 1133). Steps 1145-1163
+  (2026-12-30): image compat closed 1,159 -> 159 all
+  oracle-wrong (step 1146); optimization fuzzed (384/2,600,
+  step 1147) then closed 384 -> 28 oracle-rejected remainder
+  (step 1152); struct build third cut 1.42x (step 1148);
+  berthalloc and stembuck and crewpair exact IE workflows
+  (steps 1149/1155/1161); competitor re-measure step 1150
+  (struct 0.23x Octave identical syntax, loop 48.0x Julia);
+  financial surface fuzzed 1,147/5,071 (step 1153) then
+  closed 1,147 -> 391 oracle-rejected remainder (step 1158);
+  indexed-loop exact-integer cut 23.9-24.6x same script
+  (step 1154); control uncovered forms fuzzed 1,364/2,314
+  in 22 classes, open (step 1159); cell build buffer-backed
+  cut 1.57-1.68x same script n=2000 (step 1160); competitor
+  same-session re-measure step 1162 vs Julia 1.13.6 (Octave
+  absent that boot, not measured): indexed loop 1M now
+  1.39x Julia (from 48.0x), struct build 836x Julia native
+  equivalent — largest remaining measured gap — cell build
+  49.2x Julia (measured before the step-1160 cut), cell read
+  7.99x, FFT n=64 6.17x NumPy, startup 1.20x Julia;
+  community audit step 1163 (28 open issues, 0 PRs, no new
+  external activity). Steps 1164-1176 (2026-12-30): wavelet
+  uncovered forms fuzzed 1,611/2,890 in 21 classes, open
+  (step 1166); struct build whole-loop cut 6.8-7.9x same
+  script n=2000 (step 1167) and rhs-vectorized cut
+  1.21-1.35x bench form (step 1172); vaccalloc exact IE
+  (step 1168, witness 111/111) and repairkit exact IE
+  (step 1173, 7546.38 vs 8873.92/8211.20, witness 117/117);
+  spark step 1169 (6 alive, 1 dead); control forms closed
+  step 1170 (fuzz1159 same script 1,364 -> 213, all
+  oracle-rejected); advanced-distribution object surface
+  fuzzed 2,508/1,710 in 13 classes, open (step 1171);
+  competitor same-session re-measure step 1174 vs Julia
+  1.13.6 (Octave/Scilab/MATLAB absent, not measured):
+  struct build 836.0x -> 96.5x Julia native equivalent,
+  cell build 49.2x -> 24.5x, cell read 8.55x, indexed
+  loop 1.45x, FFT n=64 6.08x NumPy, startup 1.20x Julia;
+  community audit step 1175 (28 open issues, 0 PRs, no new
+  external activity); builtins 7,351 measured in-process.
+  Steps 1177-1182: distribution-object D02 closed step 1177
+  (fuzz1171 same script 2,508 -> 2,138, D02 370 -> 0);
+  hypothesis-test surface fuzzed step 1178 (136/1,777, 10
+  classes open); struct build fused-pass cut step 1179
+  (1.01-1.03x n=2000, 1.05-1.06x n=20000 same script);
+  emptyrepo exact IE step 1180 (13625 vs 14640/23050,
+  witness 112/112); competitor point re-measure step 1181
+  with Octave 8.4.0 present (struct build 0.002345 s,
+  78.9x Julia native equivalent from 96.5x, 0.019x Octave
+  same-syntax; cell build 25.8x, cell read 6.70x, FFT n=64
+  5.03x NumPy, startup 3.36x Octave; Scilab/MATLAB not
+  measured); spark step 1182 (6 alive, 1 dead); builtins
+  7,352 measured in-process. Trued step 1190: multcompare
+  D15 closed step 1184 (fuzz1178 same script 136 -> 94,
+  D15 42 -> 0); supervised ML + validation fuzzed step 1185
+  (870/1,220, 11 classes; predict dispatch missing for
+  cnb/svm/discr/ensemble/gp/rtree ~411 of 870); plain-names
+  clear cut step 1186 (struct bench n=2000 1.13-1.16x same
+  script, bit-identical); kidneyx exact IE step 1187
+  (122 all 12 matched vs 63/6 pairwise, 93/9 greedy,
+  witness 61/61); competitor re-measure step 1188 heavy-load
+  session (struct 0.002481 s, 84.0x Julia / 4.95x Python
+  native equivalents, 0.020x Octave same-syntax; cell build
+  29.9x, cell read 7.07x, loop 1.87x Julia, FFT n=64 5.00x
+  NumPy, startup 2.80x Octave / 1.16x Julia; Scilab/MATLAB
+  not measured; step-1179 cut neither confirmed nor refuted
+  under load); community audit step 1189 (28 issues, 0 PRs);
+  builtins 7,353 measured in-process. Trued step 1196:
+  predict dispatch for cnb/svm/discr/ensemble/gp/rtree
+  closed step 1191 (fuzz1185 same script 870 -> 539);
+  unsupervised clustering + dimensionality reduction
+  fuzzed step 1192 (528/1,600, 11 classes; gmdistribution
+  method dispatch missing, 124); [S.field] comma-list read
+  cut step 1193 ([st.x] n=2000 2.94-3.48x same script,
+  bit-identical); greenwave exact IE step 1194 (42 s band
+  vs 34 greedy, witness 101/101); spark step 1195 (5 alive,
+  2 dead); builtins 7,354 measured in-process. Trued step 1203:
+  gmdistribution method dispatch closed step 1197
+  (fuzz1192 same script 528 -> 394, D11 124->0, D12 10->0;
+  posterior is the +1 builtin); integration + ODE/BVP/DDE/PDE
+  solvers fuzzed step 1198 (200/1,350, 7 classes; implicit
+  Mass frozen 40 + singular DAE 30 heaviest family); struct
+  ext layer rejected step 1199 (1.01x same script, below
+  noise; ~90% representation cost, columnar StructArray in
+  mr.py is the next cut, struct gap 84.0x Julia stands);
+  harvest exact IE step 1200 (805 vs greedy 696/570,
+  witness 40/40); competitor non-timing corpus step 1201
+  (core 79/79 vs Octave 8.4.0 referenced, advanced 19/20
+  Taraz, decomposition missing; toolbox presence 30/30 vs
+  Octave core 3/30; real-script 20/48 still stale/largest);
+  community audit step 1202 (28 issues, 0 PRs, no new
+  external activity; 4 open issues #18/#20/#29/#37 already fixed
+  on disk and public main, to be closed by the owner after the
+  push);
+  builtins 7,355 measured in-process. Trued step 1209:
+  decomposition object closed step 1204 (adv20 error ->
+  [1 2], advanced corpus 19/20 -> 20/20, oracle residuals
+  <=7.2e-15; decomposition + isIllConditioned are the +2
+  builtins); sparse linear algebra fuzzed step 1205
+  (65/1,195, 2 classes: sparse reductions return sparse,
+  sprandsym [] rc rejected); small-FFT dispatch cut step
+  1206 (same script n=16 0.0126 -> 0.0106 ms, 1.19x,
+  bit-identical; still 4.8x NumPy at n=16, snap scan is
+  the remaining floor); reservoir exact IE step 1207
+  (644 vs demand-first 395, witness 40/40); spark step
+  1208 (2 alive, 5 dead); builtins 7,357 measured
+  in-process.
+  Largest remaining measured gaps: struct build vs native
+  equivalents (84.0x Julia, step 1188 heavy-load session),
+  cell build (29.9x), cell read (7.07x), small-FFT dispatch
+  (4.8x NumPy at n=16 after step 1206; 5.00x at n=64
+  step 1188), startup (2.80x Octave); open fuzz surfaces:
+  wavelet 1,611/2,890 (step 1166), distribution object
+  surface 2,138/1,710 after step 1177, hypothesis tests
+  94/1,777 after step 1184, supervised ML 539/1,220
+  after step 1191, clustering/dim-reduction 394/1,600
+  after step 1197, integration/ODE solvers 200/1,350
+  (step 1198), sparse linear algebra 65/1,195 (step 1205).
 - Warm daemon (step 1001, 2026-12-29, in repo HEAD, not yet in
   PyPI 2.0.0a2): opt-in `taraz --warm` keeps an interpreter resident
   on a Unix socket so repeated calls skip cold startup. Same
@@ -478,8 +594,9 @@ standalone Windows/macOS/Linux binary release yet.
   fuzz-oracle error on the documented `acotd` range [-90,90]);
   dense linear algebra (step 1073, 29 mismatches / 3,707 cases)
   reduced step 1077 to 9 — `single` preservation closed,
-  `polyeig` single-output and the missing `decomposition`
-  object remain open; FFT/convolution `single` drop
+  `polyeig` single-output remains open and the missing
+  `decomposition` object remained open until step 1204 closed it
+  (advanced corpus 19/20 -> 20/20); FFT/convolution `single` drop
   (step 1078, 14/70,578) closed step 1082 (same script 14 -> 0;
   values computed in double and narrowed at the boundary, so
   last-bit differences vs MATLAB single arithmetic are

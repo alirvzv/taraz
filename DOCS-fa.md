@@ -306,7 +306,7 @@ disp(t >= 0)
 
 ### پردازش تصویر
 
-`imread`، `imwrite`، `imfilter`، `rgb2gray`, `rgb2hsv`, `hsv2rgb`, `rgb2ycbcr`, `ycbcr2rgb`, `ind2rgb`, `mat2gray`, `im2double`, `im2uint8`, `graythresh`, `imbinarize`, `immse`, `psnr`, `strel`, `getnhood`, `imerode`, `imdilate`, `imopen`, `imclose`, `imtophat`, `imbothat`, `imfill`, `imclearborder`, `bwperim`, `bwareaopen`, `imregionalmax`, `imregionalmin`, `bwdist`, `bweuler`, `bwlabeln`, `bwconvhull`, `bwpropfilt`, `bwselect`, `labelmatrix`, `imreconstruct`, `imhmax`, `imhmin`, `imextendedmax`, `imextendedmin`, `imadd`, `imsubtract`, `immultiply`, `imdivide`, `imabsdiff`, `imlincomb`, `imcomplement`, `im2bw`, `stretchlim`, `bwareafilt`, `imcrop`, `imtranslate`, `imnoise`, `wiener2`, `entropy`, `stdfilt`, `rangefilt`, `imboxfilt`, `im2gray`, `gray2ind`, `ind2gray`, `label2rgb`, `rgb2lab`, `lab2rgb`, `rgb2xyz`, `xyz2rgb`, `rgb2ntsc`, `ntsc2rgb`, `rgb2ind`, `whitepoint`, `im2uint16`, `im2int16`, `im2single`, `im2logical`, `multithresh`, `imquantize`, `padarray`, `im2col`, `col2im`, `blockproc`, `nlfilter`, `colfilt`, `bestblk`, `watershed`, `imimposemin`, `bwboundaries`, `bwarea`, `bwskel`, `bwdistgeodesic`, `bwlookup`, `makelut`, `applylut`, `conndef`, `offsetstrel`, `bwfill`, `affine2d`, `projective2d`, `imref2d`, `imwarp`, `fitgeotrans`, `transformPointsForward`, `transformPointsInverse`, `invert`, `outputLimits`, `intrinsicToWorld`, `worldToIntrinsic`, `maketform`, `tformfwd`, `tforminv`, `imtransform`, `imgradientxy`, `entropyfilt`, `ordfilt2`, `modefilt`, `integralImage`, `integralBoxFilter`, `imguidedfilter`, `imbilatfilt`, `imdiffusefilt`, `imhistmatch`, `adaptthresh`, `deconvlucy`, `deconvwnr`, `deconvreg`, `edgetaper`, `psf2otf`, `otf2psf`, `hough`, `houghpeaks`, `houghlines`, `imfindcircles`, `corner`, `detectHarrisFeatures`, `detectMinEigenFeatures`, `detectFASTFeatures`, `extractFeatures`, `matchFeatures`
+`imread`، `imwrite`، `imfilter`، `rgb2gray`, `rgb2hsv`, `hsv2rgb`, `rgb2ycbcr`, `ycbcr2rgb`, `ind2rgb`, `mat2gray`, `im2double`, `im2uint8`, `graythresh`, `imbinarize`, `immse`, `psnr`, `strel`, `getnhood`, `imerode`, `imdilate`, `imopen`, `imclose`, `imtophat`, `imbothat`, `imfill`, `imclearborder`, `bwperim`, `bwareaopen`, `imregionalmax`, `imregionalmin`, `bwdist`, `bweuler`, `bwlabeln`, `bwconvhull`, `bwpropfilt`, `bwselect`, `labelmatrix`, `imreconstruct`, `imhmax`, `imhmin`, `imextendedmax`, `imextendedmin`, `imadd`, `imsubtract`, `immultiply`, `imdivide`, `imabsdiff`, `imlincomb`, `imcomplement`, `im2bw`, `stretchlim`, `bwareafilt`, `imcrop`, `imtranslate`, `imnoise`, `wiener2`, `entropy`, `stdfilt`, `rangefilt`, `imboxfilt`, `im2gray`, `gray2ind`, `ind2gray`, `label2rgb`, `rgb2lab`, `lab2rgb`, `rgb2xyz`, `xyz2rgb`, `rgb2ntsc`, `ntsc2rgb`, `rgb2ind`, `whitepoint`, `im2uint16`, `im2int16`, `im2single`, `im2logical`, `multithresh`, `imquantize`, `padarray`, `im2col`, `col2im`, `blockproc`, `nlfilter`, `colfilt`, `bestblk`, `watershed`, `imimposemin`, `bwboundaries`, `bwarea`, `bwskel`, `bwdistgeodesic`, `bwlookup`, `makelut`, `applylut`, `conndef`, `offsetstrel`, `bwfill`, `affine2d`, `projective2d`, `imref2d`, `imwarp`, `fitgeotrans`, `transformPointsForward`, `transformPointsInverse`, `invert`, `outputLimits`, `intrinsicToWorld`, `worldToIntrinsic`, `maketform`, `tformfwd`, `tforminv`, `imtransform`, `imgradientxy`, `entropyfilt`, `ordfilt2`, `modefilt`, `integralImage`, `integralBoxFilter`, `imguidedfilter`, `imbilatfilt`, `imdiffusefilt`, `imhistmatch`, `adaptthresh`, `deconvlucy`, `deconvwnr`, `deconvreg`, `edgetaper`, `psf2otf`, `otf2psf`, `hough`, `houghpeaks`, `houghlines`, `imfindcircles`, `corner`, `detectHarrisFeatures`, `detectMinEigenFeatures`, `detectFASTFeatures`, `extractFeatures`, `matchFeatures`، `berthalloc`، `bwmorph`، `bwmorph3`، `bwpack`، `bwunpack`، `phantom`، `superpixels`، `imhistmatchn`، `localtonemap`، `imlocalbrighten`، `imreducehaze`، `imnlmfilt`، `deconvblind`، `imfuse`، `impyramid`، `imresize3`، `imrotate3`، `radon`، `iradon`، `graydist`، `getneighbors`، `getsequence`، `decompose`، `reflect`، `multissim`، `imfindlines`، `lazysnapping`، `imshowpair`، `imregister`، `imregtform`، `estimateGeometricTransform2D`، `centerCropWindow2d`، `randomAffine2d`
 
 ### آمار و احتمال
 
@@ -398,7 +398,7 @@ disp(t >= 0)
 `bridges`، `busdaycount`، `buttord`، `bwconncomp`، `bwlabel`، `c2d`، `cheb1ord`، `cholupdate`
 `circumcenter`، `clusterGMM`، `compan`، `condeig`، `confusionmat`، `convhulln`، `coxph`، `cpsd`
 `crossval`، `ctrb`، `cvTest`، `cvTraining`، `cvpartition`، `d2c`، `daglongestpath`، `damp`
-`dbscan`، `dcgain`، `deasbm`، `decimate`، `delaunayTriangulation`، `delayinspect`، `disjointPaths`، `distancecorr`
+`dbscan`، `dcgain`، `deasbm`، `decomposition`، `decimate`، `delaunayTriangulation`، `delayinspect`، `disjointPaths`، `distancecorr`
 `dlqr`، `edge`، `ellip`، `ellipord`، `emsrb`، `envelope`، `eomdate`، `estim`
 `extractAfter`، `extractBefore`، `extractBetween`، `facilityloc`، `fairshare`، `fitcdiscr`، `fitcensemble`، `fitcgp`
 `fitcnb`، `fitcsvm`، `fitgmdist`، `fitnet`، `fitrlinear`، `fitrtree`، `flowshopexact`، `floydwarshall`
@@ -406,12 +406,12 @@ disp(t >= 0)
 `gsvd`، `gunzip`، `gzip`، `hankel`، `harmonicCentrality`، `hdbscan`، `hilbert`، `histcounts2`
 `histeq`، `hits`، `hmac`، `ichol`، `imadjust`، `imgaussfilt`، `imhist`، `impvol`
 `imsharpen`، `inconvexhull`، `initial`، `innerjoin`، `inpolygon`، `insertAfter`، `insertBefore`، `invfreqz`
-`isdag`، `isstable`، `jbtest`، `kalmanfilter`، `kalmd`، `kaplanmeier`، `katzCentrality`، `kernelpca`
+`isIllConditioned`، `isdag`، `isstable`، `jbtest`، `kalmanfilter`، `kalmd`، `kaplanmeier`، `katzCentrality`، `kernelpca`
 `kshortestpaths`، `lanczosresize`، `lassoglm`، `levinson`، `lpc`، `lqg`، `lsqr`، `maxsharpe`
 `maxspantree`، `mcusum`، `medfilt2`، `metropolis`، `mfcc`، `minboundcircle`، `minvar`، `mirr`
 `mnrfit`، `mscohere`، `mvaclosed`، `nichols`، `null`، `obsv`، `ordeig`، `ordschur`، `orth`، `outerjoin`
 `pad`، `paretofront`، `partialcorr`، `partialcorri`، `particleswarm`، `patternsearch`، `payback`، `pbkdf2`، `pdfGMM`
-`perfcurve`، `pidtune`، `pivot`، `pointLocation`، `polyeig`، `posteriorGMM`، `predictDiscr`، `predictEnsemble`
+`perfcurve`، `pidtune`، `pivot`، `pointLocation`، `polyeig`، `posterior`، `posteriorGMM`، `predictDiscr`، `predictEnsemble`
 `predictGP`، `predictNB`، `predictNet`، `predictRTree`، `predictSVM`، `preemptqueue`، `pyulear`، `pzmap`
 `qrupdate`، `quadgk`، `qz`، `rcond`، `reachability`، `redundalloc`، `regionprops`، `reverse`، `riskparity`، `rlocus`
 `robustdesign`، `secondmst`، `sha512`، `sosfilt`، `spectralcluster`، `step`، `stft`، `stoerWagner`
@@ -1114,3 +1114,88 @@ disp(t >= 0)
 `shipconsol` — [loads, trucks, total, info] = shipconsol(orders, params) تجمیع محموله و اعزام دقیق
 `carseq` — [seq, cost, info] = carseq(models, weights) توالی‌سازی دقیق خط مونتاژ مدل‌مخلوط
 `shelfspace` — [alloc, profit, info] = shelfspace(products, shelf) تخصیص دقیق فضای قفسهٔ خرده‌فروشی با آستانهٔ دیده‌شدن
+`stembuck` — [cuts, value, info] = stembuck(diameter, products, defect) برش بهینهٔ تنهٔ درخت با برنامه‌ریزی پویا؛ نمونهٔ درسی در `samples/ie-course/stembuck1155.m`
+`crewpair` — [plan, cost, npair] = crewpair(legs, params) جفت‌سازی دقیق خدمهٔ پرواز با DP زیرمجموعه؛ نمونهٔ درسی در `samples/ie-course/crewpair1161.m`
+`vaccalloc` — [alloc, benefit, used] = vaccalloc(regions, params)
+`repairkit` — [stock, cost, wused, vused] = repairkit(parts, caps)
+`emptyrepo` — [cost, leased, moved, leftover, lease, moves] = emptyrepo(supply, demand, laneCost, laneCap, params) بازموقعیت‌دهی دقیق کانتینر خالی؛ نمونهٔ درسی در `samples/ie-course/emptyrepo1180.m`
+`kidneyx` — تبادل دقیق کلیه با بسته‌بندی چرخه (DP زیرمجموعه)؛ نمونهٔ درسی در `samples/ie-course/kidneyx1187.m`
+`greenwave` — موج سبز دقیق دوطرفهٔ شریانی (هماهنگی آفست چراغ‌ها به سبک MAXBAND، شاخه‌وکران دقیق)
+`prob2struct` — problem = prob2struct(prob) ساختار حل‌گر مسئلهٔ مسئله‌محور؛ [x,fval] = fmincon(problem)
+`optimconstr` — cons = optimconstr(m,n) آرایهٔ قید مسئله‌محور خالی (OptimizationConstraint)
+`rsindex` — RSI = rsindex(Data,WindowSize) شاخص قدرت نسبی وایلدر (پیش‌فرض ۱۴)
+`macd` — [MACDLine,SignalLine,MACDHist] = macd(Data,ShortPeriod,LongPeriod,SignalPeriod)
+`bollinger` — [Mid,Upper,Lower] = bollinger(Data,WindowSize,NumStd) باندهای بولینگر
+`stochosc` — [PercentK,PercentD] = stochosc(High,Low,Close,WindowSize) نوسان‌ساز تصادفی
+`willpctr` — PercentR = willpctr(High,Low,Close,WindowSize) ویلیامز %R
+`negvolidx` — Index = negvolidx(Close,Volume) شاخص حجم منفی
+`posvolidx` — Index = posvolidx(Close,Volume) شاخص حجم مثبت
+`onbalvol` — OBV = onbalvol(Close,Volume) حجم متوازن
+`chaikosc` — Oscillator = chaikosc(High,Low,Close,Volume,ShortPeriod,LongPeriod) نوسان‌ساز چایکین
+`chaikvolat` — Volatility = chaikvolat(High,Low,WindowSize,RateOfChange) نوسان چایکین
+`tsaccel` — Acceleration = tsaccel(Data,WindowSize) شتاب سری زمانی
+`tsmom` — Momentum = tsmom(Data,WindowSize) مومنتوم سری زمانی
+`williamsad` — AD = williamsad(High,Low,Close) انباشت/توزیع ویلیامز
+`hhigh` — HighestHigh = hhigh(High,WindowSize) بیشینهٔ غلتان
+`llow` — LowestLow = llow(Low,WindowSize) کمینهٔ غلتان
+`medprice` — MedianPrice = medprice(High,Low) قیمت میانی
+`typprice` — TypicalPrice = typprice(High,Low,Close) قیمت نمونه‌ای
+`tpvi` — TPVI = tpvi(Close,Volume,WindowSize) شاخص حجم تیک
+`trix` — TRIX = trix(Data,WindowSize) میانگین متحرک سه‌گانهٔ نمایی
+`adline` — ADLine = adline(High,Low,Close,Volume) خط انباشت/توزیع
+`adosc` — Oscillator = adosc(High,Low,Close,Volume,ShortPeriod,LongPeriod) نوسان‌ساز انباشت/توزیع
+`aroon` — [AroonUp,AroonDown] = aroon(High,Low,WindowSize) شاخص آرون
+`diridx` — [ADX,PDI,MDI] = diridx(High,Low,Close,WindowSize) شاخص جهت‌دار
+`dirmov` — [PDI,MDI] = dirmov(High,Low,Close,WindowSize) حرکت جهت‌دار
+`zbtprice` — [ZeroRates,CurveDates] = zbtprice(BondData,Settle,Compounding,Basis) بوت‌استرپ منحنی صفر از قیمت اوراق
+`zbtyield` — [ZeroRates,CurveDates] = zbtyield(BondData,Settle,Compounding,Basis) بوت‌استرپ منحنی صفر از بازده اوراق
+`zero2disc` — DiscRates = zero2disc(ZeroData,Settle,Compounding,Basis) نرخ صفر به تنزیل
+`disc2zero` — ZeroRates = disc2zero(DiscData,Settle,Compounding,Basis) تنزیل به نرخ صفر
+`zero2fwd` — ForwardRates = zero2fwd(ZeroData,Settle,Compounding,Basis) نرخ صفر به آتی
+`fwd2zero` — ZeroRates = fwd2zero(ForwardData,Settle,Compounding,Basis) نرخ آتی به صفر
+`zero2pyld` — ParYields = zero2pyld(ZeroData,Settle,Compounding,Basis) نرخ صفر به بازده هم‌ارز
+`pyld2zero` — ZeroRates = pyld2zero(ParYieldData,Settle,Compounding,Basis) بازده هم‌ارز به نرخ صفر
+`tbl2bond` — BondData = tbl2bond(TBillData,Settle,Compounding,Basis) اسناد خزانه به دادهٔ اوراق
+`tr2bonds` — BondData = tr2bonds(TreasuryData,Settle,Compounding,Basis) دادهٔ خزانه به دادهٔ اوراق
+`optstockbycrr` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`optstockbybks` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`optstockbylr` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`optstockbyrgw` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`optstockbytt` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`optstockbyfd` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`optstockbysensbyfd` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`asianbyls` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`asianbybks` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`barrierbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`lookbackbybks` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`spreadbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`swapbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`capbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`floorbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`bondbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`swaptionbybks` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`instoptstock` — ابزار/قیمت‌گذاری مشتقهٔ نرخ بهره و سهام؛ صورت عددی در یادداشت گام ۱۱۵۸ مستند است
+`eurprice` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`amprice` — قیمت‌گذاری درختی/اگزوتیک مشتقه؛ هستهٔ عددی (Price,Strike,Rate,Time,Volatility,OptClass) و مشخصات RateSpec/StockSpec/OptSpec پذیرفته است
+`iopzmap` — iopzmap(sys) قطب و صفر هر کانال ورودی/خروجی را رسم می‌کند (رندر متنی تراز).
+`pzplot` — pzplot(sys) نمودار قطب-صفر را رسم می‌کند (رندر متنی تراز).
+`rlocusplot` — rlocusplot(sys) مکان ریشه‌ها را رسم می‌کند (رندر متنی تراز).
+`stepplot` — stepplot(sys[,t]) پاسخ پله را رسم می‌کند (رندر متنی تراز).
+`impulseplot` — impulseplot(sys[,t]) پاسخ ضربه را رسم می‌کند (رندر متنی تراز).
+`initialplot` — initialplot(sys,x0) پاسخ حالت اولیه را رسم می‌کند (رندر متنی تراز).
+`lsimplot` — lsimplot(sys,u,t) پاسخ ورودی دلخواه را رسم می‌کند (رندر متنی تراز).
+`bodeplot` — bodeplot(sys[,w]) اندازه و فاز بود را در دو زیرنمودار رسم می‌کند (رندر متنی تراز).
+`nyquistplot` — nyquistplot(sys) نمودار نایکویست را رسم می‌کند (رندر متنی تراز).
+`nicholsplot` — nicholsplot(sys) نمودار نیکولز را رسم می‌کند (رندر متنی تراز).
+`sigmaplot` — sigmaplot(sys) مقدارهای تکین را رسم می‌کند (رندر متنی تراز).
+`marginplot` — marginplot(sys) بود را با حاشیه‌های بهره و فاز رسم می‌کند (رندر متنی تراز).
+`pidtuneOptions` — opt = pidtuneOptions('PhaseMargin',60,'DesignFocus','balanced','NumUnstablePoles',0) گزینه‌های pidtune است.
+`TuningGoal` — TuningGoal('Gain',input,output,maxgain) و هدف‌های هم‌خانواده برای systune؛ در تراز ساختار هدف برمی‌گرداند.
+`hinfstruct` — [CL,gamma,info] = hinfstruct(CL0) تنظیم ساخت‌یافته؛ در تراز بر systune تکیه دارد و gamma نرم H-infinity حلقهٔ تنظیم‌شده است.
+`usample` — [samples,values] = usample(sys,N) نمونه‌های تصادفی سامانهٔ نامطمئن در بازهٔ بلوک‌ها است.
+`usubs` — usubs(sys,'a',value,...) جایگذاری مقدار بلوک نامطمئن است؛ بلوک‌های باقی‌مانده نامطمئن می‌مانند.
+`ucover` — [Usys,Info] = ucover(Parray,Pnom,orderWt,type) پوشش عدم‌قطعیت ضربی یا جمعی آرایهٔ مدل حول مدل نامی است (SISO).
+`getNominal` — getNominal(sys) مدل نامی سامانهٔ نامطمئن است.
+`getUncertainty` — getUncertainty(sys) ساختار بلوک‌های نامطمئن است.
+`balancmr` — [rsys,redinfo] = balancmr(sys,order) برش متوازن با کران خطای 2*sum مقدارهای تکین حذف‌شده است.
+`dlqe` — [M,P,Z,E] = dlqe(A,G,C,Q,R[,S]) برآوردگر کالمن گسسته است؛ G تهی یعنی همانی.
