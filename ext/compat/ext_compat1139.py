@@ -1255,33 +1255,315 @@ def register(H):
                     rings.append(P[loop])
         return make_polyshape(rings)
 
+    # ---- polybuffer: points/lines/JointType (step 1324, closing
+    # fuzz1314 D01/D02; documented MathWorks forms) ----
+    def _disk_ring(c, r, n=128):
+        ang = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        return np.asarray(c, float) + r * np.column_stack(
+            [np.cos(ang), np.sin(ang)])
+
+    def _merge_faces(rings):
+        """boolean_rings returns arrangement faces (a lens union
+        comes back as 3 touching faces); MATLAB polyshape merges
+        them into one region.  Cancel directed edges shared by
+        two faces and walk what remains."""
+        if len(rings) <= 1:
+            return rings
+        pts = {}
+        net = {}
+
+        def key(p):
+            k = (round(float(p[0]), 9), round(float(p[1]), 9))
+            pts.setdefault(k, np.asarray(p, float))
+            return k
+
+        for ring in rings:
+            ring = np.asarray(ring, float)
+            for i in range(len(ring)):
+                a = key(ring[i])
+                b = key(ring[(i + 1) % len(ring)])
+                if a == b:
+                    continue
+                if net.get((b, a), 0) > 0:
+                    net[(b, a)] -= 1
+                    if net[(b, a)] == 0:
+                        del net[(b, a)]
+                else:
+                    net[(a, b)] = net.get((a, b), 0) + 1
+        outgoing = {}
+        for (a, b), c in net.items():
+            outgoing.setdefault(a, []).extend([b] * c)
+        out = []
+        while outgoing:
+            start = next(iter(outgoing))
+            ring = [start]
+            prev, cur = None, start
+            while True:
+                nbrs = outgoing.get(cur, [])
+                if not nbrs:
+                    break
+                if prev is None or len(nbrs) == 1:
+                    nxt = nbrs[0]
+                else:
+                    # keep the face on the left: outgoing edge
+                    # just clockwise from the reverse direction
+                    rev = math.atan2(pts[prev][1] - pts[cur][1],
+                                     pts[prev][0] - pts[cur][0])
+                    def cw_gap(b):
+                        ang = math.atan2(pts[b][1] - pts[cur][1],
+                                         pts[b][0] - pts[cur][0])
+                        return (rev - ang) % (2 * np.pi)
+                    nxt = min(nbrs, key=lambda b: cw_gap(b)
+                              if cw_gap(b) > 1e-12 else 2 * np.pi)
+                nbrs.remove(nxt)
+                if not nbrs:
+                    del outgoing[cur]
+                prev, cur = cur, nxt
+                if cur == start:
+                    break
+                ring.append(cur)
+                if len(ring) > len(pts) + 2:
+                    break
+            if len(ring) >= 3 and cur == start:
+                r = np.array([pts[k] for k in ring])
+                if abs(signed_area(r)) > 0:
+                    out.append(r)
+        return out if out else rings
+
+    def _union_all(rings):
+        merged = []
+        for ring in rings:
+            if len(ring) < 3:
+                continue
+            merged = [ring] if not merged else _merge_faces(
+                boolean_rings(merged, [ring], "union"))
+        return merged
+
+    def _capsule_ring(a, b, r, steps=64):
+        a = np.asarray(a, float)
+        b = np.asarray(b, float)
+        u = b - a
+        L = float(np.linalg.norm(u))
+        if L == 0:
+            return _disk_ring(a, r)
+        u = u / L
+        n = np.array([-u[1], u[0]])
+        base = math.atan2(n[1], n[0])
+        pts = []
+        for k in range(steps + 1):  # arc around b, n -> -n via u
+            ang = base - np.pi * k / steps
+            pts.append(b + r * np.array([np.cos(ang),
+                                         np.sin(ang)]))
+        for k in range(1, steps + 1):  # arc around a, -n -> n
+            ang = base - np.pi - np.pi * k / steps
+            pts.append(a + r * np.array([np.cos(ang),
+                                         np.sin(ang)]))
+        return np.array(pts)
+
+    def _joint_pts(v, n1, n2, dist, jt, lim, d1=None, d2=None):
+        """Outer join point(s) at vertex v for offset normals
+        n1/n2 (unit, solid-expanding side) and travel directions
+        d1/d2.  Miter point is the offset-line intersection,
+        truncated where it would exceed lim*|dist| from v
+        (documented MiterLimit, default 3); square join extends
+        each offset end by dist along its segment, squaring off
+        the corner (full expanded corner at a right angle)."""
+        if jt == "square":
+            return [v + dist * n1 + dist * d1,
+                    v + dist * n2 - dist * d2]
+        denom = 1.0 + float(n1 @ n2)
+        if abs(denom) < 1e-14:
+            return [v + dist * n2]
+        m = v + dist * (n1 + n2) / denom
+        if np.linalg.norm(m - v) <= lim * abs(dist):
+            return [m]
+        out = []
+        for p in (v + dist * n1, v + dist * n2):
+            seg = m - p
+            # |p + t*seg - v| = lim*|dist|, root in [0,1]
+            qa = float(seg @ seg)
+            qb = 2 * float((p - v) @ seg)
+            qc = float((p - v) @ (p - v)) - (lim * dist) ** 2
+            disc = qb * qb - 4 * qa * qc
+            t = 1.0
+            if qa > 0 and disc >= 0:
+                t = min(1.0, max(0.0,
+                                 (-qb + math.sqrt(disc))
+                                 / (2 * qa)))
+            out.append(p + t * seg)
+        return out
+
+    def _offset_ring_joint(ring, dist, jt, lim):
+        n = len(ring)
+        out = []
+        for i in range(n):
+            prev, cur, nxt = ring[i - 1], ring[i], \
+                ring[(i + 1) % n]
+            d1 = cur - prev
+            d2 = nxt - cur
+            d1 = d1 / np.linalg.norm(d1)
+            d2 = d2 / np.linalg.norm(d2)
+            n1 = np.array([d1[1], -d1[0]])
+            n2 = np.array([d2[1], -d2[0]])
+            p1, p2 = cur + dist * n1, cur + dist * n2
+            cross = d1[0] * d2[1] - d1[1] * d2[0]
+            if cross * dist > 1e-14:
+                # expanding corner: joint treatment applies
+                if jt == "round":
+                    a1 = math.atan2(n1[1], n1[0])
+                    a2 = math.atan2(n2[1], n2[0])
+                    sweep = (a2 - a1) % (2 * np.pi) \
+                        if dist > 0 else -((a1 - a2)
+                                           % (2 * np.pi))
+                    steps = max(2, int(abs(sweep)
+                                       / (np.pi / 32)) + 1)
+                    for k in range(steps + 1):
+                        ang = a1 + sweep * k / steps
+                        out.append(cur + dist * np.array(
+                            [np.cos(ang), np.sin(ang)]))
+                else:
+                    out.append(p1)
+                    out.extend(_joint_pts(cur, n1, n2, dist,
+                                          jt, lim, d1, d2))
+                    out.append(p2)
+            elif abs(cross) < 1e-14:
+                out.append(p2)
+            else:
+                # contracting corner: intersect offset lines
+                A = np.column_stack([d1, -d2])
+                try:
+                    t = np.linalg.solve(A, p2 - p1)
+                    out.append(p1 + t[0] * d1)
+                except np.linalg.LinAlgError:
+                    out.append(p2)
+        dedup = []
+        for p in out:
+            if not dedup or np.linalg.norm(p - dedup[-1]) > 0:
+                dedup.append(p)
+        if len(dedup) > 1 and np.linalg.norm(
+                dedup[0] - dedup[-1]) == 0:
+            dedup.pop()
+        return np.array(dedup)
+
+    def _joint_opts(rest):
+        opts = parse_name_value("polybuffer", list(rest),
+                                ["JointType", "MiterLimit"])
+        jt = "round"
+        if "JointType" in opts:
+            t = text_of(opts["JointType"])
+            if t is None or t.strip().lower() not in (
+                    "round", "square", "miter"):
+                err("polybuffer",
+                    "JointType یکی از 'round' و 'square' و "
+                    "'miter' است")
+            jt = t.strip().lower()
+        lim = 3.0
+        if "MiterLimit" in opts:
+            lim = scalar_of("polybuffer", opts["MiterLimit"],
+                            "MiterLimit")
+            if lim < 2:
+                err("polybuffer",
+                    "MiterLimit دست‌کم 2 است")
+        return jt, lim
+
     def h_polybuffer(it, args, requested):
-        # polybuffer(P,d): buffer around points (MathWorks);
-        # polyshape and (x,y,d) forms delegate to their owners
-        if len(args) >= 2 and not is_poly(args[0]) \
-                and text_of(args[0]) is None \
+        # Documented forms (MathWorks): polybuffer(pgon,d[,...]),
+        # polybuffer(P,'points',d), polybuffer(P,'lines',d[,...])
+        # with 'JointType' round/square/miter and 'MiterLimit'.
+        # Plain polyshape and (x,y,d) forms delegate to owners.
+        if is_poly(args[0]):
+            if len(args) == 2:
+                return None
+            jt, lim = _joint_opts(args[2:])
+            dist = scalar_of("polybuffer", args[1], "d")
+            rings = poly_rings(args[0], "polybuffer")
+            if not rings:
+                err("polybuffer", "polyshape ناتهی می‌خواهد")
+            if dist == 0:
+                return make_polyshape(rings)
+            return make_polyshape(
+                [_offset_ring_joint(r, dist, jt, lim)
+                 for r in rings])
+        if len(args) >= 2 and text_of(args[0]) is None \
                 and not isinstance(args[0], (StructArray,
                                              CellArray)):
-            P = numeric("polybuffer", args[0], "P")
-            d = numeric("polybuffer", args[1], "d")
-            if P.ndim == 2 and P.shape[1] == 2 and d.size == 1:
-                dist = float(d.ravel()[0])
+            kind = text_of(args[1]) if len(args) >= 3 else None
+            if kind is not None:
+                kind = kind.strip().lower()
+                if kind not in ("points", "lines"):
+                    err("polybuffer",
+                        "صورت دوم یکی از 'points' و 'lines' است")
+                P = numeric("polybuffer", args[0], "P")
+                if P.ndim != 2 or P.shape[1] != 2:
+                    err("polybuffer", "P ماتریس دو ستونی است")
+                dist = scalar_of("polybuffer", args[2], "d")
                 if dist < 0:
                     err("polybuffer",
-                        "فاصلهٔ بافر نقطه‌ها نامنفی است")
+                        "فاصلهٔ بافر نقطه و خط نامنفی است")
+                if kind == "points":
+                    if len(args) != 3:
+                        err("polybuffer",
+                            "polybuffer(P,'points',d) می‌خواهد")
+                    if dist == 0 or len(P) == 0:
+                        return make_polyshape([])
+                    return make_polyshape(_union_all(
+                        [_disk_ring(c, dist) for c in P
+                         if np.all(np.isfinite(c))]))
+                jt, lim = _joint_opts(args[3:])
                 if dist == 0 or len(P) == 0:
                     return make_polyshape([])
-                n = 128
-                ang = np.linspace(0, 2 * np.pi, n,
-                                  endpoint=False)
-                unit = np.column_stack([np.cos(ang),
-                                        np.sin(ang)])
-                rings = [c + dist * unit for c in P]
-                merged = [rings[0]]
-                for ring in rings[1:]:
-                    merged = boolean_rings(merged, [ring],
-                                           "union")
-                return make_polyshape(merged)
+                # NaN rows separate independent polylines
+                chains, cur = [], []
+                for row_ in list(P) + [[np.nan, np.nan]]:
+                    if np.any(np.isnan(row_)):
+                        if cur:
+                            chains.append(np.array(cur))
+                            cur = []
+                    else:
+                        cur.append(row_)
+                rings = []
+                for chain in chains:
+                    if len(chain) == 1:
+                        rings.append(_disk_ring(chain[0], dist))
+                        continue
+                    for a, b in zip(chain[:-1], chain[1:]):
+                        rings.append(_capsule_ring(a, b, dist))
+                    if jt in ("miter", "square"):
+                        for i in range(1, len(chain) - 1):
+                            v = chain[i]
+                            d1 = v - chain[i - 1]
+                            d2 = chain[i + 1] - v
+                            if np.linalg.norm(d1) == 0 or \
+                                    np.linalg.norm(d2) == 0:
+                                continue
+                            d1 = d1 / np.linalg.norm(d1)
+                            d2 = d2 / np.linalg.norm(d2)
+                            cross = d1[0] * d2[1] - d1[1] * d2[0]
+                            if abs(cross) < 1e-14:
+                                continue
+                            s = 1.0 if cross > 0 else -1.0
+                            n1 = s * np.array([d1[1], -d1[0]])
+                            n2 = s * np.array([d2[1], -d2[0]])
+                            pts = _joint_pts(v, n1, n2, dist,
+                                             jt, lim, d1, d2)
+                            rings.append(np.array(
+                                [v + dist * n1] + list(pts)
+                                + [v + dist * n2]))
+                return make_polyshape(_union_all(rings))
+            if len(args) == 2:
+                # legacy local form polybuffer(P,d): points
+                P = numeric("polybuffer", args[0], "P")
+                d = numeric("polybuffer", args[1], "d")
+                if P.ndim == 2 and P.shape[1] == 2 \
+                        and d.size == 1:
+                    dist = float(d.ravel()[0])
+                    if dist < 0:
+                        err("polybuffer",
+                            "فاصلهٔ بافر نقطه‌ها نامنفی است")
+                    if dist == 0 or len(P) == 0:
+                        return make_polyshape([])
+                    return make_polyshape(_union_all(
+                        [_disk_ring(c, dist) for c in P]))
         return None
 
     def fn_sortboundaries(it, args):
@@ -1564,12 +1846,64 @@ def register(H):
             opts[match[0]] = args[i + 1]
         return opts
 
+    def is_handle(v):
+        return type(v).__name__ == "FunctionHandle"
+
+    def custom_dist(it, name, handle, Y, X):
+        """Documented custom distance: distfun(XI,XJ) with XI
+        1-by-n and XJ m-by-n returning an m-by-1 distance vector
+        (step 1324, closing fuzz1314 D05)."""
+        D = np.zeros((len(Y), len(X)))
+        for i, q in enumerate(Y):
+            try:
+                out = it.call_handle(
+                    handle,
+                    [np.asarray(q, float).reshape(1, -1),
+                     np.asarray(X, float)], 1)
+            except EvalError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                err(name, f"تابع فاصله خطا داد: {e}")
+            v = np.asarray(getattr(out, "data", out))
+            if v.dtype == object or np.iscomplexobj(v):
+                err(name, "تابع فاصله بردار m×1 برمی‌گرداند")
+            if v.size == len(X):
+                D[i] = np.asarray(v, float).ravel()
+            elif v.size == 1 and len(X) > 1:
+                # scalar-returning handle: pair form
+                # distfun(xi,xj) per observation (fuzz1314 D05
+                # pinned this spelling)
+                for j in range(len(X)):
+                    try:
+                        out = it.call_handle(
+                            handle,
+                            [np.asarray(q, float).reshape(1, -1),
+                             np.asarray(X[j], float)
+                             .reshape(1, -1)], 1)
+                    except EvalError:
+                        raise
+                    except Exception as e:  # noqa: BLE001
+                        err(name, f"تابع فاصله خطا داد: {e}")
+                    w = np.asarray(getattr(out, "data", out))
+                    if w.dtype == object or np.iscomplexobj(w) \
+                            or w.size != 1:
+                        err(name,
+                            "تابع فاصله اسکالر یا بردار m×1 "
+                            "برمی‌گرداند")
+                    D[i, j] = float(np.asarray(w, float)
+                                    .ravel()[0])
+            else:
+                err(name, "تابع فاصله بردار m×1 برمی‌گرداند")
+        return D
+
     def metric_of(name, opts, default="euclidean"):
         metric = default
         if "Distance" in opts:
+            if is_handle(opts["Distance"]):
+                return opts["Distance"]  # custom distance handle
             t = text_of(opts["Distance"])
             if t is None:
-                return None  # function handle: delegate
+                err(name, "Distance رشته یا هندل تابع است")
             metric = t.strip().lower()
             if metric not in _METRICS:
                 err(name, f"Distance یکی از "
@@ -1589,8 +1923,6 @@ def register(H):
             ["Distance", "NSMethod", "BucketSize", "P", "Cov",
              "Scale"])
         metric = metric_of("createns", opts)
-        if metric is None:
-            err("createns", "Distance رشته است")
         nsmethod = "kdtree"
         if "NSMethod" in opts:
             t = text_of(opts["NSMethod"])
@@ -1671,10 +2003,7 @@ def register(H):
             err("knnsearch",
                 "شمار ستون‌های X و Y یکی باشد")
         if "Distance" in opts:
-            m = metric_of("knnsearch", opts, metric)
-            if m is None:
-                return None  # function handle: delegate
-            metric = m
+            metric = metric_of("knnsearch", opts, metric)
             extra = None
         if "P" in opts:
             if metric != "minkowski":
@@ -1707,7 +2036,9 @@ def register(H):
         sort_indices = logical_of(
             "knnsearch", opts["SortIndices"], "SortIndices") \
             if "SortIndices" in opts else True
-        D = pair_dist("knnsearch", Y, X, metric, p, extra)
+        D = custom_dist(it, "knnsearch", metric, Y, X) \
+            if is_handle(metric) else \
+            pair_dist("knnsearch", Y, X, metric, p, extra)
         order = np.argsort(D, axis=1, kind="stable")
         if include_ties:
             idx_cells, dist_cells = [], []
@@ -1772,10 +2103,8 @@ def register(H):
                 "r اسکالر یا بردار نامنفی هم‌اندازهٔ سطرهای "
                 "Y است")
         if "Distance" in opts:
-            m = metric_of("rangesearch", opts, metric)
-            if m is None:
-                return None
-            metric, extra = m, None
+            metric = metric_of("rangesearch", opts, metric)
+            extra = None
         if "P" in opts:
             p = scalar_of("rangesearch", opts["P"], "P")
             if p < 1:
@@ -1788,7 +2117,9 @@ def register(H):
         sort_indices = logical_of(
             "rangesearch", opts["SortIndices"], "SortIndices") \
             if "SortIndices" in opts else True
-        D = pair_dist("rangesearch", Y, X, metric, p, extra)
+        D = custom_dist(it, "rangesearch", metric, Y, X) \
+            if is_handle(metric) else \
+            pair_dist("rangesearch", Y, X, metric, p, extra)
         idx_cells, dist_cells = [], []
         for i in range(len(Y)):
             hits = np.where(D[i] <= r[i])[0]

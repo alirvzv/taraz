@@ -292,7 +292,8 @@ def register(H):
             d_rows.append(d_row)
         ncols = dt.shape[1]
         return multi_out(it, [
-            DurationArray(t_rows, "h", ncols=ncols),
+            DurationArray(t_rows, "h", ncols=ncols,
+                          fmt="hh:mm:ss"),
             DateTimeArray(d_rows, dt.fmt, ncols=ncols)])
 
     # ---------- ymd / hms ----------

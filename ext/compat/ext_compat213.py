@@ -27,8 +27,11 @@ Documented semantics followed (MathWorks pages):
   logical mask, vartype selector or predicate handle
   (@isdatetime); dataType a type name or a function
   handle applied to each variable.  Types Taraz cannot
-  represent (char, single, integer types) reject by
-  name instead of silently returning double.
+  represent reject by name instead of silently returning
+  double.  Gholam: step 1452 (fuzz1449 X21) wired the
+  twelve documented names single/int8..int64/uint8..uint64/
+  char/cell/calendarDuration to their constructors; only
+  undocumented float/integer still reject.
 - splitvars: multicolumn variables become var_1..var_N
   in place; a nested table variable becomes its own
   variables; 'NewVariableNames' per split variable.
@@ -118,6 +121,9 @@ def register(H):
             return "cell"
         if isinstance(col, TableArray):
             return "table"
+        if isinstance(col, str):
+            # غلام (X22): متغیر char جدول نوعش char است
+            return "char"
         if isinstance(col, StructArray):
             return "struct"
         return GRID.get(type(col).__name__)
@@ -146,6 +152,12 @@ def register(H):
         if isinstance(col, StructArray):
             return StructArray(
                 col.fields, [col.data[r] for r in rows])
+        if isinstance(col, str):
+            # غلام (X22): برش سطر متغیر char از ردیف‌هایش است
+            grid = list(getattr(col, "rows", [col]))
+            picked = [grid[r] for r in rows]
+            return type(col)(picked) if hasattr(col, "rows") \
+                else (picked[0] if picked else "")
         return col._spawn([col.data[r] for r in rows])
 
     def slice_table(name, table, rows):
@@ -660,18 +672,27 @@ def register(H):
         if text is None:
             err(name, "dataType نام نوع یا دستگیرهٔ تابع است")
         target = text.strip().lower()
-        if target in ("char", "single", "float", "integer",
-                       "calendarduration") or \
-                target.startswith(("int", "uint")):
+        # Gholam: step 1452 (fuzz1449 X21) -- the twelve
+        # documented dataType names (single, int8..int64,
+        # uint8..uint64, char, cell, calendarDuration) all
+        # have constructors in Taraz, so the old "no display"
+        # rejection is gone for them; only the undocumented
+        # float/integer spellings still reject by name.
+        if target in ("float", "integer"):
             err(name, f"تبدیل به '{text}' در تراز نمایش "
                       "ندارد و حدس زده نمی‌شود؛ نوع دیگری "
                       "بده")
         if target not in ("categorical", "string", "cellstr",
                           "double", "logical", "datetime",
-                          "duration"):
+                          "duration", "single", "int8", "int16",
+                          "int32", "int64", "uint8", "uint16",
+                          "uint32", "uint64", "char", "cell",
+                          "calendarduration"):
             err(name, f"نوع '{text}' شناخته نیست؛ "
                       "categorical/string/cellstr/double/"
-                      "logical/datetime/duration بده")
+                      "logical/datetime/duration/single/"
+                      "int8..int64/uint8..uint64/char/cell/"
+                      "calendarDuration بده")
         if k in ("table", "struct") or k is None:
             err(name, "متغیر از این نوع بدل نمی‌شود")
         if target == "double":
@@ -723,6 +744,57 @@ def register(H):
                 return builtin(it, "datetime", col)
             err(name, f"تبدیل {k} به datetime نمی‌شود؛ "
                       "متن تاریخ بده")
+        # Gholam: step 1452 (X21) -- numeric type names go
+        # through the same-name constructor, so rounding and
+        # saturation match direct int8(x)/single(x) exactly.
+        if target in ("single", "int8", "int16", "int32",
+                      "int64", "uint8", "uint16", "uint32",
+                      "uint64"):
+            if k in ("num", "logical"):
+                return builtin(it, target, col)
+            err(name, f"تبدیل {k} به {target} نمی‌شود؛ "
+                      "متغیر عددی بده")
+        if target == "char":
+            # Gholam: step 1452 (X21) -- char is the padded
+            # char matrix (one row per element, blank-padded
+            # to the widest), exactly builtin char(col).
+            if k in ("string", "cell", "categorical", "char",
+                     "num"):
+                return builtin(it, "char", col)
+            err(name, f"تبدیل {k} به char نمی‌شود")
+        if target == "calendarduration":
+            # Gholam: step 1452 (X21) -- a numeric variable
+            # is years (calyears), matching the documented
+            # numeric input for calendarDuration.
+            if k == "caldur":
+                return take_rows(col, range(col.shape[0]))
+            if k == "num":
+                try:
+                    return builtin(it, "calyears", col)
+                except EvalError:
+                    # Gholam: fractional years (1.6) cannot go
+                    # through calyears, which demands integers;
+                    # round to the nearest whole month so the
+                    # documented name still converts.
+                    try:
+                        return CalendarDurationArray(
+                            [[(round(12 * float(v)), 0, 0.0)
+                              for v in row] for row in col],
+                            ncols=col.shape[1])
+                    except (ValueError, OverflowError):
+                        err(name, "تبدیل عدد نامتناهی به "
+                                  "calendarDuration نمی‌شود")
+            err(name, f"تبدیل {k} به calendarDuration "
+                      "نمی‌شود؛ متغیر عددی (سال) بده")
+        if target == "cell":
+            # Gholam: step 1452 (X21) -- cell keeps a cell
+            # variable as-is and wraps each row of any other
+            # variable in its own cell, type preserved.
+            if k == "cell":
+                return take_rows(col, range(col.shape[0]))
+            return CellArray(
+                [[take_rows(col, [i])]
+                 for i in range(col.shape[0])], ncols=1)
         # duration
         if k == "duration":
             return take_rows(col, range(col.shape[0]))
@@ -770,7 +842,15 @@ def register(H):
             j = table.names.index(var)
             converted = convert_column("convertvars", it,
                                        cols[j], args[2])
-            if width(converted) != width(cols[j]):
+            # Gholam: step 1452 (X21) -- a char variable is
+            # the padded char matrix, so its width is the
+            # longest text, not the old variable width; only
+            # its height must still match the table.
+            if type(converted).__name__ == "CharArray":
+                if converted.shape[0] != table.height:
+                    err("convertvars", f"تبدیل '{var}' ارتفاع "
+                                       "متغیر را عوض می‌کند")
+            elif width(converted) != width(cols[j]):
                 err("convertvars", f"تبدیل '{var}' پهنای "
                                    "متغیر را عوض می‌کند")
             cols[j] = converted
@@ -938,15 +1018,8 @@ def register(H):
             ["NewVariableName", "MergeAsTable"])
         as_table = logical_opt("mergevars", opts,
                                "MergeAsTable", False)
-        if as_table:
-            # A nested table variable crashes the
-            # interpreter's table display (mr.py
-            # _format_table), so this rejects by name
-            # until nested-table support lands there.
-            err("mergevars", "'MergeAsTable',true هنوز "
-                             "پشتیبانی نمی‌شود؛ جدول "
-                             "تودرتو در مفسر تراز نمایش "
-                             "ندارد")
+        # غلام (X23): MergeAsTable جدول تودرتو می‌سازد؛
+        # نمایش و splitvars آن از پیش هست، رد مصنوعی برداشته شد
         rest = [n for n in table.names if n not in picked]
         at = min(table.names.index(n) for n in picked)
         position = sum(1 for n in rest

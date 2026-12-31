@@ -301,19 +301,48 @@ def register(H):
                     if len(zeros) else np.array([gain])
                 dd = np.poly(np.exp(poles * ts)).real \
                     if len(poles) else np.array([1.0])
-                # match DC gain
-                dc_c = np.polyval(num, 0) / np.polyval(den, 0)
-                dc_d = np.polyval(dn, 1) / np.polyval(dd, 1)
-                if np.isfinite(dc_c) and dc_d != 0:
-                    dn = dn * (dc_c / dc_d)
                 # zeros at infinity map to z = -1
                 while len(dn) < len(dd):
                     dn = np.convolve(dn, [1, 1])
-                # DC matching after (z+1) factors
-                dc_c = np.polyval(num, 0) / np.polyval(den, 0)
-                dc_d = np.polyval(dn, 1) / np.polyval(dd, 1)
-                if np.isfinite(dc_c) and dc_d != 0:
-                    dn = dn * (dc_c / dc_d)
+                # Gain matching at DC.  With q net poles at the
+                # origin (q = den trailing zeros - num trailing
+                # zeros) the DC gain is infinite (q > 0) or zero
+                # (q < 0); then match the Laurent coefficient
+                # lim s^q H(s) against lim ((z-1)/Ts)^q H_d(z),
+                # e.g. 1/s -> (Ts/2)(z+1)/(z-1) and
+                # 1/s^2 -> (Ts/2)^2 (z+1)^2/(z-1)^2.
+                def _trailing(p):
+                    k = 0
+                    while k < len(p) - 1 and p[-1 - k] == 0:
+                        k += 1
+                    return k
+                q = _trailing(den) - _trailing(num)
+                if q == 0:
+                    dc_c = np.polyval(num, 0) \
+                        / np.polyval(den, 0)
+                    dc_d = np.polyval(dn, 1) \
+                        / np.polyval(dd, 1)
+                    if np.isfinite(dc_c) and dc_d != 0:
+                        dn = dn * (dc_c / dc_d)
+                else:
+                    c_c = num[len(num) - 1 - _trailing(num)] \
+                        / den[len(den) - 1 - _trailing(den)]
+                    if q > 0:
+                        # dd ~ a (z-1)^q at z = 1 with
+                        # a = dd^{(q)}(1) / q!
+                        acoef = np.polyval(
+                            np.polyder(dd, q), 1) \
+                            / math.factorial(q)
+                        c_d = np.polyval(dn, 1) \
+                            / (acoef * ts ** q)
+                    else:
+                        acoef = np.polyval(
+                            np.polyder(dn, -q), 1) \
+                            / math.factorial(-q)
+                        c_d = acoef * ts ** (-q) \
+                            / np.polyval(dd, 1)
+                    if c_d != 0 and np.isfinite(c_d):
+                        dn = dn * (c_c / c_d)
             d["Numerator"] = dn.reshape(1, -1)
             d["Denominator"] = dd.reshape(1, -1)
             d["Ts"] = np.array([[ts]])

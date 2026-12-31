@@ -405,8 +405,13 @@ def register(H):
             if min_width < 1:
                 err(name, "پهنای n دست‌کم 1 است")
             # exact ints: typed 64-bit values never pass through
-            # double, and a double >= 2^64 is an error (D4)
-            bits = values(name, a[0], 64, False)
+            # double, and a double >= 2^64 is an error (D4);
+            # dec2bin/dec2hex list char in Data Types and read it
+            # by code point (fuzz1277 D02), dec2base does not
+            src = _mr._char_codes(a[0]) \
+                if fixed_base is not None else None
+            bits = values(name, src if src is not None else a[0],
+                          64, False)
             flat = [int(bits[i, j])
                     for j in range(bits.shape[1])
                     for i in range(bits.shape[0])] \

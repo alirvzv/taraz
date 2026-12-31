@@ -2132,14 +2132,130 @@ def register(H):
         return ORIG["likelihood"](it, a)
 
     # ---------- smooth / retrodict ----------
+    def curve_smooth(it, a):
+        # Curve Fitting Toolbox smooth (step 1318 vertical): the
+        # tracking RTS smooth below shares the name; numeric input
+        # is the curve-fitting one.  Documented rules: moving span
+        # odd (even span drops one), centre point, shrinking odd
+        # windows at the ends so endpoints are unsmoothed; lowess
+        # local linear / loess local quadratic with tricube weights
+        # over the span nearest points (span < 1 is a fraction of
+        # the data, forced odd upward); rlowess/rloess add bisquare
+        # robust iterations; sgolay local polynomial (degree 2
+        # default) over an odd span, window shifted at the ends.
+        need("smooth", a, 1, 5)
+        rest = list(a)
+        x = None
+        yv = mat("smooth", rest[0], "y")
+        if yv.ndim != 1 and min(yv.shape) != 1:
+            err("smooth", "y بردار است")
+        row = yv.shape[0] == 1 and yv.size > 1
+        yv = yv.ravel().astype(float)
+        rest = rest[1:]
+        if rest and text_of(rest[0]) is None:
+            probe = mat("smooth", rest[0], "ورودی")
+            if probe.size == yv.size and probe.size > 1:
+                x = yv
+                yv = probe.ravel().astype(float)
+                row = probe.shape[0] == 1
+                rest = rest[1:]
+        if x is None:
+            x = np.arange(1.0, yv.size + 1.0)
+        span = None
+        method = "moving"
+        degree = 2
+        for arg in rest:
+            t = text_of(arg)
+            if t is not None:
+                method = text("smooth", arg, "method",
+                              ("moving", "lowess", "loess",
+                               "rlowess", "rloess", "sgolay"))
+            elif span is None:
+                span = scalar("smooth", arg, "span", positive=True)
+            else:
+                degree = int(scalar("smooth", arg, "degree",
+                                    nonnegative=True))
+        n = yv.size
+        if span is None:
+            span = 0.1 if method in ("lowess", "loess", "rlowess",
+                                     "rloess") else 5.0
+        if span < 1:
+            span = math.ceil(span * n)
+        span = int(span)
+        order = np.argsort(x, kind="stable")
+        xs, ys = x[order], yv[order]
+        out = np.empty(n)
+        if method == "moving":
+            width = span - 1 + (span % 2)
+            width = max(1, min(width, n if n % 2 else n - 1))
+            h = width // 2
+            for i in range(n):
+                r = min(h, i, n - 1 - i)
+                out[i] = ys[i - r:i + r + 1].mean()
+        elif method == "sgolay":
+            width = span if span % 2 else span + 1
+            width = max(degree + 2 if (degree + 2) % 2 else degree + 3,
+                        min(width, n if n % 2 else n - 1))
+            if degree >= width:
+                err("smooth", "degree از span کوچک‌تر است")
+            h = width // 2
+            for i in range(n):
+                lo = min(max(i - h, 0), n - width)
+                idx = np.arange(lo, lo + width)
+                A = np.vander(xs[idx] - xs[i], degree + 1,
+                              increasing=True)
+                coef, *_ = np.linalg.lstsq(A, ys[idx], rcond=None)
+                out[i] = coef[0]
+        else:
+            deg = 1 if method in ("lowess", "rlowess") else 2
+            robust = method in ("rlowess", "rloess")
+            k = 2 * (span // 2) + 1
+            k = max(deg + 2, min(k, n))
+            rw = np.ones(n)
+            for _ in range(6 if robust else 1):
+                for i in range(n):
+                    dist = np.abs(xs - xs[i])
+                    idx = np.argsort(dist, kind="stable")[:k]
+                    hband = dist[idx].max()
+                    if hband <= 0:
+                        out[i] = ys[i]
+                        continue
+                    u = np.clip(dist[idx] / hband, 0, 1)
+                    w = (1 - u ** 3) ** 3 * rw[idx]
+                    A = np.vander(xs[idx] - xs[i], deg + 1,
+                                  increasing=True)
+                    sw = np.sqrt(w)
+                    coef, *_ = np.linalg.lstsq(
+                        A * sw[:, None], ys[idx] * sw, rcond=None)
+                    out[i] = coef[0]
+                if not robust:
+                    break
+                resid = ys - out
+                s = np.median(np.abs(resid))
+                if s <= 0:
+                    # exact-fit majority (e.g. linear data plus one
+                    # outlier) zeroes the MAD; fall back to mean
+                    # absolute residual so robust weights still bite
+                    s = float(np.mean(np.abs(resid)))
+                if s <= 0:
+                    break
+                u = resid / (6 * s)
+                rw = np.where(np.abs(u) < 1, (1 - u ** 2) ** 2, 0.0)
+        result = np.empty(n)
+        result[order] = out
+        return result.reshape(1, -1) if row else result.reshape(-1, 1)
+
     def b_smooth(it, a):
-        need("smooth", a, 1, 2)
+        need("smooth", a, 1, 5)
         v = a[0]
         cls = cls_of(v)
+        if cls is None:
+            return curve_smooth(it, a)
         if cls not in OLD + ("trackingABF", "trackingIMM",
                               "trackingMSCEKF"):
             err("smooth", "فیلتر ردیابی گاوسی می‌خواهد "
                 "(GSF و PF هموارسازی مستند ندارند)")
+        need("smooth", a, 1, 2)
         fd = fields(v)
         if not fd.get("EnableSmoothing"):
             err("smooth", "EnableSmoothing باید true باشد")
@@ -3154,10 +3270,13 @@ def register(H):
         "مثال: f=trackingEKF(@constvel,@cvmeas,[0;0;0;0]); [x,P] = correctjpda(f,[1 2;1 2],[0.5 0.3 0.2])",
         (-1, 2))
     add("smooth", b_smooth,
+        "yy = smooth(y,span,method) / yy = smooth(x,y,span,method)\n"
+        "هموارسازی منحنی: moving (پیش‌فرض، span فرد ۵)، lowess و "
+        "loess و robust آن‌ها، sgolay؛ span کوچک‌تر از ۱ کسر داده است.\n"
         "[smoothX,smoothP] = smooth(filter,numBackSteps)\n"
         "هموارسازی پس‌رو RTS روی تاریخچهٔ predict/correct؛ "
         "EnableSmoothing باید true باشد.\n"
-        "مثال: filter=trackingEKF(@constvel,@cvmeas,[0;0;0;0],'EnableSmoothing',true); [x,P]=correct(filter,[1;1;0]); xs = smooth(filter)", (-1, 3))
+        "مثال: yy = smooth([1;2;3;4;5],3)", (-1, 3))
     add("retrodict", b_retrodict,
         "[retroState,retroCov,status] = retrodict(filter,dt)\n"
         "بازپیش‌بینی به گام گذشته برای OOSM؛ dt منفی و "

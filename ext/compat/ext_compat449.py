@@ -376,15 +376,46 @@ def register(H):
                               np.ndarray) \
                         and d["smoothingparam"].size:
                     p = float(d["smoothingparam"].ravel()[0])
-                if p >= 1:
-                    s = 0.0
-                elif p <= 0:
-                    s = 1e30
+                # documented objective (same p as csaps):
+                # p*sum(w*(y-f)^2) + (1-p)*int(f''^2), natural
+                # cubic spline; p=1 interpolates, p=0 is the
+                # least-squares straight line.  Solved in value
+                # space with the natural-spline roughness matrix
+                # (step 1318 vertical; the old UnivariateSpline
+                # s-heuristic ignored SmoothingParam below ~0.9).
+                if p >= 1 or len(breaks) < 3:
+                    vals = values
                 else:
-                    s = ((1 - p) / p) * len(y) \
-                        * max(float(np.var(y)), 1e-30)
-                sp = _interp.UnivariateSpline(
-                    breaks, values, w=w_agg, s=s, k=3, ext=0)
+                    nb = len(breaks)
+                    R = np.zeros((nb, nb))
+                    basis = []
+                    for i in range(nb):
+                        e = np.zeros(nb); e[i] = 1.0
+                        basis.append(_interp.CubicSpline(
+                            breaks, e, bc_type="natural"))
+                    gx, gw = np.polynomial.legendre.leggauss(4)
+                    for lo_b, hi_b in zip(breaks[:-1], breaks[1:]):
+                        t = 0.5 * (lo_b + hi_b) \
+                            + 0.5 * (hi_b - lo_b) * gx
+                        D = np.array([s_(t, 2) for s_ in basis])
+                        R += (D * (0.5 * (hi_b - lo_b) * gw)) @ D.T
+                    W = np.diag(w_agg ** 2)
+                    A = p * W + (1 - p) * R
+                    rhs = p * W @ values
+                    if p <= 0:
+                        # R nullspace is the straight lines
+                        A = R + 1e-12 * np.eye(nb)
+                        rhs = np.zeros(nb)
+                        vals0, *_ = np.linalg.lstsq(
+                            np.column_stack(
+                                [np.ones(nb), breaks]) * w_agg[:, None],
+                            values * w_agg, rcond=None)
+                        vals = vals0[0] + vals0[1] * breaks
+                    else:
+                        vals = np.linalg.solve(A, rhs)
+                sp = _interp.CubicSpline(
+                    breaks, vals, bc_type="natural",
+                    extrapolate=True)
                 return np.asarray(sp(xq), dtype=float)
             err(name, f"مدل '{t}' ارزیابی‌پذیر نیست")
         xdata = np.asarray(d["xdata"], dtype=float)
@@ -1015,8 +1046,15 @@ def register(H):
                                 "ضرایب است")
                         starts = [sp]
                     else:
+                        # deterministic multi-start incl. sign flips:
+                        # all-positive starts strand exp-decay custom
+                        # models (a*exp(b*x)+c, b<0) in a huge-coef
+                        # linear-approx valley (step 1318 vertical)
+                        alt = np.where(np.arange(p) % 2, -1.0, 1.0)
                         starts = [coef, np.ones(p),
-                                  np.full(p, 0.5), np.full(p, 2.0)]
+                                  np.full(p, 0.5), np.full(p, 2.0),
+                                  alt, -alt, np.full(p, -0.5),
+                                  np.full(p, 0.1)]
                     best = None
                     for s0 in starts:
                         s0 = np.clip(

@@ -460,6 +460,11 @@ def register(H):
             return sign + "0" * fill + rest
         return " " * fill + core
 
+    class _CharText(str):
+        # غلام: متن نویسه‌ای (char) از عنصر رشته‌ای جداست تا
+        # تبدیل عددی فقط روی char کد نویسه را بخواند (گام ۱۴۱۹)
+        pass
+
     def _format_value(m, value):
         flags, width, prec, subtype, conv = m.groups()
         width = int(width) if width else None
@@ -476,8 +481,20 @@ def register(H):
             if conv == "c":
                 core = value[:1]
                 return _pad(core, flags, width)
-            err("compose", f"تبدیل %{conv} عدد می‌خواهد، "
-                           "متن آمد")
+            if isinstance(value, _CharText) and value:
+                # غلام: تبدیل عددی روی char کد نویسه است؛
+                # مصرف نویسه‌به‌نویسه در compose انجام می‌شود
+                value = ord(value[0])
+            else:
+                err("compose", f"تبدیل %{conv} عدد می‌خواهد، "
+                               "متن آمد")
+        # غلام: عدد صحیح بومی (int64/uint64) دقیق می‌ماند و از
+        # double رد نمی‌شود تا بالای flintmax گرد نشود (۱۴۱۹)
+        exact = None
+        if isinstance(value, np.integer) or (
+                isinstance(value, int)
+                and not isinstance(value, bool)):
+            exact = int(value)
         v = float(np.real(value)) \
             if isinstance(value, complex) else float(value)
         if subtype:
@@ -499,6 +516,16 @@ def register(H):
             else:
                 core = format(bits, "0%d%s" % (digits, conv))
             return _pad(core, flags, width, zero=True)
+        # غلام: NaN و Inf پیش از هر تبدیل عدد صحیح چاپ می‌شوند،
+        # نه خطای خام پایتون (گام ۱۴۱۹، X13)
+        if np.isnan(v) or np.isinf(v):
+            core = "NaN" if np.isnan(v) else \
+                ("-Inf" if v < 0 else "Inf")
+            if core == "Inf" and "+" in flags:
+                core = "+Inf"
+            elif core == "Inf" and " " in flags:
+                core = " Inf"
+            return _pad(core, flags, width)
         if conv in "sc":
             if v == int(v) and 0 <= v <= 0x10FFFF \
                     and not (0xD800 <= v <= 0xDFFF):
@@ -511,25 +538,31 @@ def register(H):
             conv = "e"          # documented %s override
             if prec is None:
                 prec = 6
-        if conv in "diouxX" and v != int(v):
+        if conv in "diouxX" and exact is None \
+                and v != int(v):
             conv = "e"          # documented %d override
             if prec is None:
                 prec = 6
-        if np.isnan(v) or np.isinf(v):
-            core = "NaN" if np.isnan(v) else \
-                ("-Inf" if v < 0 else "Inf")
-            if core == "Inf" and "+" in flags:
-                core = "+Inf"
-            elif core == "Inf" and " " in flags:
-                core = " Inf"
-            return _pad(core, flags, width)
         spec = "%" + flags.replace("#", "") \
             + ("" if width is None else str(width)) \
             + ("" if prec is None else "." + str(prec))
         if conv in "diu":
-            return (spec + "d") % int(v)
+            # غلام: مقدار دقیق صحیح، بی‌گردشدن double (۱۴۱۹)
+            iv = exact if exact is not None else int(v)
+            if conv == "u" and iv < 0 and exact is not None:
+                bits = getattr(value, "dtype", None)
+                iv %= 1 << (bits.itemsize * 8
+                            if bits is not None else 64)
+            return (spec + "d") % iv
         if conv in "oxX":
-            iv = int(v) % (1 << 32) if v < 0 else int(v)
+            if exact is not None:
+                # غلام: پیچش منفی به پهنای نوع بومی است (۱۴۱۹)
+                bits = getattr(value, "dtype", None)
+                iv = exact % (1 << (bits.itemsize * 8
+                                    if bits is not None
+                                    else 64))
+            else:
+                iv = int(v) % (1 << 32) if v < 0 else int(v)
             core = (spec + conv) % iv
             if "#" in flags and conv == "o" and iv != 0:
                 core = core.replace(
@@ -549,22 +582,61 @@ def register(H):
             return core
         return (spec + conv) % v
 
+    def _page_indices(trailing):
+        # غلام: شاخص صفحه‌ها به ترتیب ستون‌محور متلب (۱۴۱۹)
+        import itertools as _it
+        if not trailing:
+            return [()]
+        return [tuple(reversed(t)) for t in _it.product(
+            *[range(d) for d in reversed(trailing)])]
+
     def _data_rows(v):
-        """(rows, cols, grid of values) for one data arg."""
+        """(rows, cols, pages, trailing) for one data arg;
+        pages are row grids, one per trailing-dimension
+        page in column-major order (step 1419)."""
+        CharArray = H.get("CharArray")
+        if CharArray is not None and isinstance(v, CharArray):
+            # غلام: ماتریس نویسه‌ای سطر‌به‌سطر خوانده می‌شود،
+            # نه فقط سطر نخست (گام ۱۴۱۹، X13)
+            return (len(v.rows), 1,
+                    [[[_CharText(row)] for row in v.rows]],
+                    ())
         if isinstance(v, str):
-            return 1, 1, [[v]]
+            return 1, 1, [[[_CharText(v)]]], ()
         if isinstance(v, StringArray):
+            if v._nd_shape is not None:
+                # غلام: دادهٔ رشته‌ای چندبعدی صفحه‌به‌صفحه
+                # پذیرفته می‌شود (گام ۱۴۱۹، X13)
+                r, c = v._nd_shape[0], v._nd_shape[1]
+                trailing = tuple(v._nd_shape[2:])
+                pages = []
+                for p in range(len(_page_indices(trailing))):
+                    base = p * r * c
+                    pages.append(
+                        [[v._nd_flat[base + i + j * r]
+                          for j in range(c)]
+                         for i in range(r)])
+                return r, c, pages, trailing
             r, c = v.shape
-            return r, c, [list(row) for row in v.data]
+            return r, c, [[list(row) for row in v.data]], ()
         if isinstance(v, np.ndarray):
             if v.ndim > 2:
-                err("compose", "دادهٔ چندبعدی پشتیبانی "
-                               "نمی‌شود")
+                # غلام: دادهٔ عددی چندبعدی مستند است و
+                # صفحه‌به‌صفحه قالب می‌خورد (گام ۱۴۱۹، X13)
+                r, c = v.shape[0], v.shape[1]
+                trailing = tuple(v.shape[2:])
+                pages = []
+                for idx in _page_indices(trailing):
+                    a = v[(slice(None), slice(None)) + idx]
+                    pages.append(
+                        [[a[i, j] for j in range(c)]
+                         for i in range(r)])
+                return r, c, pages, trailing
             a = v.reshape(v.shape if v.ndim == 2
                           else (1, v.size))
             grid = [[a[i, j] for j in range(a.shape[1])]
                     for i in range(a.shape[0])]
-            return a.shape[0], a.shape[1], grid
+            return a.shape[0], a.shape[1], [grid], ()
         err("compose", "داده عددی، منطقی، بردار نویسه‌ای "
                        "یا رشته‌ای است؛ سلول و datetime "
                        "پشتیبانی نمی‌شود")
@@ -602,40 +674,84 @@ def register(H):
             err("compose", "formatSpec با داده دست‌کم یک "
                            "عملگر قالب‌بندی می‌خواهد")
         datas = [_data_rows(v) for v in args[1:]]
-        rows_n = max(r for r, c, g in datas)
-        for r, c, g in datas:
+        rows_n = max(r for r, c, g, t in datas)
+        for r, c, g, t in datas:
             if r not in (0, 1, rows_n):
                 err("compose", "همهٔ آرایه‌های داده شمار "
                                "سطر برابر یا یک سطر "
                                "می‌خواهند")
-        total_cols = sum(c for r, c, g in datas)
-        if total_cols == 0:
-            return rebuild(out_kind, [], (rows_n, 0))
+        # غلام: ابعاد دنباله‌ای چندبعدی میان آرگومان‌ها باید
+        # یکی باشد یا تک‌صفحه‌ای پخش شود (گام ۱۴۱۹، X13)
+        trailing = ()
+        for r, c, g, t in datas:
+            if t and t != trailing:
+                if trailing and any(d != 1 for d in trailing) \
+                        and any(d != 1 for d in t):
+                    err("compose", "ابعاد چندبعدی آرایه‌های "
+                                   "داده باید برابر باشند")
+                if any(d != 1 for d in t) or not trailing:
+                    trailing = t
+        npages = len(_page_indices(trailing))
+        total_cols = sum(c for r, c, g, t in datas)
         k = len(ops)
-        out_cols = -(-total_cols // k)
-        rows = []
-        for r in range(rows_n):
-            values = []
-            for dr, dc, grid in datas:
-                if dr == 0:
-                    continue
-                values.extend(grid[min(r, dr - 1)])
-            row = []
-            for p in range(out_cols):
-                chunk = values[p * k:(p + 1) * k]
-                parts, used = [], 0
-                for t in tokens:
-                    if t[0] == "lit":
-                        parts.append(t[1])
-                    elif used < len(chunk):
-                        parts.append(_format_value(
-                            t[1], chunk[used]))
-                        used += 1
-                    else:
-                        parts.append(t[1].group())
-                row.append("".join(parts))
-            rows.append(row)
-        return rebuild(out_kind, rows, (rows_n, out_cols))
+        # غلام: صفرستونی هم‌اندازهٔ ورودی برمی‌گردد و هیچ
+        # عملگری اعمال نمی‌شود (گام ۱۴۱۹، X13)
+        out_cols = 0 if total_cols == 0 \
+            else -(-total_cols // k)
+        pages = []
+        for p in range(npages):
+            rows = []
+            for r in range(rows_n):
+                values = []
+                for dr, dc, grids, t in datas:
+                    if dr == 0:
+                        continue
+                    grid = grids[p] if len(grids) > 1 \
+                        else grids[0]
+                    values.extend(grid[min(r, dr - 1)])
+                row = []
+                for q in range(out_cols):
+                    # غلام: صف مقدارها؛ متن char زیر تبدیل
+                    # عددی نویسه‌به‌نویسه مصرف می‌شود تا
+                    # '%d-%d' روی 'ab' شود 97-98 (۱۴۱۹)
+                    queue = list(values[q * k:(q + 1) * k])
+                    parts = []
+                    for t in tokens:
+                        if t[0] == "lit":
+                            parts.append(t[1])
+                        elif queue:
+                            val = queue.pop(0)
+                            conv = t[1].groups()[4]
+                            if isinstance(val, _CharText) \
+                                    and conv not in "sc" \
+                                    and len(val) > 1:
+                                queue.insert(
+                                    0, _CharText(val[1:]))
+                                val = _CharText(val[:1])
+                            parts.append(_format_value(
+                                t[1], val))
+                        else:
+                            parts.append(t[1].group())
+                    row.append("".join(parts))
+                rows.append(row)
+            pages.append(rows)
+        shape = [rows_n, out_cols] + list(trailing)
+        while len(shape) > 2 and shape[-1] == 1:
+            shape.pop()
+        if len(shape) == 2:
+            return rebuild(out_kind, pages[0],
+                           (rows_n, out_cols))
+        # غلام: خروجی چندبعدی سطری‌به‌ازای هر صفحه است؛ شکل
+        # دقیق در سند نیامده و این فرض صریح ثبت شده (۱۴۱۹)
+        flat = [pages[p][i][j]
+                for p in range(npages)
+                for j in range(out_cols)
+                for i in range(rows_n)]
+        if out_kind == "string":
+            return StringArray(pages[0])._as_nd(
+                tuple(shape), flat)
+        return CellArray(pages[0], nd_shape=tuple(shape),
+                         nd_flat=flat)
 
     # ---------- isStringScalar / conversions ----------
     def is_string_scalar(it, args):
@@ -646,6 +762,12 @@ def register(H):
             isinstance(v, StringArray) and v.size == 1)
 
     def _chars_to_strings(v):
+        CharArray = H.get("CharArray")
+        if CharArray is not None and isinstance(v, CharArray):
+            # Step 1341 (fuzz1338 N01): one string per row of a
+            # char matrix, trailing blank padding trimmed.
+            return StringArray([[row.rstrip()]
+                                for row in v.rows])
         if isinstance(v, str):
             return StringArray([[v]])
         if isinstance(v, CellArray) and all(

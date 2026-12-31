@@ -14,13 +14,15 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![Core tests](https://img.shields.io/badge/core%20tests-1%2C868%20passing-22c55e.svg)](#proof-not-promises)
 [![NIST StRD](https://img.shields.io/badge/NIST%20StRD-58%2F58-22c55e.svg)](#proof-not-promises)
-[![External scripts](https://img.shields.io/badge/external%20scripts-141%2F141-22c55e.svg)](#proof-not-promises)
+[![External scripts](https://img.shields.io/badge/external%20scripts-144%2F144-22c55e.svg)](#proof-not-promises)
+
+<a href="README-fa.md"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/State_flag_of_Iran_(1964%E2%80%931980).svg?width=60" alt="Lion and Sun flag" height="18"> نسخهٔ فارسی</a>
 
 </div>
 
 MATLAB gives industrial engineers the right syntax, then sells the toolboxes separately. Octave is free, but the IE toolbox is not in it. Python is free, but matrix code reads nothing like the course script.
 
-Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,357 builtins, help text for every one.
+Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,439 builtins, help text for every one.
 
 ```bash
 pip install taraz-ie
@@ -31,6 +33,8 @@ taraz -e "disp(eoq(10000, 50, 2))"     # 707.107
 Requires Python 3.10+ with NumPy and SciPy.</sub>
 
 <div align="center">
+
+<img src="assets/taraz-demo.gif" alt="Taraz demo: EOQ, queueing and optimization in one session" width="92%">
 
 <img src="assets/terminal-demo.svg" alt="Taraz terminal session: EOQ, M/M/1 queue and a linear program, with printed output" width="92%">
 
@@ -48,7 +52,7 @@ Wins and losses in the same table. Where Taraz loses, it says so.
 | MATLAB syntax, 1-based matrices | Yes | Yes | Yes | No |
 | IE / OR toolbox included | Yes, free | Paid add-ons | No | Assemble it yourself |
 | Native binary from your script | Yes, `taraz build` | Paid Compiler add-on | No | Not built in |
-| Help per function | All 7,357 builtins | Partial | Partial | Varies |
+| Help per function | All 7,439 builtins | Partial | Partial | Varies |
 | Scalar loop speed | 0.52x Octave interpreted, 417x compiled | Not measured here | Baseline | Not measured here |
 | Drop-in MATLAB replacement | Not yet, differences documented | Reference | Partial | No |
 | Maturity and ecosystem | Young, growing by witnessed steps | Large | Mature | Large |
@@ -63,10 +67,10 @@ python verify.py
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,357** | Help text for every one, an example line for most |
+| Built-in functions | **7,439** | Help text for every one, an example line for most |
 | Core test suite | **1,868 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
-| External real-world scripts | **141 / 141 passing** | `samples/external/` |
+| External real-world scripts | **144 / 144 passing** | `samples/external/` |
 | Zero to first correct result | **54 seconds** | Fresh venv, docs only, [USER-SIM-fa.md](USER-SIM-fa.md) |
 | Cold start, real script | **about 376 ms CPU** | `taraz -e "disp(1+1)"`, median of 9 interleaved runs, 2026-12-30 |
 | Hot loop, compiled vs Octave | **417x faster** | 0.004 s vs 1.669 s, table below |
@@ -87,6 +91,19 @@ Same scripts on both engines, median of 5 runs. On matrix work Taraz stands next
 | FFT, 1M points | 0.032 s | **0.029 s** | 0.063 s |
 | Sort, 1M values | **0.305 s** | 0.322 s | 0.014 s |
 
+
+### Small kernels against NumPy, warmed
+
+The calls a course script makes thousands of times. Warmed, same script, median runs; lower ratio is faster, below 1.00x means Taraz wins.
+
+| Kernel | Taraz vs NumPy | Note |
+|---|---:|---|
+| `mean` ready vector | **0.79-0.83x** | Faster than NumPy |
+| `sum` ready vector | **0.97-1.00x** | Level with NumPy, long-double accumulation |
+| `fft` n=16 | 1.08-1.12x | Was 3.5x; C run seat, most of the rest is the shadow probe |
+| Struct field read, vector | **0.49 us** | Was 26 us before the seat kernels |
+| Scalar loop, compiled | **417x faster than Octave** | `taraz build`, native binary |
+
 Full method and numbers: [BENCHMARK-fa.md](BENCHMARK-fa.md).
 
 ## Quick start
@@ -100,7 +117,7 @@ disp(x')                        % LP optimum: 2  6
 A = [1 2; 3 4];
 disp(inv(A))                    % -2  1 / 1.5  -0.5
 
-help eoq                        % help for all 7,357 builtins
+help eoq                        % help for all 7,439 builtins
 ```
 
 ```bash
@@ -119,17 +136,28 @@ taraz build hot.m    # native binary, no Python at run time
 | **Course-ready** | Complete Industrial Engineering workflows in [`samples/ie-course/`](samples/ie-course/), each checked against an independent computation |
 | **Honest edges** | Known differences from MATLAB are documented and test-pinned in [COMPAT-fa.md](COMPAT-fa.md). Broad and heavily tested, not yet a drop-in replacement |
 
+
+### Toolbox coverage
+
+| Family | Inside |
+|---|---|
+| Industrial Engineering | EOQ, inventory, queueing, CPM/PERT, scheduling, facility location, SPC, reliability, simulation, forecasting, transportation |
+| Statistics | Distributions, fitdist/fitlm, hypothesis tests, ANOVA, regression, bootstrap, control charts |
+| Optimization | linprog, fmincon, intlinprog, genetic algorithm, simulated annealing |
+| Signal & control | FFT, filters, transfer functions, step response, PID |
+| Language | Classes, tables, string arrays, datetime, function handles, file I/O |
+
 Documentation: [DOCS-fa.md](DOCS-fa.md) (Persian docs, runnable IE examples), [OR-EXAMPLES-fa.md](OR-EXAMPLES-fa.md) (solved OR examples), [MIGRATION-fa.md](MIGRATION-fa.md), [COMPAT-fa.md](COMPAT-fa.md), [BENCHMARK-fa.md](BENCHMARK-fa.md), [README-fa.md](README-fa.md).
 
 ## Roadmap
 
 Goal, stated plainly: the most complete free numerical language for industrial engineering. Done so far, and the measured gaps still open:
 
-- [x] Language and IE toolbox, 7,357 builtins, NIST-validated
+- [x] Language and IE toolbox, 7,439 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head to head against GNU Octave, losses included
 - [x] PyPI release `taraz-ie` 2.0.0a2, published via Trusted Publishing
-- [ ] Close the measured gaps: struct construction about 84x slower than Julia, small FFT about 4.8x slower than NumPy, real-script pass rate last read at 20/48 (stale, due for re-measurement)
+- [ ] Close the measured gaps: small FFT about 1.1x NumPy, scalar interpreter loop (compiled path already 417x Octave), real-script pass rate on a clean HEAD
 - [ ] Wider AOT coverage, so more of a real script compiles instead of interpreting
 - [ ] Rust engine: language and 1,868-test core stay, interpreter core moves to compiled Rust, closing the scalar-loop gap instead of working around it
 - [ ] Standalone distribution: single-binary releases for Windows, macOS and Linux, installed like an app, not a Python package

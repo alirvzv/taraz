@@ -262,7 +262,7 @@ disp(t >= 0)
 
 ### نگاشت dictionary
 
-`dictionary`، `entries`، `numEntries`، `lookup`، `insert`، `configureDictionary`، `isConfigured`
+`dictionary`، `entries`، `numEntries`، `lookup`، `insert`، `configureDictionary`، `isConfigured`، `types`
 
 ### tall و datastore
 
@@ -270,7 +270,7 @@ disp(t >= 0)
 
 ### جدول
 
-`table`، `istable`، `istabular`، `timetable`، `istimetable`، `retime`، `height`، `width`، `summary`، `head`، `tail`، `readtable`، `writetable`، `addvars`، `removevars`، `renamevars`، `table2array`، `array2table`، `cell2table`، `table2cell`، `struct2table`، `table2struct`، `stack`، `unstack`، `rowfun`، `varfun`، `groupfilter`، `table2timetable`، `timetable2table`، `movevars`، `convertvars`، `splitvars`، `mergevars`، `vartype`، `timerange`، `withtol`
+`table`، `istable`، `istabular`، `timetable`، `istimetable`، `retime`، `height`، `width`، `summary`، `head`، `tail`، `readtable`، `writetable`، `addvars`، `removevars`، `renamevars`، `table2array`، `array2table`، `cell2table`، `table2cell`، `struct2table`، `table2struct`، `stack`، `unstack`، `rowfun`، `varfun`، `groupfilter`، `table2timetable`، `timetable2table`، `movevars`، `convertvars`، `splitvars`، `mergevars`، `vartype`، `timerange`، `withtol`، `addprop`، `rmprop`
 
 ### تاریخ و زمان
 
@@ -294,7 +294,7 @@ disp(t >= 0)
 
 ### درون‌یابی و برازش
 
-`interp1`، `interp2`، `interp3`، `interpn`، `interpft`، `makima`، `griddata`، `griddatan`، `scatteredInterpolant`، `griddedInterpolant`، `meshgrid`، `ndgrid`، `polyfit`، `polyval`، `polyder`، `polyint`، `roots`، `poly`، `deconv`، `residue`، `spline`، `csape`، `pchip`، `ppval`، `mkpp`، `unmkpp`، `fnval`، `fnder`، `chebfun`، `chebfit`، `chebval`، `chebpol`
+`interp1`، `interp2`، `interp3`، `interpn`، `interpft`، `makima`، `griddata`، `griddatan`، `scatteredInterpolant`، `griddedInterpolant`، `meshgrid`، `ndgrid`، `polyfit`، `polyval`، `polyder`، `polyint`، `roots`، `poly`، `deconv`، `polydiv`، `residue`، `spline`، `csape`، `pchip`، `ppval`، `mkpp`، `unmkpp`، `fnval`، `fnder`، `chebfun`، `chebfit`، `chebval`، `chebpol`
 
 ### حساب عددی
 
@@ -302,7 +302,7 @@ disp(t >= 0)
 
 ### سیگنال و FFT
 
-`fft`، `ifft`، `fft2`، `ifft2`، `fftn`، `ifftn`، `fftshift`، `ifftshift`، `fftw`، `conv`، `filter`، `nextpow2`، `fir1`، `butter`، `freqz`، `freqspace`، `dftmtx`، `detrend`، `ischange`، `hampel`، `medfilt1`، `sgolay`، `sgolayfilt`، `chirp`، `square`، `sawtooth`، `gauspuls`، `rectpuls`، `tripuls`، `pulstran`، `upsample`، `downsample`، `resample`، `filtfilt`، `filter2`، `dct`، `idct`، `goertzel`، `czt`، `autocorr`، `parcorr`، `crosscorr`، `convn`، `cconv`، `findpeaks`، `islocalmax`، `islocalmin`، `islocalextrema`، `hamming`، `hann`، `blackman`، `bartlett`، `triang`، `rectwin`، `gausswin`، `tukeywin`، `kaiser`، `bohmanwin`، `flattopwin`، `nuttallwin`، `blackmanharris`، `barthannwin`، `window`، `grpdelay`، `phasez`، `impz`، `stepz`، `freqs`، `tf2zp`، `zp2tf`، `tf2ss`، `ss2tf`، `bilinear`، `residuez`، `cheby2`، `zp2sos`، `tf2sos`، `sos2tf`، `sos2zp`، `zp2ss`، `sos2ss`، `ss2sos`، `cheb2ord`، `besself`، `firls`، `firpm`، `firpmord`، `fir2`، `kaiserord`، `chebwin`، `mag2db`، `db2mag`، `pow2db`، `db2pow`، `aryule`، `arburg`، `arcov`، `armcov`، `pburg`، `pcov`، `pmcov`، `rssq`، `rms`، `peak2peak`، `peak2rms`، `bandpower`، `obw`، `powerbw`، `meanfreq`، `medfreq`، `snr`، `thd`، `sinad`، `sfdr`، `toi`، `enbw`، `statelevels`، `midcross`، `risetime`، `falltime`، `slewrate`، `pulsewidth`، `pulseperiod`، `pulsesep`، `dutycycle`، `filtord`، `filternorm`، `isfir`، `isminphase`، `ismaxphase`، `isallpass`، `islinphase`، `firtype`، `finddelay`، `alignsignals`، `dtw`، `edr`، `findsignal`، `ac2poly`، `ac2rc`، `poly2rc`، `rc2poly`، `poly2ac`، `rc2ac`، `rc2lar`، `lar2rc`، `rc2is`، `is2rc`، `poly2lsf`، `lsf2poly`، `cceps`، `icceps`، `rceps`، `dct2`، `idct2`، `dctmtx`، `fwht`، `ifwht`، `pwelch`، `periodogram`، `spectrogram`، `dwt`، `idwt`، `wfilters`، `ss`، `zpk`، `pid`، `feedback`، `series`، `parallel`، `pole`، `zero`، `freqresp`، `evalfr`، `frd`، `getPeakGain`، `allmargin`، `sigma`، `minreal`، `gensig`، `ssdata`، `tfdata`، `zpkdata`، `frdata`، `isct`، `isdt`، `isproper`، `tzero`، `balreal`، `hsvd`، `modred`، `xelim`، `balred`، `stabsep`، `augstate`، `append`، `canon`، `ss2zp`، `d2d`، `modsep`، `freqsep`، `sminreal`، `issiso`، `order`، `lqry`، `lqrd`، `lqi`، `reg`، `lqe`، `ctrbf`، `obsvf`، `lyapchol`، `esort`، `dsort`، `lsiminfo`، `covar`، `hinfnorm`، `l2gain`، `pade`، `getDelayMargin`، `sinc`، `diric`، `gmonopuls`، `buffer`، `uencode`، `udecode`، `compand`، `quantiz`، `ammod`، `amdemod`، `ssbmod`، `ssbdemod`، `fmmod`، `fmdemod`، `pmmod`، `pmdemod`، `pammod`، `pamdemod`، `pskmod`، `pskdemod`، `qammod`، `qamdemod`، `bi2de`، `de2bi`، `genqammod`، `genqamdemod`، `dpskmod`، `dpskdemod`، `awgn`، `biterr`، `symerr`، `convertSNR`، `poly2trellis`، `istrellis`، `convenc`، `vitdec`، `hammgen`، `cyclpoly`، `cyclgen`، `gen2par`، `syndtable`، `gfweight`، `encode`، `decode`، `intrlv`، `deintrlv`، `matintrlv`، `matdeintrlv`، `randintrlv`، `randdeintrlv`، `convintrlv`، `convdeintrlv`، `helintrlv`، `heldeintrlv`، `qfunc`، `qfuncinv`، `berawgn`، `berfading`، `berconfint`، `fskmod`، `fskdemod`، `mskmod`، `mskdemod`، `ofdmmod`، `ofdmdemod`، `apskmod`، `apskdemod`، `int2bit`، `bit2int`، `rsgenpoly`، `rsenc`، `rsdec`، `bchgenpoly`، `bchenc`، `bchdec`، `bchnumerr`، `primpoly`، `huffmandict`، `huffmanenco`، `huffmandeco`، `arithenco`، `arithdeco`، `lloyds`، `dpcmenco`، `dpcmdeco`، `dpcmopt`، `distspec`، `iscatastrophic`، `bercoding`، `oct2dec`، `gfadd`، `gfsub`، `gfconv`، `gfdeconv`، `gfmul`، `gfdiv`، `gftuple`، `gftrunc`، `gfpretty`، `gfprimdf`، `gfminpol`، `pvvar`، `fvvar`، `pvfix`، `fvfix`، `payper`، `annurate`، `annuterm`، `amortize`، `effrr`، `nomrr`، `depstln`، `depfixdb`، `depgendb`، `depsoyd`، `bndprice`، `bndyield`، `controlchart`
+`fft`، `ifft`، `fft2`، `ifft2`، `fftn`، `ifftn`، `fftshift`، `ifftshift`، `fftw`، `conv`، `filter`، `nextpow2`، `fir1`، `butter`، `freqz`، `freqspace`، `dftmtx`، `detrend`، `ischange`، `hampel`، `medfilt1`، `sgolay`، `sgolayfilt`، `chirp`، `square`، `sawtooth`، `gauspuls`، `rectpuls`، `tripuls`، `pulstran`، `upsample`، `downsample`، `resample`، `filtfilt`، `filter2`، `dct`، `idct`، `goertzel`، `czt`، `autocorr`، `parcorr`، `crosscorr`، `convn`، `cconv`، `findpeaks`، `islocalmax`، `islocalmin`، `islocalextrema`، `hamming`، `hann`، `blackman`، `bartlett`، `triang`، `rectwin`، `gausswin`، `tukeywin`، `kaiser`، `bohmanwin`، `flattopwin`، `nuttallwin`، `blackmanharris`، `barthannwin`، `window`، `grpdelay`، `phasez`، `impz`، `stepz`، `freqs`، `tf2zp`، `zp2tf`، `tf2ss`، `ss2tf`، `bilinear`، `residuez`، `cheby2`، `zp2sos`، `tf2sos`، `sos2tf`، `sos2zp`، `zp2ss`، `sos2ss`، `ss2sos`، `cheb2ord`، `besself`، `firls`، `firpm`، `firpmord`، `fir2`، `kaiserord`، `chebwin`، `mag2db`، `db2mag`، `pow2db`، `db2pow`، `aryule`، `arburg`، `arcov`، `armcov`، `pburg`، `pcov`، `pmcov`، `rssq`، `rms`، `peak2peak`، `peak2rms`، `bandpower`، `obw`، `powerbw`، `meanfreq`، `medfreq`، `snr`، `thd`، `sinad`، `sfdr`، `toi`، `enbw`، `statelevels`، `midcross`، `risetime`، `falltime`، `slewrate`، `pulsewidth`، `pulseperiod`، `pulsesep`، `dutycycle`، `filtord`، `filternorm`، `isfir`، `isminphase`، `ismaxphase`، `isallpass`، `islinphase`، `firtype`، `finddelay`، `alignsignals`، `dtw`، `edr`، `findsignal`، `ac2poly`، `ac2rc`، `poly2rc`، `rc2poly`، `poly2ac`، `rc2ac`، `rc2lar`، `lar2rc`، `rc2is`، `is2rc`، `poly2lsf`، `lsf2poly`، `polystab`، `cceps`، `icceps`، `rceps`، `dct2`، `idct2`، `dctmtx`، `fwht`، `ifwht`، `pwelch`، `periodogram`، `spectrogram`، `dwt`، `idwt`، `wfilters`، `ss`، `zpk`، `pid`، `feedback`، `series`، `parallel`، `pole`، `zero`، `freqresp`، `evalfr`، `frd`، `getPeakGain`، `allmargin`، `sigma`، `minreal`، `gensig`، `ssdata`، `tfdata`، `zpkdata`، `frdata`، `isct`، `isdt`، `isproper`، `tzero`، `balreal`، `hsvd`، `modred`، `xelim`، `balred`، `stabsep`، `augstate`، `append`، `canon`، `ss2zp`، `d2d`، `modsep`، `freqsep`، `sminreal`، `issiso`، `order`، `lqry`، `lqrd`، `lqi`، `reg`، `lqe`، `ctrbf`، `obsvf`، `lyapchol`، `esort`، `dsort`، `lsiminfo`، `covar`، `hinfnorm`، `l2gain`، `pade`، `getDelayMargin`، `sinc`، `diric`، `gmonopuls`، `buffer`، `uencode`، `udecode`، `compand`، `quantiz`، `ammod`، `amdemod`، `ssbmod`، `ssbdemod`، `fmmod`، `fmdemod`، `pmmod`، `pmdemod`، `pammod`، `pamdemod`، `pskmod`، `pskdemod`، `qammod`، `qamdemod`، `bi2de`، `de2bi`، `genqammod`، `genqamdemod`، `dpskmod`، `dpskdemod`، `awgn`، `biterr`، `symerr`، `convertSNR`، `poly2trellis`، `istrellis`، `convenc`، `vitdec`، `hammgen`، `cyclpoly`، `cyclgen`، `gen2par`، `syndtable`، `gfweight`، `encode`، `decode`، `intrlv`، `deintrlv`، `matintrlv`، `matdeintrlv`، `randintrlv`، `randdeintrlv`، `convintrlv`، `convdeintrlv`، `helintrlv`، `heldeintrlv`، `qfunc`، `qfuncinv`، `berawgn`، `berfading`، `berconfint`، `fskmod`، `fskdemod`، `mskmod`، `mskdemod`، `ofdmmod`، `ofdmdemod`، `apskmod`، `apskdemod`، `int2bit`، `bit2int`، `rsgenpoly`، `rsenc`، `rsdec`، `bchgenpoly`، `bchenc`، `bchdec`، `bchnumerr`، `primpoly`، `huffmandict`، `huffmanenco`، `huffmandeco`، `arithenco`، `arithdeco`، `lloyds`، `dpcmenco`، `dpcmdeco`، `dpcmopt`، `distspec`، `iscatastrophic`، `bercoding`، `oct2dec`، `gfadd`، `gfsub`، `gfconv`، `gfdeconv`، `gfmul`، `gfdiv`، `gftuple`، `gftrunc`، `gfpretty`، `gfprimdf`، `gfminpol`، `pvvar`، `fvvar`، `pvfix`، `fvfix`، `payper`، `annurate`، `annuterm`، `amortize`، `effrr`، `nomrr`، `depstln`، `depfixdb`، `depgendb`، `depsoyd`، `bndprice`، `bndyield`، `controlchart`
 
 ### پردازش تصویر
 
@@ -310,7 +310,7 @@ disp(t >= 0)
 
 ### آمار و احتمال
 
-`rng`، `rand`، `randn`، `randi`، `randperm`، `randsample`، `datasample`، `normpdf`، `normcdf`، `norminv`، `normrnd`، `poisspdf`، `poisscdf`، `poissinv`، `poissrnd`، `exppdf`، `expcdf`، `expinv`، `exprnd`، `unifpdf`، `unifcdf`، `unifinv`، `unifrnd`، `tpdf`، `tcdf`، `tinv`، `chi2pdf`، `chi2cdf`، `chi2inv`، `ttest`، `ttest2`، `chi2gof`، `crosstab`، `fpdf`، `fcdf`، `finv`، `regress`، `ridge`، `lasso`، `factoran`، `rotatefactors`، `fitlme`، `multcompare`، `kmfit`، `coxphfit`، `fitlm`، `glmfit`، `fitglm`، `glmval`، `kmeans`، `pdist`، `pdist2`، `squareform`، `linkage`، `cluster`، `dendrogram`، `cophenet`، `pca`، `pcacov`، `pcares`، `classify`، `knnsearch`، `fitcknn`، `fitctree`، `mvnrnd`، `mvnpdf`، `mvncdf`، `copularnd`، `copulapdf`، `copulacdf`، `copulafit`، `copulastat`، `hotellingt2`، `t2chart`، `mewma`، `predict`، `anova1`، `anova2`، `anovan`، `fullfact`، `ff2n`، `fracfact`، `fracfactgen`، `ccdesign`، `bbdesign`، `x2fx`، `candgen`، `cordexch`، `rowexch`، `candexch`، `dcovary`، `rsmfit`، `rsmpredict`، `steepest`، `montecarlo`، `bootstrp`، `lhsdesign`، `RandStream`، `sobolset`، `haltonset`، `net`، `scramble`، `lhsnorm`، `std`، `var`، `median`، `mode`، `prctile`، `quantile`، `iqr`، `skewness`، `kurtosis`، `range`، `mad`، `geomean`، `harmmean`، `trimmean`، `zscore`، `moment`، `cov`، `corrcoef`، `corr`، `binopdf`، `binocdf`، `binostat`، `weibpdf`، `weibcdf`، `weibinv`، `binoinv`، `binornd`، `geopdf`، `geocdf`، `geoinv`، `geornd`، `hygepdf`، `hygecdf`، `hygeinv`، `hygernd`، `betapdf`، `betacdf`، `betainv`، `betarnd`، `gampdf`، `gamcdf`، `gaminv`، `gamrnd`، `lognpdf`، `logncdf`، `logninv`، `lognrnd`، `wblpdf`، `wblcdf`، `wblinv`، `wblrnd`، `signrank`، `ranksum`، `kruskalwallis`، `fitdist`، `normfit`، `expfit`، `poissfit`، `unifit`، `gamfit`، `betafit`، `lognfit`، `binofit`، `mle`، `raylpdf`، `raylcdf`، `raylinv`، `raylrnd`، `raylfit`، `evpdf`، `evcdf`، `evinv`، `evrnd`، `evfit`، `gevpdf`، `gevcdf`، `gevinv`، `gevrnd`، `gppdf`، `gpcdf`، `gpinv`، `gprnd`، `gpfit`، `nctpdf`، `nctcdf`، `nctinv`، `nctrnd`، `ncfpdf`، `ncfcdf`، `ncfinv`، `ncfrnd`، `ncx2pdf`، `ncx2cdf`، `ncx2inv`، `ncx2rnd`، `nbinpdf`، `nbincdf`، `nbininv`، `nbinrnd`، `unidpdf`، `unidcdf`، `unidinv`، `unidrnd`، `mnpdf`، `mnrnd`، `frnd`، `vartest`، `vartest2`، `vartestn`، `signtest`، `runstest`، `lillietest`، `friedman`، `fishertest`، `ztest`، `lbqtest`، `tabulate`، `grp2idx`، `dummyvar`، `grpstats`، `ecdf`، `ksdensity`، `bootci`، `jackknife`، `mahal`، `manova1`، `kmedoids`، `cmdscale`، `procrustes`، `clusterdata`، `qqplot`، `acf`، `pacf`، `arima`، `dtmc`، `asymptotics`، `simulate`، `isergodic`، `mfpt`، `betastat`، `chi2stat`، `evstat`، `expstat`، `fstat`، `gamstat`، `geostat`، `gevstat`، `gpstat`، `hygestat`، `lognstat`، `nbinstat`، `ncfstat`، `nctstat`، `ncx2stat`، `normstat`، `poisstat`، `raylstat`، `tstat`، `unidstat`، `unifstat`، `weibstat`، `wblstat`، `betalike`، `evlike`، `explike`، `gamlike`، `gevlike`، `lognlike`، `nbinlike`، `normlike`، `wbllike`، `weiblike`، `trnd`، `nbinfit`، `weibfit`، `payadv`، `payodd`، `payuni`، `deprdv`، `taxedrr`، `fvdisc`، `splitlines`، `newline`، `ppca`، `barttest`، `inconsistent`، `optimalleaforder`، `mdscale`، `gmdistribution`، `evalclusters`، `createns`، `rangesearch`، `accrfrac`، `daysact`، `days360`، `sharpe`، `maxdrawdown`، `portvar`، `portstd`، `cfamounts`، `cftimes`، `cfdates`
+`rng`، `rand`، `randn`، `randi`، `randperm`، `randsample`، `datasample`، `normpdf`، `normcdf`، `norminv`، `normrnd`، `poisspdf`، `poisscdf`، `poissinv`، `poissrnd`، `exppdf`، `expcdf`، `expinv`، `exprnd`، `unifpdf`، `unifcdf`، `unifinv`، `unifrnd`، `tpdf`، `tcdf`، `tinv`، `chi2pdf`، `chi2cdf`، `chi2inv`، `ttest`، `ttest2`، `chi2gof`، `crosstab`، `fpdf`، `fcdf`، `finv`، `regress`، `regstats`، `dwtest`، `ridge`، `lasso`، `factoran`، `rotatefactors`، `fitlme`، `multcompare`، `kmfit`، `coxphfit`، `fitlm`، `glmfit`، `fitglm`، `glmval`، `kmeans`، `pdist`، `pdist2`، `squareform`، `linkage`، `cluster`، `dendrogram`، `cophenet`، `pca`، `pcacov`، `pcares`، `classify`، `knnsearch`، `fitcknn`، `fitctree`، `mvnrnd`، `mvnpdf`، `mvncdf`، `copularnd`، `copulapdf`، `copulacdf`، `copulafit`، `copulastat`، `hotellingt2`، `t2chart`، `mewma`، `predict`، `anova1`، `anova2`، `anovan`، `fullfact`، `ff2n`، `fracfact`، `fracfactgen`، `ccdesign`، `bbdesign`، `x2fx`، `candgen`، `cordexch`، `rowexch`، `candexch`، `dcovary`، `rsmfit`، `rsmpredict`، `steepest`، `montecarlo`، `bootstrp`، `lhsdesign`، `RandStream`، `sobolset`، `haltonset`، `net`، `scramble`، `lhsnorm`، `std`، `var`، `median`، `mode`، `prctile`، `quantile`، `iqr`، `skewness`، `kurtosis`، `range`، `mad`، `geomean`، `harmmean`، `trimmean`، `zscore`، `moment`، `cov`، `corrcoef`، `corr`، `binopdf`، `binocdf`، `binostat`، `weibpdf`، `weibcdf`، `weibinv`، `binoinv`، `binornd`، `geopdf`، `geocdf`، `geoinv`، `geornd`، `hygepdf`، `hygecdf`، `hygeinv`، `hygernd`، `betapdf`، `betacdf`، `betainv`، `betarnd`، `gampdf`، `gamcdf`، `gaminv`، `gamrnd`، `lognpdf`، `logncdf`، `logninv`، `lognrnd`، `wblpdf`، `wblcdf`، `wblinv`، `wblrnd`، `signrank`، `ranksum`، `kruskalwallis`، `fitdist`، `paramci`، `proflik`، `normfit`، `expfit`، `poissfit`، `unifit`، `gamfit`، `betafit`، `lognfit`، `binofit`، `mle`، `raylpdf`، `raylcdf`، `raylinv`، `raylrnd`، `raylfit`، `evpdf`، `evcdf`، `evinv`، `evrnd`، `evfit`، `gevpdf`، `gevcdf`، `gevinv`، `gevrnd`، `gppdf`، `gpcdf`، `gpinv`، `gprnd`، `gpfit`، `nctpdf`، `nctcdf`، `nctinv`، `nctrnd`، `ncfpdf`، `ncfcdf`، `ncfinv`، `ncfrnd`، `ncx2pdf`، `ncx2cdf`، `ncx2inv`، `ncx2rnd`، `nbinpdf`، `nbincdf`، `nbininv`، `nbinrnd`، `unidpdf`، `unidcdf`، `unidinv`، `unidrnd`، `mnpdf`، `mnrnd`، `frnd`، `vartest`، `vartest2`، `vartestn`، `signtest`، `runstest`، `lillietest`، `friedman`، `fishertest`، `ztest`، `lbqtest`، `tabulate`، `grp2idx`، `dummyvar`، `grpstats`، `ecdf`، `ksdensity`، `bootci`، `jackknife`، `mahal`، `manova1`، `kmedoids`، `cmdscale`، `procrustes`، `clusterdata`، `qqplot`، `acf`، `pacf`، `arima`، `dtmc`، `asymptotics`، `simulate`، `isergodic`، `mfpt`، `betastat`، `chi2stat`، `evstat`، `expstat`، `fstat`، `gamstat`، `geostat`، `gevstat`، `gpstat`، `hygestat`، `lognstat`، `nbinstat`، `ncfstat`، `nctstat`، `ncx2stat`، `normstat`، `poisstat`، `raylstat`، `tstat`، `unidstat`، `unifstat`، `weibstat`، `wblstat`، `betalike`، `evlike`، `explike`، `gamlike`، `gevlike`، `lognlike`، `nbinlike`، `normlike`، `wbllike`، `weiblike`، `trnd`، `nbinfit`، `weibfit`، `payadv`، `payodd`، `payuni`، `deprdv`، `taxedrr`، `fvdisc`، `splitlines`، `newline`، `ppca`، `barttest`، `inconsistent`، `optimalleaforder`، `mdscale`، `gmdistribution`، `evalclusters`، `createns`، `rangesearch`، `accrfrac`، `daysact`، `days360`، `sharpe`، `maxdrawdown`، `portvar`، `portstd`، `cfamounts`، `cftimes`، `cfdates`
 
 ### سلول‌آرایه
 
@@ -330,7 +330,7 @@ disp(t >= 0)
 
 ### تابع
 
-`help`، `nargin`، `nargout`، `arrayfun`، `bsxfun`، `plus`، `minus`، `uminus`، `uplus`، `times`، `rdivide`، `ldivide`، `mtimes`، `mpower`، `power`، `eq`، `ne`، `lt`، `le`، `gt`، `ge`، `transpose`، `ctranspose`، `colon`
+`help`، `nargin`، `nargout`، `arrayfun`، `bsxfun`، `plus`، `minus`، `uminus`، `uplus`، `times`، `rdivide`، `ldivide`، `mtimes`، `mpower`، `power`، `eq`، `ne`، `lt`، `le`، `gt`، `ge`، `transpose`، `ctranspose`، `colon`، `idivide`
 
 ### خطا و هشدار
 
@@ -368,7 +368,7 @@ disp(t >= 0)
 ### توابع افزونهٔ کمپین و هستهٔ تازه
 
 `abcclass`، `acker`، `agereplace`، `aggplan`، `alphacheck`، `audioinfo`، `audioread`، `audiowrite`
-`balance`، `base64decode`، `base64encode`، `binpack`، `blackscholes`، `bode`، `bondprice`، `busdate`
+`balance`، `base64decode`، `base64encode`، `matlab.net.base64decode`، `matlab.net.base64encode`، `binpack`، `blackscholes`، `bode`، `bondprice`، `busdate`
 `busday`، `butter2`، `canoncorr`، `care`، `centrality`، `cheby1`، `clsp`، `conncomp`
 `cfprice`، `cfyield`، `conv2`، `convhull`، `crc32`، `cronnext`، `csaps`، `csvsummary`، `dare`، `deabcc`
 `deaccr`، `delaunay`، `discrate`، `discretize`، `dlyap`، `doe2k`، `echelon`، `filehash`، `flowshopcds`
@@ -409,7 +409,7 @@ disp(t >= 0)
 `isIllConditioned`، `isdag`، `isstable`، `jbtest`، `kalmanfilter`، `kalmd`، `kaplanmeier`، `katzCentrality`، `kernelpca`
 `kshortestpaths`، `lanczosresize`، `lassoglm`، `levinson`، `lpc`، `lqg`، `lsqr`، `maxsharpe`
 `maxspantree`، `mcusum`، `medfilt2`، `metropolis`، `mfcc`، `minboundcircle`، `minvar`، `mirr`
-`mnrfit`، `mscohere`، `mvaclosed`، `nichols`، `null`، `obsv`، `ordeig`، `ordschur`، `orth`، `outerjoin`
+`mnrfit`، `mnrval`، `mscohere`، `mvaclosed`، `nichols`، `null`، `obsv`، `ordeig`، `ordschur`، `orth`، `outerjoin`
 `pad`، `paretofront`، `partialcorr`، `partialcorri`، `particleswarm`، `patternsearch`، `payback`، `pbkdf2`، `pdfGMM`
 `perfcurve`، `pidtune`، `pivot`، `pointLocation`، `polyeig`، `posterior`، `posteriorGMM`، `predictDiscr`، `predictEnsemble`
 `predictGP`، `predictNB`، `predictNet`، `predictRTree`، `predictSVM`، `preemptqueue`، `pyulear`، `pzmap`
@@ -417,6 +417,9 @@ disp(t >= 0)
 `robustdesign`، `secondmst`، `sha512`، `sosfilt`، `spectralcluster`، `step`، `stft`، `stoerWagner`
 `subspace`، `symrcm`، `sysbandwidth`، `toeplitz`، `triangulatePolygon`، `tsne`، `upfirdn`، `vander`
 `varmodel`، `voronoiDiagram`، `vrpcw`، `wagnerwhitin`، `xcov`، `xnpv`، `yearfrac`
+`digitsPattern`، `lettersPattern`، `whitespacePattern`، `alphanumericsPattern`، `wildcardPattern`، `characterListPattern`، `asManyOfPattern`، `optionalPattern`، `lookAheadBoundary`، `lookBehindBoundary`، `textBoundary`، `lineBoundary`، `regexpPattern`، `caseSensitivePattern`، `caseInsensitivePattern`، `textwrap`، `unicode2native`، `native2unicode`
+`mpoles`
+`tick2ret`، `ret2tick`، `ewstats`، `inforatio`، `lpm`، `elpm`، `portalpha`، `cur2frac`، `frac2cur`، `cur2str`، `dec2thirtytwo`، `thirtytwo2dec`، `todecimal`، `toquoted`، `cfdatesq`، `tmfactor`، `cfbyzero`، `cfspread`، `emaxdrawdown`
 
 ### افزونه‌های کمپین سوم (فازهای ۳۷۱ تا ۴۷۰)
 
@@ -523,7 +526,7 @@ disp(t >= 0)
 
 ## نمایهٔ توابع برنامهٔ دوم (گام ۲۶۶)
 
-`boundary`، `boundingbox`، `isinterior`، `numregions`، `numboundaries`، `numsides`، `holes`، `ishole`، `rmholes`، `regions`، `addboundary`، `rmboundary`، `rotate`، `scale`، `translate`، `nearestvertex`، `issimplified`، `nsidedpoly`، `incenter`، `freeBoundary`، `delaunayn`، `tsearchn`، `dsearchn`
+`boundary`، `boundingbox`، `isinterior`، `numregions`، `numholes`، `numboundaries`، `numsides`، `holes`، `ishole`، `rmholes`، `regions`، `addboundary`، `rmboundary`، `rotate`، `scale`، `translate`، `nearestvertex`، `issimplified`، `nsidedpoly`، `incenter`، `freeBoundary`، `delaunayn`، `tsearchn`، `dsearchn`
 
 ## نمایهٔ توابع برنامهٔ دوم (گام ۳۱۸)
 
@@ -763,7 +766,7 @@ disp(t >= 0)
 `valueAtRisk`، `expectedShortfall`، `asrf`، `concentrationIndices`، `transprob`، `transprobbytotals`، `transprobgrouptotals`، `transprobprep`، `cdsbootstrap`، `cdsprice`، `cdsspread`، `cdsrpv01`، `creditDefaultCopula`، `creditMigrationCopula`، `portfolioRisk`، `riskContribution`، `confidenceBands`، `varbacktest`، `esbacktest`، `esbacktestbysim`، `esbacktestbyde`، `developmentTriangle`، `chainLadder`، `expectedClaims`، `bornhuetterFerguson`، `capeCod`، `linkRatios`، `linkRatioAverages`، `cdfSummary`، `ultimateClaims`، `unpaidClaims`، `ibnr`، `fullTriangle`، `portfolioECL`
 
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۵۹۷ و ۵۹۸)
-`makedist`، `unconditional`، `atmoslapse`، `atmoscoesa`، `atmospalt`، `correctairspeed`، `alphabeta`، `dpressure`، `rrdelta`، `rrsigma`، `rrtheta`، `angle2quat`، `quat2angle`، `quatdivide`، `quatmod`، `quatexp`، `quatlog`، `quatinterp`، `angle2rod`، `rod2angle`، `dcm2rod`، `rod2dcm`، `quat2rod`، `rod2quat`، `gravityzonal`، `gravitycentrifugal`، `geocradius`، `geoc2geod`، `geod2geoc`، `lla2ned`، `ned2lla`، `lla2enu`، `enu2lla`، `lla2flat`، `flat2lla`، `mjuliandate`
+`makedist`، `truncate`، `negloglik`، `unconditional`، `atmoslapse`، `atmoscoesa`، `atmospalt`، `correctairspeed`، `alphabeta`، `dpressure`، `rrdelta`، `rrsigma`، `rrtheta`، `angle2quat`، `quat2angle`، `quatdivide`، `quatmod`، `quatexp`، `quatlog`، `quatinterp`، `angle2rod`، `rod2angle`، `dcm2rod`، `rod2dcm`، `quat2rod`، `rod2quat`، `gravityzonal`، `gravitycentrifugal`، `geocradius`، `geoc2geod`، `geod2geoc`، `lla2ned`، `ned2lla`، `lla2enu`، `enu2lla`، `lla2flat`، `flat2lla`، `mjuliandate`
 
 ## نمایهٔ توابع برنامهٔ دوم (گام‌های ۶۰۱ و ۶۰۲)
 `gravitysphericalharmonic`، `igrfmagm`، `wrldmagm`، `decyear`، `makeweight`، `loopsens`، `diskmargin`، `getDGM`، `getDPM`، `dm2gm`، `gm2dm`، `augw`، `h2syn`، `ncfmargin`، `lft`، `lncf`، `rncf`، `ltrsyn`، `mktito`، `fitmagfrd`، `ncfmr`، `h2synOptions`، `hinfsynOptions`
@@ -1199,3 +1202,31 @@ disp(t >= 0)
 `getUncertainty` — getUncertainty(sys) ساختار بلوک‌های نامطمئن است.
 `balancmr` — [rsys,redinfo] = balancmr(sys,order) برش متوازن با کران خطای 2*sum مقدارهای تکین حذف‌شده است.
 `dlqe` — [M,P,Z,E] = dlqe(A,G,C,Q,R[,S]) برآوردگر کالمن گسسته است؛ G تهی یعنی همانی.
+`nanmean` — nanmean(x[,dim]) میانگین با چشم‌پوشی از NaN است.
+`nanmedian` — nanmedian(x[,dim]) میانه با چشم‌پوشی از NaN است.
+`nansum` — nansum(x[,dim]) جمع با چشم‌پوشی از NaN است.
+`nanstd` — nanstd(x[,w,dim]) انحراف معیار با چشم‌پوشی از NaN است.
+`nanvar` — nanvar(x[,w,dim]) واریانس با چشم‌پوشی از NaN است.
+`nanmin` — nanmin(x[,y,dim]) کمینه با چشم‌پوشی از NaN است.
+`nanmax` — nanmax(x[,y,dim]) بیشینه با چشم‌پوشی از NaN است.
+`nanquantile` — nanquantile(x,p[,dim]) چندک با چشم‌پوشی از NaN است.
+`nancov` — nancov(x[,y]) کوواریانس با حذف سطری NaN است.
+`tiedrank` — tiedrank(x) رتبهٔ میانگین گره‌ها است و NaN رتبهٔ NaN می‌گیرد.
+`vecnorm` — vecnorm(A) نرم هر ستون و vecnorm(A,p,dim) نرم بردارها در بُعد dim است.
+`sylvester` — sylvester(A,B,C) معادلهٔ AX+XB=C را حل می‌کند.
+`isflat` — isflat(SE) تخت‌بودن عنصر ساختاری را می‌گوید.
+`graycomatrix` — graycomatrix(I,'Offset',[0 1],'NumLevels',8) ماتریس هم‌رخدادی سطح خاکستری است.
+`graycoprops` — graycoprops(glcm) ویژگی‌های Contrast و Correlation و Energy و Homogeneity را می‌دهد.
+`isgray` — isgray(A) تصویر خاکستری‌بودن ورودی را می‌گوید.
+`isrgb` — isrgb(A) تصویر رنگی RGB بودن ورودی را می‌گوید.
+`isind` — isind(X) یا isind(X,map) تصویر نمایه‌ای‌بودن را می‌گوید.
+`isbw` — isbw(A) تصویر دودویی‌بودن ورودی را می‌گوید.
+`makecform` — makecform('srgb2lab') ساختار تبدیل رنگ می‌سازد.
+`applycform` — applycform(I,cform) تبدیل رنگ ساختار را بر تصویر اعمال می‌کند.
+`imcontour` — imcontour(I,n) ماتریس خطوط تراز تصویر است.
+`bwferet` — bwferet(BW) قطرهای فرهٔ اشیا با زاویه و مختصات است.
+`bwulterode` — bwulterode(BW) فرسایش نهایی، بیشینه‌های منطقه‌ای تبدیل فاصله است.
+`imdistline` — imdistline(x,y) ساختار Position و Distance ابزار اندازه‌گیری فاصله است.
+`randomCropWindow2d` — randomCropWindow2d(inputSize,targetSize) پنجرهٔ برش تصادفی با XLimits و YLimits است.
+`randomWindow2d` — randomWindow2d(inputSize,windowSize) پنجرهٔ تصادفی با XLimits و YLimits است.
+`centerCropWindow3d` — centerCropWindow3d(inputSize,targetSize) پنجرهٔ برش مرکزی سه‌بعدی با XLimits و YLimits و ZLimits است.

@@ -1571,6 +1571,9 @@ def register(H):
         t = np.real(t).ravel().astype(float)
         if y.ndim == 1:
             y = y.reshape(-1, 1)
+        elif y.shape[0] == 1 and y.shape[1] == len(t) \
+                and len(t) != 1:
+            y = y.T
         if y.shape[0] != len(t):
             err("stepinfo", "طول y و t برابر نیست")
         yfinal = scalar(pos[2]) if len(pos) > 2 else None
@@ -1598,6 +1601,9 @@ def register(H):
         t = np.real(t).ravel().astype(float)
         if y.ndim == 1:
             y = y.reshape(-1, 1)
+        elif y.shape[0] == 1 and y.shape[1] == len(t) \
+                and len(t) != 1:
+            y = y.T
         if y.shape[0] != len(t):
             err("lsiminfo", "طول y و t برابر نیست")
         yfinal = scalar(pos[2]) if len(pos) > 2 else None

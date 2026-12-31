@@ -63,6 +63,15 @@ _SPEC_RE.findall روی کل قالب گرفته می‌شود و در '%%d' ا�
   شناسهٔ فایل عین هسته است؛ D01 (خط‌جدید صفحه) این‌جا
   بسته نشد و سنجاقش می‌ماند.
 
+گام ۱۳۳۵ (لاین ۱، پیکره): پهنا و دقت ستاره‌ای مستند
+(%*d و %.*f و %*.*f) به هر دو موتور این فایل و هستهٔ
+mr.py افزوده شد؛ پهنا و دقت از فهرست ورودی پیش از مقدار
+گرفته می‌شوند و در بازیافت روی آرایه جفت و سه‌تایی‌اند،
+پهنای منفی چپ‌چین می‌کند و دقت منفی پیش‌فرض است. نقطهٔ
+بی‌رقم (%.f) نیز دقت صفر است، نه شش. شاهد:
+samples/external/ie/production_report_dynamic_format.m و
+tests/compat/test_compat1335.py.
+
 محدودیت صادقانه: mr._sprintf هسته برای فراخوان‌های درونی
 (num2str با قالب، پیام خطا) سر جایش است و قالب '%%d' با
 آرگومان از آن مسیر هنوز می‌تواند آویزان شود؛ بستن آن
@@ -75,7 +84,7 @@ import re
 import struct
 
 _SPEC_RE = re.compile(
-    r"%(?:(\d+)\$)?([-+ 0#]*)(\d*)(?:\.(\d*))?([bt])?"
+    r"%(?:(\d+)\$)?([-+ 0#]*)(\d*|\*)(?:\.(\d*|\*))?([bt])?"
     r"([diouxXeEfFgGcs])")
 _ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\",
             "%": "%"}
@@ -105,7 +114,11 @@ def register(H):
         # می‌ماند تا جریان مصرف عنصرعنصرش کند.
         values = []
         for a in args:
-            if isinstance(a, str):
+            if isinstance(a, _mr.CharArray):
+                # Step 1341 (fuzz1320 D17): %s consumes each
+                # row of a char matrix, padding trimmed.
+                values.extend(row.rstrip() for row in a.rows)
+            elif isinstance(a, str):
                 values.append(a)
             elif isinstance(a, StringArray):
                 values.extend(a.flat_column_major())
@@ -168,6 +181,11 @@ def register(H):
 
     def format_one(spec, value):
         ident, flags, width, prec, subtype, conv = spec
+        if prec == "":
+            # step 1335: a period with no digits is
+            # precision zero ('%.f' of pi is '3').
+            prec = "0"
+            spec = (ident, flags, width, prec, subtype, conv)
         if subtype:
             return format_subtype(spec, value)
         if conv in "diouxX":
@@ -262,6 +280,9 @@ def register(H):
                 if kind == "lit":
                     out.append(tok)
                     continue
+                if "*" in (tok[2], tok[3]):
+                    raise EvalError(
+                        "sprintf: قالب نامعتبر است")
                 idx = int(tok[0]) - 1 if tok[0] else None
                 if idx is None or idx < 0 or idx >= len(values):
                     raise EvalError(
@@ -306,6 +327,36 @@ def register(H):
                 if kind == "lit":
                     out.append(tok)
                     continue
+                # step 1335: documented asterisk width /
+                # precision -- %*d, %.*f and %*.*f take the
+                # width and/or precision from the argument
+                # list before the value, as pairs/triplets
+                # when recycling over an array. A negative
+                # width left-justifies; a negative precision
+                # is the default. A missing star or value
+                # ends a partial recycle (D05) as before.
+                ident, flags, width, prec, subtype, conv = tok
+                for star in ("width", "prec"):
+                    if (width if star == "width"
+                            else prec) != "*":
+                        continue
+                    raw = take("d")
+                    if raw is _MISSING:
+                        return "".join(out)
+                    consumed = True
+                    x = numeric_of(raw)
+                    if x is None or not math.isfinite(x):
+                        raise EvalError(
+                            "sprintf: پهنا و دقت * عدد "
+                            "متناهی می‌خواهد")
+                    if star == "width":
+                        if x < 0 and "-" not in flags:
+                            flags += "-"
+                        width = str(abs(int(x)))
+                    else:
+                        prec = None if x < 0 else str(int(x))
+                tok = (ident, flags, width, prec, subtype,
+                       conv)
                 v = take(tok[5])
                 if v is _MISSING:
                     return "".join(out)
@@ -357,7 +408,8 @@ def register(H):
             "s = sprintf(fmt, ...)\n"
             "رشته را با قالب می‌سازد و برمی‌گرداند: %d %f %g "
             "%e %s %c و %%، زیرگونه‌های %bx/%tx، پهنا و پرچم "
-            "مثل %05d و %-4s، و \\n برای سطر تازه. قالب روی "
+            "مثل %05d و %-4s، پهنا و دقت ستاره‌ای %*.*f از "
+            "ورودی‌ها، و \\n برای سطر تازه. قالب روی "
             "بردار تکرار می‌شود و بردار نویسه عنصرعنصر مصرف "
             "می‌گردد؛ تبدیل صحیح ناسازگار با داده با %e "
             "بازنویسی می‌شود.\n"

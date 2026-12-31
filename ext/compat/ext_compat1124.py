@@ -1247,8 +1247,13 @@ def register(H):
         return make_expr(("var", name, lb, ub, vtype, shape))
 
     def b_optimproblem(it, a):
+        # Step 1311 (fuzz1307 D02): the documented constructor
+        # optimproblem(Name,Value) also takes 'Objective' and
+        # 'Constraints' pairs, not only the property form.
         sense = "minimize"
         description = ""
+        objective = empty()
+        constraints = StructArray([], [[{}]])
         rest = list(a)
         if len(rest) % 2:
             err("optimproblem", "گزینه‌ها جفت نام-مقدارند")
@@ -1268,15 +1273,35 @@ def register(H):
             elif key == "description":
                 t = text_of(rest[i + 1])
                 description = t if t is not None else ""
+            elif key == "objective":
+                objective = rest[i + 1]
+            elif key == "constraints":
+                v = rest[i + 1]
+                if isinstance(v, OptimExpr):
+                    # a lone constraint expression; MATLAB
+                    # stores Constraints as a struct of named
+                    # constraints, as the property form does
+                    constraints = StructArray(
+                        ["c1"], [[{"c1": v}]])
+                elif isinstance(v, StructArray) \
+                        and v.size == 1:
+                    constraints = v
+                elif is_empty(v):
+                    constraints = StructArray([], [[{}]])
+                else:
+                    err("optimproblem",
+                        "Constraints عبارت قیدی optimvar یا "
+                        "ساختار قیدهاست")
             else:
                 err("optimproblem",
-                    f"گزینهٔ ناشناخته '{rest[i]}'؛ "
-                    "ObjectiveSense و Description هست")
+                    f"گزینهٔ ناشناخته '{rest[i]}'؛ Objective و "
+                    "Constraints و ObjectiveSense و Description "
+                    "هست")
         return OptimProblem(
             ["Objective", "Constraints", "ObjectiveSense",
              "Description"],
-            [[{"Objective": empty(),
-               "Constraints": StructArray([], [[{}]]),
+            [[{"Objective": objective,
+               "Constraints": constraints,
                "ObjectiveSense": sense,
                "Description": description}]])
 

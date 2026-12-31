@@ -452,6 +452,8 @@ def register(H):
         doy = int(serial_ymd(y, mo, d) - serial_ymd(y, 1, 1)) + 1
         frac = ss - int(ss)
         tokens = [
+            # step 1276 (fuzz1271 D07): LDML extended year
+            ("uuuu", fmt_year(y)),
             ("yyyy", fmt_year(y)), ("yy", f"{y % 100:02d}"),
             ("MMMM", MONTHS[mo - 1]), ("MMM", MONTHS[mo - 1][:3]),
             ("MM", f"{mo:02d}"), ("M", str(mo)),
@@ -610,6 +612,9 @@ def register(H):
                 parts.append(f"{'-' if sign < 0 else ''}{txt}s")
         if parts:
             return " ".join(parts)
+        if fmt and "t" not in fmt and fmt != "ymdt":
+            # step 1276: smallest included unit, e.g. 'w' -> 0w
+            return "0mo" if fmt[-1] == "m" else f"0{fmt[-1]}"
         # all-zero: MATLAB shows the smallest included unit
         if "t" in fmt and not (months or days):
             return "0s" if fmt == "t" else "0d"
@@ -1220,7 +1225,15 @@ def register(H):
                            [min(j, t2.shape[1] - 1)])
                 row.append(between_one(x1, x2, comps))
             rows.append(row)
-        return CalDur(rows, ncols=shape[1])
+        # step 1276 (fuzz1271 D04): the result Format follows
+        # the requested components, so {'weeks','days'} shows
+        # '2w 5d', not total days
+        letters = {"years": "y", "quarters": "q",
+                   "months": "m", "weeks": "w", "days": "d",
+                   "time": "t"}
+        return make_cal(rows, False,
+                        "".join(letters[c] for c in comps),
+                        ncols=shape[1])
 
     _UNIT_SECS = {"years": 365.2425 * 86400, "days": 86400.0,
                   "hours": 3600.0, "minutes": 60.0,
@@ -1287,8 +1300,13 @@ def register(H):
                                  float(t.data[i][j + 1]), comps)
                      for j in range(max(t.shape[1] - 1, 0))]
                     for i in range(t.shape[0])]
-        return CalDur(rows, ncols=t.shape[1] if dim == 1
-                      else max(t.shape[1] - 1, 0))
+        letters = {"years": "y", "quarters": "q",
+                   "months": "m", "weeks": "w", "days": "d",
+                   "time": "t"}
+        return make_cal(rows, False,
+                        "".join(letters[c] for c in comps),
+                        ncols=t.shape[1] if dim == 1
+                        else max(t.shape[1] - 1, 0))
 
     # -------------------------------------------------- operators
     _orig_typed_binop = _mr._typed_binop
@@ -1361,7 +1379,7 @@ def register(H):
                         op, lv, rv,
                         lambda x, y: to_utc(ltz, x)
                         - to_utc(rtz, y))
-                    return make_dur(rows, "d")
+                    return make_dur(rows, "d", "hh:mm:ss")
                 if op in cmp_ops:
                     def cmp_dt(x, y):
                         if x != x or y != y:

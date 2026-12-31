@@ -935,12 +935,57 @@ def register(H):
         groups.sort(key=lambda g: g[0])
         return groups
 
+    # Documented name-value arguments per centrality type
+    # (MathWorks centrality table, adjudicated step 1256):
+    # Cost only closeness/incloseness/outcloseness/betweenness;
+    # Importance degree/indegree/outdegree/pagerank/eigenvector/
+    # hubs/authorities; FollowProbability pagerank only;
+    # Tolerance/MaxIterations pagerank/eigenvector/hubs/
+    # authorities.  'pagerank' itself is documented for BOTH
+    # undirected and directed graphs.  Legacy Taraz aliases:
+    # 'weights' stands in for Importance or Cost, 'damping' for
+    # FollowProbability.
+    _CENT_OPTS = {
+        "degree": ("importance", "weights"),
+        "indegree": ("importance", "weights"),
+        "outdegree": ("importance", "weights"),
+        "closeness": ("cost", "weights"),
+        "incloseness": ("cost", "weights"),
+        "outcloseness": ("cost", "weights"),
+        "betweenness": ("cost", "weights"),
+        "pagerank": ("importance", "weights",
+                     "followprobability", "damping",
+                     "tolerance", "maxiterations"),
+        "eigenvector": ("importance", "weights",
+                        "tolerance", "maxiterations"),
+        "hubs": ("importance", "weights",
+                 "tolerance", "maxiterations"),
+        "authorities": ("importance", "weights",
+                        "tolerance", "maxiterations"),
+    }
+    _CENT_OPT_LABEL = {
+        "importance": "Importance", "cost": "Cost",
+        "followprobability": "FollowProbability",
+        "tolerance": "Tolerance",
+        "maxiterations": "MaxIterations",
+        "weights": "Weights", "damping": "Damping",
+    }
+
     def centrality_values(name, G, kind, opts):
         allowed = _CENT_DIGRAPH if G._directed else _CENT_GRAPH
         if kind not in allowed:
             have = "digraph" if G._directed else "graph"
             err(name, f"مرکزیت '{kind}' برای {have} نیست؛ "
                 "گونه‌های این نوع: " + " و ".join(allowed))
+        for key in opts:
+            if key not in _CENT_OPTS[kind]:
+                err(name, f"گزینهٔ "
+                    f"'{_CENT_OPT_LABEL.get(key, key)}' برای "
+                    f"مرکزیت '{kind}' نیست؛ گزینه‌های مستند این "
+                    "گونه: " + " و ".join(
+                        _CENT_OPT_LABEL[k]
+                        for k in _CENT_OPTS[kind]
+                        if k not in ("weights", "damping")))
         importance = edge_vector_opt(name, G, opts, "importance")
         if importance is None:
             importance = edge_vector_opt(name, G, opts, "weights")
@@ -1419,13 +1464,28 @@ def register(H):
         method = parse_method("distances", opts)
         if len(pos) == 0:
             return all_distances("distances", G, method)
-        if len(pos) == 1:
-            s = resolve_node("distances", G, pos[0])
-            return row(sssp("distances", G, s, method)[0])
-        if len(pos) == 2:
-            s = resolve_node("distances", G, pos[0])
-            t = resolve_node("distances", G, pos[1])
-            return num(sssp("distances", G, s, method)[0][t])
+        if len(pos) in (1, 2):
+            # Documented: s and t are node subsets (scalar,
+            # vector, or names); d(i,j) is the distance from
+            # s(i) to t(j), and distances(G,s) is |s| x numnodes.
+            srcs = resolve_nodes("distances", G, pos[0],
+                                 "گرهٔ مبدأ")
+            if len(set(srcs)) != len(srcs):
+                err("distances", "شمارهٔ گره‌های مبدأ باید "
+                    "یکتا باشد (Source node IDs must be unique)")
+            rows = [sssp("distances", G, s, method)[0]
+                    for s in srcs]
+            if len(pos) == 1:
+                return np.array(rows, dtype=float).reshape(
+                    len(srcs), G.n)
+            tgts = resolve_nodes("distances", G, pos[1],
+                                 "گرهٔ مقصد")
+            if len(set(tgts)) != len(tgts):
+                err("distances", "شمارهٔ گره‌های مقصد باید "
+                    "یکتا باشد (Target node IDs must be unique)")
+            return np.array(
+                [[r[t] for t in tgts] for r in rows],
+                dtype=float).reshape(len(srcs), len(tgts))
         err("distances", "distances(G)، distances(G,s) یا "
             "distances(G,s,t)")
 
@@ -1542,11 +1602,12 @@ def register(H):
             err("nearest", "d نامنفی است")
         dist = sssp("nearest", G, s, method,
                     reverse=direction == "incoming")[0]
-        # MATLAB returns nearest node IDs in ascending order,
-        # with distances in the corresponding positions
+        # Documented: nodes are sorted from nearest to
+        # furthest; ties keep ascending node index so the
+        # order is deterministic.
         hits = [(dist[i], i) for i in range(G.n)
                 if i != s and dist[i] <= radius]
-        hits.sort(key=lambda h: h[1])
+        hits.sort(key=lambda h: (h[0], h[1]))
         return multi_out(it, [
             col([i + 1 for (d, i) in hits]),
             col([d for (d, i) in hits])])
@@ -2104,8 +2165,18 @@ def register(H):
         return multi_out(it, [
             col([i + 1 for i in mapping]), col(eperm)])
 
-    def biconn_bins(G):
-        """Edge-biconnected component bin per edge."""
+    def biconn_components(G):
+        """Biconnected components (blocks) of an undirected
+        graph, Hopcroft-Tarjan edge-stack DFS: when a child v
+        of u finishes with low[v] >= disc[u], the edges on the
+        stack down to (u, v) form one block, so two cyclic
+        blocks sharing only the cut vertex u stay separate
+        (the old bridge/union-find binning merged them).
+        Returns (bins, components, cut_vertices): bins[k] is
+        the 1-based block of edge k, 0 for self-loops
+        (documented); components[j] is the sorted 0-based
+        node list of block j+1; cut_vertices is the sorted
+        0-based articulation list."""
         adj = [[] for _ in range(G.n)]
         for k, (s, t, w) in enumerate(G._edges):
             if s == t:
@@ -2114,57 +2185,94 @@ def register(H):
             adj[t].append((s, k))
         disc = [-1] * G.n
         low = [0] * G.n
-        bridges = set()
         timer = [0]
+        stack = []
+        components = []
+        edge_bin = [0] * G.m
+        cut = set()
 
         def dfs(u, parent_edge):
             disc[u] = low[u] = timer[0]
             timer[0] += 1
+            children = 0
             for (v, k) in adj[u]:
                 if k == parent_edge:
                     continue
                 if disc[v] >= 0:
-                    low[u] = min(low[u], disc[v])
-                else:
-                    dfs(v, k)
-                    low[u] = min(low[u], low[v])
-                    if low[v] > disc[u]:
-                        bridges.add(k)
+                    # back edge to an ancestor only, so each
+                    # undirected edge is pushed exactly once
+                    if disc[v] < disc[u]:
+                        stack.append(k)
+                        low[u] = min(low[u], disc[v])
+                    continue
+                children += 1
+                stack.append(k)
+                dfs(v, k)
+                low[u] = min(low[u], low[v])
+                if low[v] >= disc[u]:
+                    comp_edges = []
+                    while True:
+                        e = stack.pop()
+                        comp_edges.append(e)
+                        if e == k:
+                            break
+                    nodes = set()
+                    for e in comp_edges:
+                        nodes.add(G._edges[e][0])
+                        nodes.add(G._edges[e][1])
+                    components.append(
+                        (min(comp_edges), sorted(nodes),
+                         comp_edges))
+                    if parent_edge >= 0:
+                        cut.add(u)
+            if parent_edge < 0 and children > 1:
+                cut.add(u)
 
         for i in range(G.n):
             if disc[i] < 0:
                 dfs(i, -1)
-        parent = list(range(G.n))
+        # Number blocks by their smallest edge index, so bin
+        # numbering is stable and a tree reads 1..m in edge
+        # order (MATLAB leaves numbering free).
+        components.sort(key=lambda c: c[0])
+        for bi, (_first, _nodes, comp_edges) in enumerate(
+                components):
+            for e in comp_edges:
+                edge_bin[e] = bi + 1
+        return edge_bin, [c[1] for c in components], \
+            sorted(cut)
 
-        def find(x):
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        for k, (s, t, w) in enumerate(G._edges):
-            if k not in bridges and s != t:
-                a, b = find(s), find(t)
-                if a != b:
-                    parent[max(a, b)] = min(a, b)
-        bins = []
-        keys = {}
-        for k, (s, t, w) in enumerate(G._edges):
-            key = ("bridge", k) if k in bridges or s == t \
-                else ("comp", find(s))
-            if key not in keys:
-                keys[key] = len(keys) + 1
-            bins.append(keys[key])
-        sizes = [0] * len(keys)
+    def biconn_bins(G):
+        bins, components, _cut = biconn_components(G)
+        sizes = [0] * len(components)
         for b in bins:
-            sizes[b - 1] += 1
+            if b > 0:
+                sizes[b - 1] += 1
         return bins, sizes
 
     def h_biconncomp(it, a, req):
         if a and is_graph(a[0]):
-            need_undirected("biconncomp", a[0])
-            bins, sizes = biconn_bins(a[0])
-            return multi_out(it, [row(bins), row(sizes)])
+            G = a[0]
+            need_undirected("biconncomp", G)
+            pos, opts = parse_opts("biconncomp", a[1:],
+                                   ("outputform",))
+            if pos:
+                err("biconncomp",
+                    "biconncomp(G[,'OutputForm',form])")
+            form = opt_text("biconncomp", opts, "outputform",
+                            ("vector", "cell"), "vector")
+            bins, components, cut = biconn_components(G)
+            if form == "cell":
+                cells = [row([i + 1 for i in comp])
+                         for comp in components]
+                first = CellArray([cells], ncols=len(cells)) \
+                    if cells else CellArray([[]])
+            else:
+                first = row(bins)
+            # Documented second output is iC, the cut
+            # vertices (not bin sizes).
+            return multi_out(it, [first,
+                                  row([i + 1 for i in cut])])
         return matrix_form("biconncomp", it, a, req)
 
     def h_transclosure(it, a, req):
@@ -2216,8 +2324,7 @@ def register(H):
             n, edges = edges_from_matrix(
                 name, False, A, upper=True)
             G = make_graph(False, n, edges, None, True)
-            bins, sizes = biconn_bins(G)
-            return multi_out(it, [row(bins), row(sizes)])
+            return h_biconncomp(it, [G] + list(a[1:]), req)
         n, edges = edges_from_matrix(name, True, A)
         G = make_graph(True, n, edges, None, True)
         if name == "transclosure":
@@ -2633,9 +2740,11 @@ def register(H):
             (-3, 1)),
         "biconncomp": new_entry(
             "biconncomp", h_biconncomp,
-            "[bins,binsizes] = biconncomp(G)\n"
-            "مؤلفه‌های دوییالی گراف بی‌جهت: هر یال شمارهٔ "
-            "مؤلفه‌اش را می‌گیرد و یال پل مؤلفهٔ خودش است.\n"
+            "[bins,iC] = biconncomp(G)\n"
+            "مؤلفه‌های دوهمبند گراف بی‌جهت: هر یال شمارهٔ "
+            "مؤلفه‌اش را می‌گیرد، خودحلقه سطل 0، یال پل "
+            "مؤلفهٔ خودش است و iC گره‌های برشی‌اند؛ "
+            "'OutputForm','cell' گره‌های هر مؤلفه را می‌دهد.\n"
             "مثال: bins = biconncomp(graph([1 2],[2 3]))",
             (-1, 2)),
         "transclosure": new_entry(

@@ -1008,17 +1008,54 @@ def register(H):
             return sys_inv(a[0])
         return delegate("inv", it, a)
 
+    def _gain_operand(v, other):
+        """Static-gain operand as a system inheriting the other
+        operand's sample time (documented: a numeric gain in
+        series/parallel/feedback takes the dynamic system's
+        Ts, so a discrete system with a scalar gain stays
+        discrete instead of erroring on Ts mismatch)."""
+        g = as_gain(v)
+        if g is None:
+            return None
+        ts = ts_of(fields(other))
+        if g.shape == (1, 1):
+            return make_tf([g[0, 0]], [1.0], ts)
+        return make_ss(np.zeros((0, 0)),
+                       np.zeros((0, g.shape[1])),
+                       np.zeros((g.shape[0], 0)), g, ts)
+
+    def _pair(a):
+        """(sys, sys) for a two-operand interconnection, with a
+        numeric operand converted to a static gain at the other
+        operand's Ts; None when neither operand is a system."""
+        if len(a) < 2 or not (is_sys(a[0]) or is_sys(a[1])):
+            return None
+        lv = a[0] if is_sys(a[0]) else _gain_operand(a[0], a[1])
+        rv = a[1] if is_sys(a[1]) else _gain_operand(a[1], a[0])
+        if lv is None or rv is None:
+            return None
+        return lv, rv
+
     def series_fn(it, a):
+        pair = _pair(a) if len(a) == 2 else None
+        if pair is not None:
+            return sys_series(pair[0], pair[1])
         if len(a) >= 2 and is_sys(a[0]) and is_sys(a[1]):
             return sys_series(a[0], a[1])
         return delegate("series", it, a)
 
     def parallel_fn(it, a):
+        pair = _pair(a) if len(a) == 2 else None
+        if pair is not None:
+            return sys_parallel(pair[0], pair[1], 1.0)
         if len(a) >= 2 and is_sys(a[0]) and is_sys(a[1]):
             return sys_parallel(a[0], a[1], 1.0)
         return delegate("parallel", it, a)
 
     def feedback_fn(it, a):
+        pair = _pair(a) if len(a) in (2, 3) else None
+        if pair is not None:
+            a = [pair[0], pair[1]] + list(a[2:])
         if len(a) >= 2 and is_sys(a[0]) and is_sys(a[1]):
             sign = -1.0
             if len(a) >= 3 and scalar(a[2]) is not None:
@@ -1357,6 +1394,19 @@ def register(H):
                     it, [d["Numerator"], d["Denominator"],
                          sc(ts_of(d))])
             num, den, ts, dl = tf_siso("tfdata", a[0])
+            # Trim leading coefficients that are zero to working
+            # precision (e.g. the ~1e-14 a d2c 'zoh' round trip
+            # leaves in the numerator): tfdata returns the
+            # trimmed polynomial, not the padded storage form.
+            def _trim_near_zero(p):
+                scale = np.max(np.abs(p)) if len(p) else 0.0
+                k = 0
+                while len(p) - k > 1 and scale > 0 and \
+                        abs(p[k]) <= 1e-12 * scale:
+                    k += 1
+                return p[k:]
+            num = _trim_near_zero(num)
+            den = _trim_near_zero(den)
             if want_v:
                 return multi_out(
                     it, [num.reshape(1, -1),
@@ -1403,6 +1453,117 @@ def register(H):
         return delegate("damp", it, a)
 
     # ---------- frequency response core (D5, D6) ----------
+    def angle_ext(z):
+        """Angle of a possibly extended-complex response:
+        np.angle gives NaN for e.g. -1-Infj, whose angle is
+        -pi/2 (the one-sided limit direction)."""
+        z = np.asarray(z, dtype=complex)
+        out = np.angle(z)
+        re_inf = np.isinf(z.real)
+        im_inf = np.isinf(z.imag)
+        out = np.where(im_inf & ~re_inf,
+                       np.sign(z.imag) * np.pi / 2, out)
+        out = np.where(re_inf & ~im_inf,
+                       np.where(z.real > 0, 0.0,
+                                np.where(z.imag < 0,
+                                         -np.pi, np.pi)), out)
+        out = np.where(re_inf & im_inf,
+                       np.arctan2(np.sign(z.imag),
+                                  np.sign(z.real)), out)
+        return out
+
+    def singular_limit(num, den, wk, ts, dl):
+        """Limit of num(x)/den(x)*exp(-jw*dl) as w -> wk from
+        above, x = jw (continuous) or exp(jw|Ts|) (discrete),
+        at a singular frequency (pole on the jw axis / unit
+        circle).  Laurent series in delta = w-wk: components
+        that diverge become +-Inf, finite components keep
+        their exact finite part (1/(s(s+1)) at w=0 is
+        -1-Infj, not NaN).  A cancelled pole (zero of at
+        least the same order) gives the finite limit."""
+        num = np.asarray(num, dtype=float).ravel()
+        den = np.asarray(den, dtype=float).ravel()
+        x0 = 1j * wk if ts == 0 else np.exp(1j * wk * abs(ts))
+        order = 2 * len(den) + len(num) + 4
+        # u(delta) = x(wk+delta) - x0 as a power series
+        u = np.zeros(order + 1, dtype=complex)
+        if ts == 0:
+            u[1] = 1j
+        else:
+            step = 1j * abs(ts)
+            for k in range(1, order + 1):
+                u[k] = x0 * step ** k / math.factorial(k)
+
+        def series(poly):
+            # Taylor coefficients of poly(x0+u) in u, composed
+            # with u(delta): power series in delta.
+            deg = len(poly) - 1
+            tay = []
+            der = poly.astype(complex)
+            for k in range(deg + 1):
+                tay.append(np.polyval(der, x0)
+                           / math.factorial(k))
+                der = np.polyder(der) if len(der) > 1 \
+                    else np.array([0.0 + 0.0j])
+            out = np.zeros(order + 1, dtype=complex)
+            power = np.zeros(order + 1, dtype=complex)
+            power[0] = 1.0
+            for k, coef in enumerate(tay):
+                if k:
+                    power = np.convolve(power, u)[:order + 1]
+                out = out + coef * power
+            return out
+
+        nser = series(num)
+        # delay factor exp(-j(wk+delta)*dl) as a series
+        if dl:
+            dser = np.array(
+                [np.exp(-1j * wk * dl) * (-1j * dl) ** k
+                 / math.factorial(k)
+                 for k in range(order + 1)])
+            nser = np.convolve(nser, dser)[:order + 1]
+        dser = series(den)
+
+        def zero_order(ser, deg):
+            scale = np.max(np.abs(ser[:deg + 2])) \
+                if deg + 2 <= len(ser) else np.max(np.abs(ser))
+            if scale == 0:
+                return None
+            tol = 1e-12 * scale
+            for k, coef in enumerate(ser):
+                if abs(coef) > tol:
+                    return k
+            return None
+
+        no = zero_order(nser, len(num) - 1)
+        if no is None:
+            return 0.0 + 0.0j  # identically zero numerator
+        do = zero_order(dser, len(den) - 1)
+        if do is None:
+            return complex(np.nan, np.nan)
+        m = do - no
+        if m < 0:
+            return 0.0 + 0.0j
+        # quotient series q[0..m]: H = delta^-m * sum q_k delta^k
+        q = np.zeros(m + 1, dtype=complex)
+        for k in range(m + 1):
+            q[k] = (nser[no + k]
+                    - np.dot(dser[do + 1:do + k + 1],
+                             q[k - 1::-1] if k else q[:0])) \
+                / dser[do]
+        if m == 0:
+            return q[0]
+        tol = 1e-12 * np.max(np.abs(q))
+        parts = []
+        for part in (np.real, np.imag):
+            val = part(q[m])
+            for k in range(m):
+                if abs(part(q[k])) > tol:
+                    val = math.copysign(np.inf, part(q[k]))
+                    break
+            parts.append(val)
+        return complex(parts[0], parts[1])
+
     def freq_resp(name, v, w):
         """Response matrices at frequencies w: (len(w),ny,nu)
         complex, delay included, discrete on z=exp(jwTs)."""
@@ -1422,14 +1583,14 @@ def register(H):
             return out
         if io_size(name, v) == (1, 1) and "A" not in d:
             num, den, ts, dl = tf_siso(name, v)
-            if ts == 0:
-                s_ = 1j * w
-                g = np.polyval(num, s_) / np.polyval(den, s_) \
+            x = 1j * w if ts == 0 \
+                else np.exp(1j * w * abs(ts))
+            den_val = np.polyval(den, x)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                g = np.polyval(num, x) / den_val \
                     * np.exp(-1j * w * dl)
-            else:
-                z = np.exp(1j * w * abs(ts))
-                g = np.polyval(num, z) / np.polyval(den, z) \
-                    * np.exp(-1j * w * dl)
+            for k in np.nonzero(den_val == 0)[0]:
+                g[k] = singular_limit(num, den, w[k], ts, dl)
             return g.reshape(-1, 1, 1)
         A, B, C, D, ts, _ = sys_ss(name, v)
         ny, nu = C.shape[0], B.shape[1]
@@ -1449,9 +1610,21 @@ def register(H):
             if n:
                 try:
                     X = np.linalg.solve(M, B)
+                    if not np.all(np.isfinite(X)):
+                        raise np.linalg.LinAlgError("singular")
+                    out[k] = (C @ X + D) * phase
                 except np.linalg.LinAlgError:
-                    X = np.linalg.lstsq(M, B, rcond=None)[0]
-                out[k] = (C @ X + D) * phase
+                    # singular frequency: exact one-sided
+                    # limit per channel (Laurent), never the
+                    # finite garbage of a least-squares solve
+                    for i in range(ny):
+                        for j in range(nu):
+                            cnum, cden = ss_numden(
+                                A, B[:, j:j + 1],
+                                C[i:i + 1, :],
+                                D[i:i + 1, j:j + 1])
+                            out[k, i, j] = singular_limit(
+                                cnum, cden, wk, ts, dl)
             else:
                 out[k] = D * phase
         return out
@@ -1478,23 +1651,96 @@ def register(H):
             gain = num[0] / den[0]
             base = math.pi if gain < 0 else 0.0
 
-            def factor_phase(roots):
+            def factor_phase(roots, ww):
                 if len(roots) == 0:
-                    return np.zeros_like(w)
-                th = np.arctan2(
-                    w[None, :] - np.imag(roots)[:, None],
-                    -np.real(roots)[:, None])
-                corr = (np.real(roots) > 0) \
-                    & (np.imag(roots) > 0)
+                    return np.zeros_like(ww)
+                roots = np.asarray(roots, dtype=complex)
+                re = np.real(roots).copy()
+                # roots on the imaginary axis (up to root-
+                # finding noise) are exactly on it
+                re[np.abs(re) <= 1e-12 * np.maximum(
+                    1.0, np.abs(roots))] = 0.0
+                im = np.imag(roots)
+                th = np.arctan2(ww[None, :] - im[:, None],
+                                -re[:, None])
+                # at w = Im(root) on the axis the factor is
+                # singular; take the limit from above (+90
+                # deg), so an integrator reads -90 at w=0
+                th[(re == 0)[:, None]
+                   & (ww[None, :] == im[:, None])] = np.pi / 2
+                corr = (re > 0) & (im > 0)
                 th = th - 2 * np.pi * (
                     corr[:, None]
-                    & (w[None, :] > np.imag(roots)[:, None]))
+                    & (ww[None, :] > im[:, None]))
                 return np.sum(th, axis=0)
             z = np.roots(num) if len(num) > 1 else []
             p = np.roots(den) if len(den) > 1 else []
-            return np.degrees(base + factor_phase(z)
-                              - factor_phase(p)) \
+            phase = np.degrees(base + factor_phase(z, w)
+                               - factor_phase(p, w)) \
                 - np.degrees(w * dl)
+            # Branch anchor: the factor sum can sit a whole
+            # turn off when the leading coefficient is
+            # negative (RHP zero: (1-s)/(s+1)^2 summed to 360
+            # deg at w=0 instead of 0).  Shift by whole turns
+            # so the low-frequency limit matches the
+            # documented branch.  With H(s) ~ c*s^-m at s=0
+            # (c real): net integrators (m>0) accumulate
+            # -90 deg each, plus 180 for c<0 (1/s^2 starts
+            # at -180, -1/s at +90); otherwise the limit is
+            # the principal angle, where a negative-real
+            # limit takes its sign from the side the response
+            # approaches DC from (-1/(s+1) starts at +180,
+            # 1/(s-1) at -180).
+            def lowest(poly):
+                nz = np.nonzero(poly)[0]
+                if len(nz) == 0:
+                    return 0.0, len(poly)
+                return poly[nz[-1]], len(poly) - 1 - nz[-1]
+            c_num, tz_num = lowest(num)
+            c_den, tz_den = lowest(den)
+            if c_num != 0:
+                m = tz_den - tz_num
+                c = c_num / c_den
+                if m > 0:
+                    want0 = -90.0 * m + (180.0 if c < 0
+                                         else 0.0)
+                else:
+                    want0 = -90.0 * m - (180.0 if c < 0
+                                         else 0.0)
+                    want0 = (want0 + 180.0) % 360.0 - 180.0
+                    if want0 == -180.0:
+                        # side of approach: sign of Im H(jw)
+                        # for small w>0, from the series
+                        # H(s) = s^-m*(c + c1*s + ...)
+                        p_up = num[:len(num) - tz_num][::-1]
+                        q_up = den[:len(den) - tz_den][::-1]
+                        side = 1.0
+                        series = []
+                        for k in range(len(p_up)
+                                       + len(q_up) + 4):
+                            pk = p_up[k] if k < len(p_up) \
+                                else 0.0
+                            acc = pk - sum(
+                                q_up[i] * series[k - i]
+                                for i in range(
+                                    1, min(k, len(q_up) - 1)
+                                    + 1))
+                            series.append(acc / q_up[0])
+                            if (k - m) % 2 == 1 \
+                                    and series[k] != 0:
+                                side = np.sign(series[k]) * (
+                                    1.0 if (k - m) % 4 == 1
+                                    else -1.0)
+                                break
+                        if side > 0:
+                            want0 = 180.0
+                zero = np.array([0.0])
+                got0 = np.degrees(
+                    base + factor_phase(z, zero)
+                    - factor_phase(p, zero))[0]
+                phase = phase + 360.0 * round(
+                    (want0 - got0) / 360.0)
+            return phase
         g = siso_resp(name, v, w)
         wmax = np.max(np.abs(w)) if w.size else 1.0
         wmin = 1e-8 * max(wmax, 1.0)
@@ -1505,11 +1751,11 @@ def register(H):
                            4000)
         pts = np.unique(np.r_[scan, np.abs(w[w != 0])])
         gs = siso_resp(name, v, pts)
-        ph = np.unwrap(np.angle(gs))
+        ph = np.unwrap(angle_ext(gs))
         out = np.empty_like(w, dtype=float)
         for k, wk in enumerate(w):
             if wk == 0:
-                out[k] = np.degrees(np.angle(g[k])) \
+                out[k] = np.degrees(angle_ext(g[k])) \
                     if g[k] != 0 else ph[0] * 180 / np.pi
             else:
                 j = int(np.argmin(np.abs(pts - abs(wk))))
@@ -1561,7 +1807,8 @@ def register(H):
             phase = continuous_phase("bode", v, w)
             return multi_out(it, [col(mag), col(phase), col(w)])
         mag = np.transpose(np.abs(R), (1, 2, 0))
-        phase = np.transpose(np.degrees(np.angle(R)), (1, 2, 0))
+        phase = np.transpose(np.degrees(angle_ext(R)),
+                             (1, 2, 0))
         return multi_out(it, [mag, phase, col(w)])
 
     def nyquist_fn(it, a):
@@ -1594,8 +1841,43 @@ def register(H):
         v = a[0]
         w = parse_w("sigma", a, 1, v)
         R = freq_resp("sigma", v, w)
-        sv = np.array([np.linalg.svd(R[k], compute_uv=False)
-                       for k in range(len(w))])
+        rows = []
+        for k in range(len(w)):
+            if np.all(np.isfinite(R[k])):
+                rows.append(np.linalg.svd(R[k],
+                                          compute_uv=False))
+            elif R.shape[1:] == (1, 1):
+                rows.append(np.array([abs(R[k, 0, 0])]))
+            else:
+                # singular frequency, MIMO: divergent singular
+                # values are Inf (count = residue rank, read
+                # off two nearby evaluations); the rest keep
+                # their finite limits from the nearer one
+                delta = 1e-6 * max(1.0, abs(w[k]))
+                near = freq_resp("sigma", v,
+                                 [w[k] + delta])[0]
+                nearer = freq_resp("sigma", v,
+                                   [w[k] + delta / 2])[0]
+                if np.all(np.isfinite(near)) \
+                        and np.all(np.isfinite(nearer)):
+                    residue = -1j * delta * (near - nearer)
+                    rsv = np.linalg.svd(residue,
+                                        compute_uv=False)
+                    rank = int(np.sum(
+                        rsv > 1e-9 * rsv[0])) if rsv.size \
+                        and rsv[0] > 0 else 1
+                    svk = np.linalg.svd(near,
+                                        compute_uv=False)
+                    svk[:max(rank, 1)] = np.inf
+                    rows.append(svk)
+                else:
+                    finite = np.where(np.isfinite(R[k]),
+                                      R[k], 0.0)
+                    svk = np.linalg.svd(finite,
+                                        compute_uv=False)
+                    svk[0] = np.inf
+                    rows.append(svk)
+        sv = np.array(rows)
         if sv.shape[1] == 1:
             return multi_out(it, [col(sv[:, 0]), col(w)])
         return multi_out(it, [sv, col(w)])
@@ -1729,6 +2011,64 @@ def register(H):
                     hi2 = mid
             return sc(math.sqrt(lo * hi2))
         return delegate("bandwidth", it, a)
+
+    def rlocus_fn(it, a):
+        """Documented orientation: r has length(k) columns and
+        its j-th column lists the closed-loop roots for gain
+        k(j) (MathWorks rlocus page, example r = 3x53 for a
+        3-pole system); k is a column vector of the gains.
+        Step 1296 coordinator correction: the step-1291
+        transpose broke corpus script control/06, which reads
+        r(:,j) per gain."""
+        if not a or not is_sys(a[0]):
+            return delegate("rlocus", it, a)
+        if len(a) > 2:
+            err("rlocus", "rlocus(sys) یا rlocus(sys, k) است")
+        num, den, ts, dl = tf_siso("rlocus", a[0])
+        if np.all(den == 0):
+            err("rlocus", "مخرج صفر است")
+        if len(num) > len(den):
+            err("rlocus", "سامانه ناسره است (درجهٔ صورت از "
+                          "مخرج بیشتر)")
+        if len(a) == 2:
+            ka = arr(a[1])
+            if ka is None or ka.ndim != 2 or min(ka.shape) != 1 \
+                    or ka.size == 0 or np.iscomplexobj(ka) \
+                    or not np.all(np.isfinite(ka)):
+                err("rlocus", "k بردار بهره‌های حقیقی متناهی است")
+            k = ka.ravel().astype(float)
+        else:
+            k = np.concatenate([[0.0],
+                                np.logspace(-3, 3, 200)])
+        n = len(den) - 1
+        if n == 0:
+            err("rlocus", "سامانه قطب ندارد (مخرج ثابت)")
+        num_pad = np.pad(num, (len(den) - len(num), 0))
+        r = np.empty((n, len(k)), dtype=complex)
+        for j, gain in enumerate(k):
+            roots = np.roots(den + gain * num_pad)
+            if len(roots) < n:
+                roots = np.concatenate(
+                    [roots, np.full(n - len(roots), np.inf)])
+            r[:, j] = roots
+        return multi_out(it, [r, k.reshape(-1, 1)])
+
+    def allmargin_fn(it, a):
+        out = delegate("allmargin", it, a)
+        d = fields(out)
+        if d is None:
+            return out
+        # No crossover: the margin is Inf and its frequency is
+        # NaN, the same convention margin uses for Wcg/Wcp
+        # (the original reported Inf frequencies).
+        d = dict(d)
+        for key in ("GMFrequency", "PMFrequency",
+                    "DMFrequency"):
+            v = arr(d[key]) if key in d else None
+            if v is not None and v.size == 1 and \
+                    np.isinf(v.ravel()[0]):
+                d[key] = sc(np.nan)
+        return make_struct(d)
 
     def getpeakgain_fn(it, a):
         if not a or not is_sys(a[0]):
@@ -1952,6 +2292,12 @@ def register(H):
                                       sc(1)))
                 amp = 1.0 if amp is None else amp
         t, _ = parse_time(name, v, rest, 0)
+        # step/impulse input acts at t=0 even when the requested
+        # time vector starts later (step 1282, corpus
+        # control/01): simulate from 0, slice back afterwards
+        t_req = t
+        if len(t) and t[0] > 0:
+            t = np.concatenate([[0.0], t])
         want_x = nout(it) >= 3
         if want_x and not is_ss:
             err(name, "خروجی سوم (حالت) فقط برای سامانهٔ "
@@ -2003,6 +2349,8 @@ def register(H):
             Xs.append(X)
         Y = np.stack(Ys, axis=2) if nu > 1 else Ys[0]
         X = Xs[0]
+        if len(t) > len(t_req):
+            Y, X, t = Y[1:], X[1:], t_req
         return response_out(it, name, v, t, Y, X, want_x)
 
     def step_fn(it, a):
@@ -2566,6 +2914,12 @@ def register(H):
                        "stack(1,G,H) و stack(2,G,H) سامانه‌ای "
                        "نیز هست."),
         "append": entry("append", append_fn),
+        "rlocus": entry("rlocus", rlocus_fn,
+                        "ستون j از r ریشه‌های حلقه‌بسته برای "
+                        "بهرهٔ k(j) است و k ستونی است."),
+        "allmargin": entry("allmargin", allmargin_fn,
+                           "بی‌تقاطع، بسامد حاشیه NaN است "
+                           "(نه Inf)."),
         "feedback": entry("feedback", feedback_fn),
         "series": entry("series", series_fn),
         "parallel": entry("parallel", parallel_fn),

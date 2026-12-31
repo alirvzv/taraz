@@ -186,6 +186,17 @@ def register(H):
             return CalDur([[(0, 0, 0.0)]])
         if len(a) == 1 and isinstance(a[0], CalDur):
             return a[0].copy()
+        if len(a) == 1 and type(a[0]) is np.ndarray:
+            # step 1276 (fuzz1271 D06): matrix form X with 3 or
+            # 6 columns [Y M D] / [Y M D H MI S], one calendar
+            # duration per row
+            g = numeric(name, a[0])
+            if g.ndim != 2 or g.shape[1] not in (3, 6):
+                err(name, "calendarDuration(X): X ماتریس "
+                          "سه یا شش‌ستونی [Y M D] یا "
+                          "[Y M D H MI S] است")
+            cols = [g[:, k:k + 1] for k in range(g.shape[1])]
+            return calendar_duration(it, cols)
         if len(a) not in (3, 6):
             err(name, "c = calendarDuration(Y, M, D) یا "
                       "calendarDuration(Y, M, D, H, MI, S)")
@@ -540,6 +551,30 @@ def register(H):
             kind = text.strip().lower()
         lo_inc = kind in ("closed", "closedleft")
         hi_inc = kind in ("closed", "closedright")
+        if any(isinstance(v, DurationArray) for v in a[:3]):
+            # step 1276 (fuzz1271 D03): documented duration
+            # interval; a numeric bound counts 24-hour days
+            def dur_grid(v):
+                if isinstance(v, DurationArray):
+                    return v
+                arr = numeric(name, v)
+                return DurationArray(
+                    [[float(x) for x in row] for row in arr],
+                    "d", ncols=arr.shape[1])
+            grids = [dur_grid(v) for v in a[:3]]
+            shape = broadcast(name, [g.shape for g in grids])
+            rows = []
+            for i in range(shape[0]):
+                row = []
+                for j in range(shape[1]):
+                    x, lo, hi = [float(g.data[min(i, g.shape[0] - 1)]
+                                       [min(j, g.shape[1] - 1)])
+                                 for g in grids]
+                    row.append(bool(
+                        (x >= lo if lo_inc else x > lo) and
+                        (x <= hi if hi_inc else x < hi)))
+                rows.append(row)
+            return np.array(rows, dtype=bool).reshape(shape)
         if isinstance(a[0], DateTimeArray) or \
                 isinstance(a[1], DateTimeArray) or \
                 isinstance(a[2], DateTimeArray) or \

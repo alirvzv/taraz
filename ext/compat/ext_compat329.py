@@ -137,10 +137,13 @@ def register(H):
     im2uint16 = make_convert(
         "im2uint16",
         lambda a: to_class(normalised(a) * 65535, np.uint16))
-    # house convention from step 258: [0,1] -> [0,32767]
+    # documented (step 1350): [0,1] -> [-32768,32767], the
+    # full int16 range; the step-258 house convention
+    # [0,1] -> [0,32767] broke the im2double round trip
     im2int16 = make_convert(
         "im2int16",
-        lambda a: to_class(normalised(a) * 32767, np.int16))
+        lambda a: to_class(normalised(a) * 65535 - 32768,
+                           np.int16))
 
     def imcomplement(it, a):
         a = list(a)
