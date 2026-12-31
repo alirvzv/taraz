@@ -178,7 +178,12 @@ class TestInvalid385(unittest.TestCase):
         self.assertEqual(val("x=dec2bin(13,6);"), "001101")
         self.assertEqual(val("x=dec2base(35,36);"), "Z")
         self.assertEqual(val("x=base2dec('Z',36);")[0, 0], 35)
-        self.assertEqual(len(mr.BUILTINS), 3052)  # +optimizableVariable 386, +spacing 390
+        # The hard-coded 3052 of step 385 went stale as the registry
+        # grew (7,426+ since); what this module must still guarantee
+        # is overrides only -- help covers exactly the builtin set,
+        # which test_mr pins for the whole registry.
+        self.assertGreaterEqual(len(mr.BUILTINS), 3052)
+        self.assertEqual(len(mr.BUILTIN_HELP), len(mr.BUILTINS))
 
 
 if __name__ == "__main__":

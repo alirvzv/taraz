@@ -8,8 +8,14 @@ lines come from the compiled code objects' line tables, so blank
 lines, comments and docstrings never count against the score.
 
 Usage:
-    python3 coverage_report.py [--target mr.py] [--test test_mr.py]
+    python3 coverage_report.py [--target mr.py] [--target aot.py]
+                               [--test test_mr.py]
                                [--out COVERAGE-fa.md]
+
+--target is repeatable; the default targets are mr.py and aot.py
+(the ext tree is measured on demand the same way).  On Python
+< 3.12 the settrace fallback is much slower; the report says so
+in the exit path only by taking its time -- run 3.12+ where you can.
 
 The report is written in Persian; the console gets one summary line.
 Exit code is 1 when the test run itself fails (the report is still
@@ -162,13 +168,17 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Taraz test-coverage report (stdlib only)")
     here = os.path.dirname(os.path.abspath(__file__))
-    parser.add_argument("--target", default=os.path.join(here, "mr.py"))
+    parser.add_argument("--target", action="append", default=None,
+                        help="file to measure; repeatable "
+                             "(default: mr.py and aot.py)")
     parser.add_argument("--test",
                         default=os.path.join(here, "test_mr.py"))
     parser.add_argument("--out",
                         default=os.path.join(here, "COVERAGE-fa.md"))
     args = parser.parse_args(argv)
-    for path in (args.target, args.test):
+    targets = args.target or [os.path.join(here, "mr.py"),
+                                  os.path.join(here, "aot.py")]
+    for path in targets + [args.test]:
         if not os.path.isfile(path):
             print(f"coverage: file not found: {path}",
                   file=sys.stderr)
@@ -193,7 +203,7 @@ def main(argv=None):
             os.chdir(old_cwd)
             sys.argv = old_argv
 
-    stats = measure([args.target], runner)
+    stats = measure(targets, runner)
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(render_report(stats, os.path.basename(args.test)))
     for path, s in stats.items():

@@ -34,6 +34,14 @@ import time
 PROTOCOL = 1
 DEFAULT_IDLE_TIMEOUT = 1800.0
 DEFAULT_EVAL_TIMEOUT = 120.0
+# Resource caps: the socket is same-user only, but a runaway
+# client must not be able to OOM the daemon or starve it with
+# connection threads.  Requests are JSON lines; one line is one
+# request, so the byte cap bounds memory per connection.
+MAX_REQUEST_BYTES = int(
+    os.environ.get("TARAZ_DAEMON_MAX_REQUEST_BYTES", 1 << 24))
+MAX_CONNECTIONS = 64
+MAX_OUTPUT_CHARS = 1 << 24
 
 
 def socket_path():
@@ -106,10 +114,36 @@ def serve(sock_path=None, idle_timeout=DEFAULT_IDLE_TIMEOUT):
     hello = {"v": PROTOCOL, "version": mr.VERSION,
              "mr_hash": mr_hash(), "pid": os.getpid()}
 
+    active = {"n": 0}
+    active_lock = threading.Lock()
+
     def handle(conn):
+        with active_lock:
+            active["n"] += 1
         f = conn.makefile("rwb")
         try:
-            for line in f:
+            while True:
+                line = f.readline(MAX_REQUEST_BYTES + 1)
+                if not line:
+                    break
+                if len(line) > MAX_REQUEST_BYTES:
+                    if not line.endswith(b"\n"):
+                        # Drain the rest of the oversized line
+                        # (bounded) so the error response below is
+                        # readable instead of racing a reset while
+                        # the client is still sending.
+                        drained = 0
+                        while drained < 4 * MAX_REQUEST_BYTES:
+                            chunk = f.readline(MAX_REQUEST_BYTES + 1)
+                            if not chunk or chunk.endswith(b"\n"):
+                                break
+                            drained += len(chunk)
+                    resp = {"ok": False, "out": [],
+                            "err": f"bad request: exceeds "
+                                   f"{MAX_REQUEST_BYTES} bytes"}
+                    f.write((json.dumps(resp) + "\n").encode())
+                    f.flush()
+                    break
                 state["last"] = time.monotonic()
                 try:
                     req = json.loads(line)
@@ -138,6 +172,8 @@ def serve(sock_path=None, idle_timeout=DEFAULT_IDLE_TIMEOUT):
         except (OSError, ValueError):
             pass
         finally:
+            with active_lock:
+                active["n"] -= 1
             try:
                 f.close()
             except OSError:
@@ -152,6 +188,11 @@ def serve(sock_path=None, idle_timeout=DEFAULT_IDLE_TIMEOUT):
                 conn, _ = srv.accept()
             except socket.timeout:
                 continue
+            with active_lock:
+                busy = active["n"] >= MAX_CONNECTIONS
+            if busy:
+                conn.close()
+                continue
             threading.Thread(target=handle, args=(conn,),
                              daemon=True).start()
     finally:
@@ -163,6 +204,20 @@ def serve(sock_path=None, idle_timeout=DEFAULT_IDLE_TIMEOUT):
     return 0
 
 
+def _capped_output(lines):
+    """Eval output lines capped at MAX_OUTPUT_CHARS in total,
+    so a verbose script cannot balloon the JSON reply."""
+    out, total = [], 0
+    for line in lines:
+        text = str(line)
+        total += len(text) + 1
+        if total > MAX_OUTPUT_CHARS:
+            out.append("... (daemon output truncated)")
+            break
+        out.append(text)
+    return out
+
+
 def _eval(mr, req):
     src = req.get("src", "")
     cwd = req.get("cwd") or None
@@ -171,7 +226,7 @@ def _eval(mr, req):
         if cwd:
             os.chdir(cwd)
         interp = mr.run_source(src)
-        return {"ok": True, "out": [str(x) for x in interp.output],
+        return {"ok": True, "out": _capped_output(interp.output),
                 "err": ""}
     except SystemExit as e:  # exit/quit in user code must not kill us
         return {"ok": False, "out": [],
@@ -179,7 +234,7 @@ def _eval(mr, req):
                        "use a cold call for exit"}
     except BaseException as e:  # user error: daemon survives
         out = getattr(e, "output", []) or []
-        return {"ok": False, "out": [str(x) for x in out],
+        return {"ok": False, "out": _capped_output(out),
                 "err": f"{type(e).__name__}: {e}"}
     finally:
         try:
@@ -281,6 +336,11 @@ def eval_warm(src, cwd=None, timeout=DEFAULT_EVAL_TIMEOUT,
                 os.kill(pid, signal.SIGKILL)
             except OSError:
                 pass
+        # do not leave the stale socket for the next spawn to trip on
+        try:
+            os.unlink(sock_path)
+        except OSError:
+            pass
         raise DaemonError(
             f"warm eval timed out after {timeout:g} s; daemon killed, "
             "next warm call respawns it") from None

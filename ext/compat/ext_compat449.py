@@ -2106,10 +2106,18 @@ def register(H):
 
     # ---------- registration ----------
 
+    # capture the predecessor hook and delegate misses to it:
+    # in lazy mode this module can load above the side-preloaded
+    # compat529 hook, and a blind None here would orphan it
+    # (dlarray indexing broke exactly that way)
+    PREV_STRUCT_CALL = getattr(_mr, "_STRUCT_CALL_HOOK", None)
+
     def struct_call_hook(it, obj):
         if is_fitlike(obj):
             return lambda args: evaluate_object(
                 "feval", it, obj, list(args))
+        if PREV_STRUCT_CALL is not None:
+            return PREV_STRUCT_CALL(it, obj)
         return None
 
     _mr._STRUCT_CALL_HOOK = struct_call_hook

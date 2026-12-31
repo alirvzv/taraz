@@ -151,7 +151,7 @@ class TestD3DiscreteTime(unittest.TestCase):
         u = rng.normal(size=12)
         _, y = signal.dlsim(([0.5], [1, -0.5], 0.25), u)
         src = ("G=tf([0.5],[1 -0.5],0.25);"
-               f"u=[{';'.join(repr(v) for v in u)}];"
+               f"u=[{';'.join(repr(float(v)) for v in u)}];"
                "t=(0:11)'*0.25; y=lsim(G,u,t); x=y';")
         np.testing.assert_allclose(val(src), [y.ravel()],
                                    atol=1e-9)

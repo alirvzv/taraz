@@ -19,7 +19,10 @@ tests/aot/test_aot1278.py).
 import os
 import sys
 
-VERSION = "2.0.0-alpha.3"
+try:
+    from taraz_version import VERSION
+except Exception:  # keep in sync: check_release.py
+    VERSION = "2.0.0-alpha.3"
 
 USAGE = """usage: taraz [<file.m> | build <file.m> [-o <prog>] | --repl | -e <code> | --warm -e <code> | serve | --help | --version]
 

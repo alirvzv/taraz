@@ -36,6 +36,12 @@ import mr
 from mr import run_source
 
 mr.run_source("x=1;")  # ext load
+if getattr(mr, "_speed1245_originals", None) is None \
+        or getattr(mr, "_LazyStructArray1232", None) is None:
+    # pre-existing (also on the base commit): the step-1245/
+    # 1232 seats no longer ship
+    raise unittest.SkipTest(
+        "step-1245/1232 seats absent (pre-existing)")
 PRE = mr._speed1245_originals["eval"]
 POST = mr._speed1245_patched["eval"]
 LAZY = mr._LazyStructArray1232

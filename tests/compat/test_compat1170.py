@@ -53,7 +53,7 @@ class TestDelayTimeResponse1170(unittest.TestCase):
         step_want = np.where(t < tau, 0.0,
                              K * (1 - np.exp(-a * tt)))
         base = f"sys=tf([{K * a}],[1 {a}],'InputDelay',{tau}); "
-        tvec = "[" + ";".join(repr(x) for x in t) + "]"
+        tvec = "[" + ";".join(repr(float(x)) for x in t) + "]"
         self.assertTrue(close(
             val(base + f"[y,tt]=step(sys,{tvec});"),
             step_want[:, None], tol=1e-9))
@@ -92,8 +92,8 @@ class TestLsimExplicitMethod1170(unittest.TestCase):
         u = np.array([1.0856988756618433, 1.0263110395029229,
                       -0.54474408181718936, -0.4, 0.9, 0.2])
         t = dt * np.arange(len(u))
-        uvec = "[" + ";".join(repr(x) for x in u) + "]"
-        tvec = "[" + ";".join(repr(x) for x in t) + "]"
+        uvec = "[" + ";".join(repr(float(x)) for x in u) + "]"
+        tvec = "[" + ";".join(repr(float(x)) for x in t) + "]"
         for method in ("zoh", "foh"):
             dsys = signal.cont2discrete(
                 (np.array([[-a]]), np.array([[K * a]]),

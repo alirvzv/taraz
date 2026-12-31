@@ -53,11 +53,15 @@ def register(H):
             V = np.eye(n)
         # Whitening matrix W with W'W = V^{-1}: solve min ||W(Ax-b)||.
         if V.shape == (n, 1) or V.shape == (1, n):
-            var = V.ravel()
-            if np.any(var <= 0):
-                err("lscov: واریانس‌های قطر V باید مثبت باشند")
-            W = np.diag(1.0 / np.sqrt(var))
-            vinv_resid = lambda r: r / var  # noqa: E731
+            # documented vector form: the elements of w are
+            # the diagonal weights, minimising r'*diag(w)*r
+            # (the matrix form is the covariance, hence the
+            # asymmetry; issue #48 D07)
+            wgt = V.ravel()
+            if np.any(wgt <= 0):
+                err("lscov: وزن‌های بردار w باید مثبت باشند")
+            W = np.diag(np.sqrt(wgt))
+            vinv_resid = lambda r: r * wgt  # noqa: E731
         elif V.shape == (n, n):
             if not np.allclose(V, V.T, rtol=1e-10, atol=1e-12):
                 err("lscov: ماتریس کوواریانس V متقارن است")
@@ -116,8 +120,9 @@ def register(H):
                   "lscov(A, b, V, 'orth')\n"
                   "کمترین مربعات تعمیم‌یافته با کوواریانس معلوم "
                   "خطاها: x کمینه‌کنندهٔ (b-Ax)'*inv(V)*(b-Ax) است؛ "
-                  "V ماتریس کوواریانس معین مثبت n در n یا بردار "
-                  "واریانس‌های قطر است و بی V همانی گرفته می‌شود. "
+                  "V ماتریس کوواریانس معین مثبت n در n است (با "
+                  "inv(V))؛ اگر بردار باشد وزن‌های قطر در "
+                  "(b-Ax)' * W * (b-Ax) است و بی V همانی است. "
                   "stdx خطای معیار هر ضریب، mse میانگین مربع "
                   "وزن‌دار مانده‌ها بر درجهٔ آزادی و S = mse*"
                   "inv(A'*inv(V)*A) کوواریانس برآورد است. 'chol' "

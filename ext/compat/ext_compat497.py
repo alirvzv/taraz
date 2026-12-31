@@ -1602,8 +1602,15 @@ def register(H):
             return PREV_UNOP(op, v)
         return None
 
+    # delegate misses to the predecessor hook (lazy load order
+    # can place this hook above side-preloaded setters; see
+    # the same fix in ext_compat449)
+    PREV_TRANSPOSE = getattr(_mr, "_FIXED_TRANSPOSE_HOOK", None)
+
     def transpose_hook(v, conjugate):
         if kind(v) != "fi":
+            if PREV_TRANSPOSE is not None:
+                return PREV_TRANSPOSE(v, conjugate)
             return None
         d = copy.deepcopy(ddict(v))
         for key in ("Data", "data", "StoredInteger", "int"):

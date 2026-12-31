@@ -92,6 +92,9 @@ def register(H):
                                     np.where(bad)[0]])
             e_out = e_out[order]
             X = X[:, order]
+        if getattr(it, "_nout_stack", [2])[-1] <= 1:
+            # single output is the eigenvalue column
+            return e_out
         return H["multi_out"](it, [X, e_out])
 
     return {"polyeig": (
@@ -100,6 +103,7 @@ def register(H):
         "مسئلهٔ مقدار ویژهٔ چندجمله‌ای (e^k*Ak + ... + e*A1 + A0)*x = 0 "
         "را با خطی‌سازی همدم و QZ حل می‌کند؛ ستون‌های X بردارهای ویژهٔ "
         "نرم‌یک و e مقادیر ویژه‌اند (k*n تا، با Inf برای Ak تکین). "
-        "حالت k=1 همان مسئلهٔ تعمیم‌یافتهٔ A0 + e*A1 است.\n"
+        "حالت k=1 همان مسئلهٔ تعمیم‌یافتهٔ A0 + e*A1 است؛ "
+        "خروجی تک‌تایی e (مقادیر ویژه) است.\n"
         "مثال: [X, e] = polyeig([2 0; 0 3], eye(2), eye(2));",
         (-1, 2), "جبر خطی")}

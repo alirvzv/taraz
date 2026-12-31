@@ -27,11 +27,16 @@ assert np.allclose(it.env["S"], [[8 / 81, -2 / 27], [-2 / 27, 1 / 9]])
 assert np.allclose(it.env["stdx"],
                    [[np.sqrt(8) / 9], [1 / 3]])
 
-# Vector V means diagonal variances: identical result.
+# Vector V means diagonal weights w (minimise r'*diag(w)*r;
+# issue #48 D07): weights [1; 1; 4] equal the covariance form
+# diag([1 1 1/4]), NOT diag([1 1 4]) as the old inverted reading
+# had it.
 it2 = run_source("[x, stdx, mse, S] = lscov([1 0; 1 1; 1 2], "
-                 "[1; 2; 2], [1; 1; 4]);")
-assert np.allclose(it2.env["x"], it.env["x"])
-assert np.allclose(it2.env["S"], it.env["S"])
+                "[1; 2; 2], [1; 1; 4]);")
+it2b = run_source("[x, stdx, mse, S] = lscov([1 0; 1 1; 1 2], "
+                 "[1; 2; 2], diag([1 1 1/4]));")
+assert np.allclose(it2.env["x"], it2b.env["x"])
+assert np.allclose(it2.env["S"], it2b.env["S"])
 
 # 'orth' agrees with 'chol' on a correlated covariance, and both
 # match the textbook GLS formula computed independently here.

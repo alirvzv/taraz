@@ -35,13 +35,30 @@ os.chdir(_here)
 
 from setuptools import setup
 
-setup(py_modules=["mr", "taraz_cli", "taraz_daemon", "bench", "coverage_report", "aot"],
+setup(py_modules=["mr", "taraz_cli", "taraz_daemon", "bench",
+                        "coverage_report", "aot", "taraz_version"],
+      # Every ext/<family>/ ships: the 2.0.0a2 wheel listed only
+      # phase/compat/fuzz/misc, so installed users silently lost
+      # speed, statistics, wavelet, financial, globalopt and the
+      # demo data.  smoke_wheel.py (CI + publish) guards this.
       packages=["taraz_ext", "taraz_ext.phase", "taraz_ext.compat",
-                "taraz_ext.fuzz", "taraz_ext.misc"],
+                "taraz_ext.fuzz", "taraz_ext.misc",
+                "taraz_ext.speed", "taraz_ext.statistics",
+                "taraz_ext.wavelet", "taraz_ext.financial",
+                "taraz_ext.globalopt", "taraz_ext.data"],
       package_dir={"taraz_ext": "ext",
                    "taraz_ext.phase": "ext/phase",
                    "taraz_ext.compat": "ext/compat",
                    "taraz_ext.fuzz": "ext/fuzz",
-                   "taraz_ext.misc": "ext/misc"},
+                   "taraz_ext.misc": "ext/misc",
+                   "taraz_ext.speed": "ext/speed",
+                   "taraz_ext.statistics": "ext/statistics",
+                   "taraz_ext.wavelet": "ext/wavelet",
+                   "taraz_ext.financial": "ext/financial",
+                   "taraz_ext.globalopt": "ext/globalopt",
+                   "taraz_ext.data": "ext/data"},
       package_data={"taraz_ext": ["data/*.tif", "data/*.png",
-                                  "data/*.md", "data/*.py"]})
+                                  "data/*.md", "data/*.py",
+                                  "data/*.csv",
+                                  "_lazy_index.json",
+                                  "_lazy_help.json"]})

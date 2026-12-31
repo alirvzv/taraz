@@ -77,10 +77,12 @@ def register(H):
     def _compan(it, a):
         if len(a) != 1:
             raise EvalError("compan یک ورودی می‌خواهد: C = compan(p)")
+        raw = a[0].full() if hasattr(a[0], "full") else a[0]
+        if type(raw) is np.ndarray and raw.size == 0:
+            return np.empty((0, 0))  # degree missing: 0x0, as MATLAB
         p = _vector(a[0], "compan", "p")
-        if len(p) < 2:
-            raise EvalError(
-                "compan: p دست‌کم دو ضریب می‌خواهد (درجهٔ یک یا بیشتر)")
+        if len(p) <= 1:
+            return np.empty((0, 0), dtype=p.dtype)  # degree 0
         if p[0] == 0:
             raise EvalError(
                 "compan: ضریب پیشرو p(1) نباید صفر باشد")

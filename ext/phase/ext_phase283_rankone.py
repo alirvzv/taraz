@@ -112,6 +112,7 @@ def register(H):
             raise EvalError(
                 "cholupdate: قطر R باید مثبت باشد (عامل چولسکی)")
         x = _vector(a[1], "cholupdate", "x", n).copy()
+        R0 = R.copy()
         sign = "+"
         if len(a) == 3:
             t = H["text_of"](a[2])
@@ -134,6 +135,11 @@ def register(H):
             else:
                 disc = R[j, j] ** 2 - x[j] ** 2
                 if disc <= 0:
+                    if getattr(it, "_nout_stack", [1])[-1] >= 2:
+                        # [R1, info]: info > 0 flags the failed
+                        # downdate step, R1 is the input R
+                        return H["multi_out"](
+                            it, [R0, np.array([[float(j + 1)]])])
                     raise EvalError(
                         "cholupdate: کاستن x x' ماتریس را معین مثبت "
                         "نمی‌گذارد؛ downdate ناممکن است")
@@ -142,7 +148,7 @@ def register(H):
                 row = R[j, j:].copy()
                 R[j, j:] = c * row - s * x[j:]
                 x[j:] = -s * row + c * x[j:]
-        return R
+        return H["multi_out"](it, [R, np.array([[0.0]])])
 
     cat = "جبر خطی"
     return {
@@ -156,12 +162,13 @@ def register(H):
                      "[Q1, R1] = qrupdate(Q, R, [1; 0], [0; 1]);",
                      (4, 2), cat),
         "cholupdate": (cholupdate,
-                       "R1 = cholupdate(R, x, '+')\n"
+                       "R1 = cholupdate(R, x, '+')  یا  "
+"[R1, info] = cholupdate(R, x, '-')\n"
                        "به‌روزرسانی رتبه‌یک چولسکی: R1'*R1 = R'*R + x*x' "
                        "با '+' و R'*R - x*x' با '-' (downdate)، با "
                        "چرخش‌های گیونز؛ اگر کاستن معین‌مثبت‌بودن را "
                        "بشکند خطای روشن می‌دهد.\n"
                        "مثال: R = chol([4 1; 1 3]); "
                        "R1 = cholupdate(R, [1; 0], '+');",
-                       (-1, 1), cat),
+                       (-1, 2), cat),
     }

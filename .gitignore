@@ -5,6 +5,7 @@ build/
 dist/
 tmp_*
 *.svg
+!assets/*.svg
 *.mat
 *.pdf
 .taraz_history

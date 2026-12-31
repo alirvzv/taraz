@@ -48,7 +48,10 @@ from fractions import Fraction
 
 import numpy as np
 
-VERSION = "2.0.0-alpha.3"
+try:
+    from taraz_version import VERSION
+except Exception:  # source tree without the module on sys.path
+    VERSION = "2.0.0-alpha.3"  # keep in sync: check_release.py
 
 # MATLAB's default RecursionLimit (MathWorks documentation):
 # at most 500 nested user-function calls. The compiled subset
@@ -13018,7 +13021,9 @@ class Interpreter:
         if pkg and self._package_path(pkg.split(".")) is not None:
             raise EvalError(
                 f"بستهٔ {pkg} تابع یا کلاس {parts[-1]} ندارد")
-        raise EvalError(f"تابع تعریف‌نشده: {qualified}")
+        raise EvalError(
+            f"تابع تعریف‌نشده: {qualified}"
+            f"{self._undefined_hint(parts[-1])}")
 
     def _run_script_file(self, path):
         """Run a script .m file in the current workspace; its end
@@ -13107,7 +13112,8 @@ class Interpreter:
         try:
             result = fn(*args)
         except (_JitFallback, ValueError, OverflowError,
-                ZeroDivisionError, IndexError, TypeError):
+                ZeroDivisionError, IndexError, TypeError, NameError,
+                AttributeError, KeyError, RuntimeError):
             _JIT_STATS["fallback"] += 1
             return False
         # Validate every scalar before committing any of them.
@@ -13970,6 +13976,9 @@ class Interpreter:
                + "\n".join(lines) + "\n"
                + f"    return ({', '.join(return_names)},)\n")
         namespace = dict(_JIT_GLOBALS)
+        # Generated code needs only its own helpers plus `range`
+        # (its emitted loops); never hand it the full builtins.
+        namespace["__builtins__"] = {"range": range}
         exec(compile(src, "<taraz-hot-loop>", "exec"), namespace)
         _JIT_STATS["compiled"] += 1
         return namespace["_jit_fn"], (args, written_arrays), commit
@@ -31891,6 +31900,7 @@ def _qr_builtin(it, a):
     sparse_in = isinstance(a[0], SparseArray)
     mat = _linalg_arg("qr", a[0])
     econ = vector = False
+    solve_B = None
     for opt in a[1:]:
         text = _text_of(opt)
         word = text.strip().lower() if text is not None else None
@@ -31906,11 +31916,51 @@ def _qr_builtin(it, a):
             # qr(A, 'econ', 'vector').
             econ = True
             vector = True
+        elif solve_B is None and (
+                (type(opt) is np.ndarray and opt.ndim == 2)
+                or isinstance(opt, SparseArray)):
+            solve_B = opt  # qr(A, B) solve form: C = Q'*B
         else:
             raise EvalError(
-                "qr: گزینه‌ها فقط 'econ'، 'vector' و 'matrix' اند")
-    from scipy.linalg import qr as _qr
+                "qr: گزینه‌ها فقط 'econ'، 'vector'، 'matrix' و "
+                "ماتریس B در صورت حل‌اند")
     requested = it._nout_stack[-1]
+    if solve_B is not None:
+        if mat.size == 0:
+            raise EvalError("qr: صورت حل به ماتریس ناتهی می‌خواهد")
+        Bmat = _linalg_arg("qr", solve_B)
+        if Bmat.shape[0] != mat.shape[0]:
+            raise EvalError("qr: B باید هم‌سطر با A باشد")
+        from scipy.linalg import qr as _qr_solve
+        if requested >= 3:
+            q, r, piv = _qr_solve(mat, mode="full",
+                                  pivoting=True,
+                                  check_finite=False)
+            q, r = _nan_propagate(mat, q, r)
+            C = q.conj().T @ Bmat
+            if vector:
+                perm = (piv + 1).astype(float).reshape(1, -1)
+            else:
+                perm = np.zeros((mat.shape[1], mat.shape[1]))
+                perm[piv, np.arange(mat.shape[1])] = 1.0
+                if sparse_in:
+                    perm = SparseArray(perm)
+            if sparse_in:
+                r = SparseArray(r)
+            if isinstance(solve_B, SparseArray):
+                C = SparseArray(C)
+            return _multi_out(it, [C, r, perm])
+        q, r = _qr_solve(mat, mode="full", check_finite=False)
+        q, r = _nan_propagate(mat, q, r)
+        C = q.conj().T @ Bmat
+        if sparse_in:
+            r = SparseArray(r)
+        if isinstance(solve_B, SparseArray):
+            C = SparseArray(C)
+        if requested <= 1:
+            return C
+        return _multi_out(it, [C, r])
+    from scipy.linalg import qr as _qr
     if mat.size == 0:
         # MATLAB empty shapes: full Q is m-by-m, R m-by-n; econ
         # truncates both to min(m, n). LAPACK geqrf rejects these.
@@ -31991,7 +32041,7 @@ def _lu_builtin(it, a):
     requested = it._nout_stack[-1]
     if requested >= 4 and not sparse_in:
         raise EvalError(
-            "lu چهار خروجی [L, U, P, Q] فقط برای ماتریس sparse است")
+            "lu چهار/پنج خروجی فقط برای ماتریس sparse است")
     wrap = SparseArray if sparse_in else (lambda v: v)
     if m == 0 or n == 0:
         # Empty rectangular shapes follow the dimension
@@ -32014,6 +32064,33 @@ def _lu_builtin(it, a):
             qperm = wrap(np.eye(n))
         return _multi_out(it, [wrap(lower), wrap(upper), perm,
                                qperm])
+    if sparse_in and requested >= 5:
+        if m != n:
+            raise EvalError(
+                "lu: پنج خروجی sparse فقط برای ماتریس مربعی است")
+        # [L, U, P, Q, R] with P*A*Q = L*U (splu) and R = P'
+        # so that A = R*L*U*Q' exactly.
+        from scipy.sparse import csc_matrix as _csc
+        from scipy.sparse.linalg import splu as _splu
+        lu_obj = _splu(_csc(mat), permc_spec="COLAMD")
+        pr, pc = lu_obj.perm_r, lu_obj.perm_c
+        Psp = _csc((np.ones(m), (np.arange(m), pr)),
+                   shape=(m, n))
+        Qsp = _csc((np.ones(n), (pc, np.arange(n))),
+                   shape=(m, n))
+        Rsp = Psp.T.tocsc()
+        if vector:
+            p_out = (pr + 1).astype(float).reshape(1, -1)
+            q_out = (pc + 1).astype(float).reshape(1, -1)
+            return _multi_out(it, [SparseArray(lu_obj.L),
+                                   SparseArray(lu_obj.U),
+                                   p_out, q_out,
+                                   SparseArray(Rsp)])
+        return _multi_out(it, [SparseArray(lu_obj.L),
+                               SparseArray(lu_obj.U),
+                               SparseArray(Psp),
+                               SparseArray(Qsp),
+                               SparseArray(Rsp)])
     from scipy.linalg import lu as _lu
     # check_finite=False: NaN/Inf propagate into the factors,
     # as in MATLAB's LAPACK path, instead of erroring.
@@ -32044,23 +32121,29 @@ def _lu_builtin(it, a):
 
 
 def _chol_builtin(it, a):
-    if not a or len(a) > 2:
+    if not a or len(a) > 3:
         raise EvalError(
             "chol یک ورودی می‌خواهد: R = chol(A) یا [R, p] = chol(A) "
-            "و گزینهٔ 'lower'")
+            "و گزینه‌های 'lower'، 'upper' و 'vector'")
     sparse_in = isinstance(a[0], SparseArray)
     if it._nout_stack[-1] >= 3 and not sparse_in:
         raise EvalError(
             "chol سه خروجی [R, p, S] فقط برای ماتریس sparse است")
     mat = _linalg_arg("chol", a[0], square=True)
     lower = False
-    if len(a) == 2:
-        text = _text_of(a[1])
-        if text is not None \
-                and text.strip().lower() in ("lower", "upper"):
-            lower = text.strip().lower() == "lower"
+    vector = False
+    for opt in a[1:]:
+        text = _text_of(opt)
+        word = text.strip().lower() if text is not None else None
+        if word == "lower":
+            lower = True
+        elif word == "upper":
+            lower = False
+        elif word == "vector":
+            vector = True
         else:
-            raise EvalError("chol: گزینه فقط 'lower' یا 'upper' است")
+            raise EvalError(
+                "chol: گزینه‌ها فقط 'lower'، 'upper' و 'vector' اند")
     n = mat.shape[0]
     # MATLAB reads only the named triangle and assumes the other is
     # its conjugate transpose
@@ -32092,6 +32175,14 @@ def _chol_builtin(it, a):
     out = factor if lower else factor.conj().T
     if sparse_in:
         out = SparseArray(out)
+    if vector:
+        # [R, p, s] = chol(A, 'vector'): p is the permutation
+        # vector (identity here -- no fill-reducing
+        # permutation is applied, so R'*R = A(p, p) exactly)
+        # and s is the failure index (0 on success).
+        pvec = np.arange(1, n + 1, dtype=float).reshape(1, -1)
+        return _multi_out(it, [out, pvec,
+                               _scalar_array(float(p))])
     # no fill-reducing permutation in this factorisation: the
     # permutation matrix S is the identity, R'*R = S'*A*S exact
     return _multi_out(it, [out, _scalar_array(float(p)),
@@ -32267,6 +32358,7 @@ def _matrix_function_builtin(name):
         mat = _linalg_arg(name, a[0], square=True)
         if mat.size == 0:
             return _multi_out(it, [np.zeros((0, 0)),
+                                   _scalar_array(0.0),
                                    _scalar_array(0.0)])
         from scipy import linalg as _sla
         import warnings as _warnings
@@ -32279,8 +32371,22 @@ def _matrix_function_builtin(name):
             else:
                 out = _sla.sqrtm(mat)
         out = _maybe_real(np.asarray(out))
-        if name != "logm":
+        if name == "expm":
             return out
+        if name == "sqrtm":
+            if it._nout_stack[-1] <= 1:
+                return out
+            # [X, err, condest]: err is the relative residual
+            # ||X*X - A||_F / ||A||_F and condest approximates
+            # the Frechet-derivative condition by cond(X).
+            na = float(np.linalg.norm(mat, "fro")) or 1.0
+            resid = np.asarray(out) @ np.asarray(out) - mat
+            errv = float(np.linalg.norm(resid, "fro")) / na
+            with np.errstate(all="ignore"):
+                condest = float(np.linalg.cond(
+                    np.asarray(out))) if out.size else 0.0
+            return _multi_out(it, [out, _scalar_array(errv),
+                                   _scalar_array(condest)])
         # MATLAB exitflag: 1 when A has a nonpositive real
         # eigenvalue (the principal logarithm is then undefined
         # or non-real), or the result does not reproduce A
@@ -32339,31 +32445,120 @@ def _funm_builtin(it, a):
         # the dedicated algorithms are exact where the generic
         # Schur-Parlett path loses the derivative terms of a
         # defective matrix (funm([0 1;0 0], 'exp') must be expm)
-        return _matrix_function_builtin(
-            {"exp": "expm", "log": "logm", "sqrt": "sqrtm"}[named])(
-                it, [a[0]])
+        it._nout_stack.append(1)
+        try:
+            F = _matrix_function_builtin(
+                {"exp": "expm", "log": "logm", "sqrt": "sqrtm"}[named])(
+                    it, [a[0]])
+        finally:
+            it._nout_stack.pop()
+    else:
+        from scipy import linalg as _sla
+        import contextlib as _contextlib
+        import warnings as _warnings
+        with _warnings.catch_warnings(), \
+                _contextlib.redirect_stdout(io.StringIO()):
+            _warnings.simplefilter("ignore")
+            # Own Schur-Parlett recurrence: scipy.linalg.funm
+            # drops the Frechet-derivative term on defective
+            # blocks (f of a Jordan block must carry f'(lambda)
+            # off the diagonal).  Equal-eigenvalue segments use
+            # the Taylor series of f about the eigenvalue, with
+            # coefficients from samples of f on a small circle
+            # around it (Cauchy integrals by DFT).
+            Tc, Z = _sla.schur(mat, output="complex")
+            n = mat.shape[0]
+            diagv = np.diag(Tc).copy()
+            scale = max(1.0, float(np.max(np.abs(diagv)))
+                        if n else 1.0)
+            tol_eq = 1e-8 * scale
+            fcache = {}
 
-    def evaluate(values):
-        flat = np.asarray(values).ravel()
-        out = []
-        for x in flat:
-            y = apply(complex(x) if np.iscomplexobj(values)
-                      or np.iscomplex(x) else float(x))
-            arr = as_array(y)
-            if arr.size != 1:
-                raise EvalError(
-                    "funm: تابع باید اسکالر برگرداند")
-            out.append(arr.item())
-        return np.array(out).reshape(np.asarray(values).shape)
+            def fscalar(z):
+                z = complex(z)
+                key = (z.real, z.imag)
+                if key not in fcache:
+                    arr = as_array(apply(z))
+                    if arr.size != 1:
+                        raise EvalError(
+                            "funm: تابع باید اسکالر برگرداند")
+                    fcache[key] = complex(arr.item())
+                return fcache[key]
 
-    from scipy import linalg as _sla
-    import contextlib as _contextlib
-    import warnings as _warnings
-    with _warnings.catch_warnings(), \
-            _contextlib.redirect_stdout(io.StringIO()):
-        _warnings.simplefilter("ignore")
-        out = _sla.funm(mat, evaluate)
-    return _maybe_real(np.asarray(out))
+            coeff_cache = {}
+
+            def taylor_coeffs(lam, order):
+                ckey = (lam.real, lam.imag, order)
+                if ckey in coeff_cache:
+                    return coeff_cache[ckey]
+                seps = [abs(lam - w) for w in diagv
+                        if abs(lam - w) > tol_eq]
+                # radius capped at 0.25 (not 0.5): with a pole of
+                # f nearby (tan at 1: pole at pi/2, distance
+                # 0.57) a 0.5 circle aliases Taylor coefficients
+                # at the 1e-4 level through the DFT tail.
+                r = 0.25 if not seps else min(
+                    0.25, 0.4 * float(min(seps)))
+                r = max(r, 1e-4)
+                K = 128
+                kk = np.arange(K)
+                pts = lam + r * np.exp(2j * np.pi * kk / K)
+                vals = np.array([fscalar(z) for z in pts])
+                coeffs = [complex(np.mean(
+                    vals * np.exp(-2j * np.pi * m * kk / K))
+                    / r ** m) for m in range(order + 1)]
+                coeff_cache[ckey] = coeffs
+                return coeffs
+
+            Fm = np.zeros((n, n), dtype=complex)
+            for i in range(n):
+                Fm[i, i] = fscalar(diagv[i])
+            for d in range(1, n):
+                for i in range(n - d):
+                    j = i + d
+                    if abs(diagv[j] - diagv[i]) > tol_eq:
+                        ssum = Tc[i, j] * (Fm[j, j] - Fm[i, i])
+                        for k in range(i + 1, j):
+                            ssum += Fm[i, k] * Tc[k, j] \
+                                - Tc[i, k] * Fm[k, j]
+                        Fm[i, j] = ssum / (diagv[j] - diagv[i])
+                    elif all(abs(diagv[m] - diagv[i]) <= tol_eq
+                             for m in range(i, j + 1)):
+                        lam = diagv[i]
+                        coeffs = taylor_coeffs(lam, d)
+                        N = Tc[i:j + 1, i:j + 1] \
+                            - lam * np.eye(d + 1)
+                        B = coeffs[0] * np.eye(d + 1)
+                        Pw = np.eye(d + 1, dtype=complex)
+                        for mm in range(1, d + 1):
+                            Pw = Pw @ N
+                            B = B + coeffs[mm] * Pw
+                        Fm[i, j] = B[0, d]
+                    else:
+                        # equal ends, mixed segment: perturbed-
+                        # denominator limit of the recurrence
+                        ssum = Tc[i, j] * (Fm[j, j] - Fm[i, i])
+                        for k in range(i + 1, j):
+                            ssum += Fm[i, k] * Tc[k, j] \
+                                - Tc[i, k] * Fm[k, j]
+                        den = diagv[j] - diagv[i]
+                        if abs(den) < tol_eq:
+                            den = complex(
+                                tol_eq if den.real >= 0 else -tol_eq)
+                        Fm[i, j] = ssum / den
+            out = Z @ Fm @ Z.conj().T
+        F = _maybe_real(np.asarray(out))
+    F = _maybe_real(np.asarray(F))
+    if it._nout_stack[-1] <= 1:
+        return F
+    # [F, alpha, condest]: alpha is the scaling factor (none is
+    # applied by this implementation, hence 1) and condest
+    # approximates the Frechet condition by cond(F).
+    with np.errstate(all="ignore"):
+        condest = float(np.linalg.cond(np.asarray(F))) \
+            if np.asarray(F).size else 0.0
+    return _multi_out(it, [F, _scalar_array(1.0),
+                           _scalar_array(condest)])
 
 
 def _diag_builtin(it, a):
@@ -33150,7 +33345,27 @@ def _polyval_builtin(it, a):
             raise EvalError("polyval: mu بردار [مرکز; مقیاس] است")
         mu = mu_mat.ravel().astype(float)
     xs = (x_mat - mu[0]) / mu[1] if mu is not None else x_mat
-    y = np.polyval(p, xs)
+    with np.errstate(invalid="ignore", over="ignore"):
+        y = np.polyval(p, xs)
+    if not (np.iscomplexobj(p) or np.iscomplexobj(xs)):
+        # Horner limit at +/-Inf: a constant polynomial stays
+        # constant; otherwise Inf with sign = sign(leading)
+        # times the parity of the degree (bare Horner gives
+        # NaN from Inf*0 terms).
+        inf_mask = np.isinf(xs)
+        if np.any(inf_mask):
+            nz = np.nonzero(p)[0]
+            if nz.size:
+                lead = p[nz[0]]
+                deg = len(p) - 1 - int(nz[0])
+            else:
+                lead = p[-1]
+                deg = 0
+            if deg == 0:
+                y = np.where(inf_mask, lead, y)
+            else:
+                sgn = np.sign(lead) * np.sign(xs) ** deg
+                y = np.where(inf_mask, np.inf * sgn, y)
     if it._nout_stack[-1] <= 1:
         return y
     if s_struct is None:
@@ -78176,9 +78391,27 @@ def _mkdir_builtin(it, a):
                                e.strerror or str(e)])
 
 
+def _path_protected(path):
+    """True for the filesystem root, the current folder and the
+    home folder: delete/rmdir there are never an accident worth
+    honouring."""
+    try:
+        rp = os.path.realpath(os.path.expanduser(path))
+    except (OSError, ValueError):
+        return False
+    protected = {os.path.realpath(os.sep),
+                 os.path.realpath(os.getcwd()),
+                 os.path.realpath(os.path.expanduser("~"))}
+    return rp in protected
+
+
 def _rmdir_builtin(it, a):
     if not a or not isinstance(a[0], str):
         raise EvalError("rmdir: rmdir('folder') یا rmdir('folder','s')")
+    if _path_protected(a[0]):
+        return _multi_out(it, [_scalar_array(0.0),
+                               "مسیر محافظت‌شده است (ریشه، پوشهٔ "
+                               "جاری یا خانه)"])
     try:
         if len(a) > 1 and a[1] == "s":
             _shutil.rmtree(a[0])
@@ -78294,6 +78527,10 @@ def _delete_builtin(it, a):
     if not paths:
         raise EvalError(f"delete: فایلی نیست: {a[0]}")
     for path in paths:
+        if _path_protected(path):
+            raise EvalError(
+                f"delete: {path} مسیر محافظت‌شده است (ریشه، "
+                f"پوشهٔ جاری یا خانه)")
         if os.path.isdir(path):
             raise EvalError(f"delete: {path} پوشه است؛ rmdir بزن")
         try:
@@ -81721,17 +81958,120 @@ def _mat_filename(name, what):
     return name
 
 
+def _mat_from_scipy(v):
+    """One value out of scipy.io.loadmat -> Taraz value: numeric
+    array stays an array, char becomes text (CharArray when it
+    has several rows), object arrays become CellArray, and
+    mat_struct arrays become StructArray (issue #16)."""
+    if type(v).__name__ == "mat_struct":
+        fields = list(v._fieldnames)
+        row = {f: _mat_from_scipy(getattr(v, f)) for f in fields}
+        return StructArray(fields, [[row]])
+    if not isinstance(v, np.ndarray):
+        if isinstance(v, str):
+            return v
+        if isinstance(v, (bool, int, float, complex)):
+            return np.array([[v]])
+        return v
+    if v.dtype.names:
+        # scipy's default struct form: a structured ndarray whose
+        # elements are np.void records (one field per name)
+        fields = list(v.dtype.names)
+        if v.ndim == 0:
+            el = v.item()
+            return StructArray(
+                fields, [[{f: _mat_from_scipy(el[f]) for f in fields}]])
+        rows = [[{f: _mat_from_scipy(v[i, j][f]) for f in fields}
+                 for j in range(v.shape[1])]
+                for i in range(v.shape[0])]
+        return StructArray(fields, rows)
+    if v.dtype == object:
+        flat = v.ravel()
+        if flat.size and all(type(el).__name__ == "mat_struct"
+                             for el in flat):
+            fields = list(flat[0]._fieldnames)
+            rows = []
+            for row in v.tolist():
+                rows.append([
+                    {f: _mat_from_scipy(getattr(el, f)) for f in fields}
+                    if type(el).__name__ == "mat_struct"
+                    else _mat_from_scipy(el) for el in row])
+            return StructArray(fields, rows)
+        return CellArray([[_mat_from_scipy(el) for el in row]
+                          for row in v.tolist()]) \
+            if v.size else CellArray([])
+    if v.dtype.kind in "US":
+        if v.size == 0:
+            return ""
+        if v.shape == (1, 1) or v.ndim == 0:
+            return str(v.ravel()[0])
+        if v.ndim == 2 and v.shape[1] == 1:
+            rows = [str(x) for x in v.ravel()]
+            return CharArray(rows) if len(rows) > 1 else rows[0]
+        rows = ["".join(str(c) for c in row) for row in v.tolist()]
+        return CharArray(rows) if len(rows) > 1 else rows[0]
+    return np.array(v)
+
+
+def _mat_read_real(filename, blob):
+    """Real MATLAB .mat (v4-v7, incl. zlib-compressed v7) through
+    SciPy (issue #16).  v7.3 is HDF5: named unsupported, never
+    silently misread."""
+    if blob[:8] == b"\x89HDF\r\n\x1a\n":
+        raise EvalError(
+            "load: فایل .mat نسخهٔ 7.3 (HDF5) پشتیبانی نمی‌شود؛ "
+            "با MATLAB به قالب v7 ذخیره‌اش کن")
+    try:
+        from scipy.io import loadmat as _loadmat
+
+        raw = _loadmat(io.BytesIO(blob))
+    except Exception as exc:
+        raise EvalError(
+            f"load: {filename} فایل .mat خوانده نشد ({exc})") from None
+    return {name: _mat_from_scipy(value)
+            for name, value in raw.items()
+            if not name.startswith("__")}
+
+
+def _fisheriris_data():
+    """Fisher's iris measurements (Fisher 1936, UCI ML repository;
+    shipped as ext/data/fisheriris.csv): meas 150x4 double and
+    species 150x1 cellstr, the MATLAB `load fisheriris` pair."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = None
+    for sub in ("ext", "taraz_ext"):
+        cand = os.path.join(here, sub, "data", "fisheriris.csv")
+        if os.path.isfile(cand):
+            path = cand
+            break
+    if path is None:
+        raise EvalError(
+            "load: دادهٔ fisheriris همراه تراز یافت نشد "
+            "(data/fisheriris.csv)")
+    meas, species = [], []
+    with open(path, encoding="utf-8") as fh:
+        for row in csv.reader(fh):
+            if len(row) < 5:
+                continue
+            try:
+                meas.append([float(x) for x in row[:4]])
+            except ValueError:
+                continue  # header row
+            species.append([row[4].strip()])
+    return {"meas": np.array(meas, dtype=float),
+            "species": CellArray(species)}
+
+
 def _mat_read(it, filename):
     try:
-        with open(filename, encoding="utf-8") as f:
-            text = f.read()
+        with open(filename, "rb") as f:
+            blob = f.read()
     except OSError:
         raise EvalError(f"load: فایل پیدا نشد: {filename}") from None
-    head, _, body = text.partition("\n")
-    if head.strip() != _MAT_MAGIC:
-        raise EvalError(
-            f"load: {filename} فایل .mat تراز نیست؛ قالب تراز "
-            "سربرگ TARAZ-MAT دارد و فایل متلب خوانده نمی‌شود")
+    head = blob.split(b"\n", 1)[0].decode("utf-8", "ignore").strip()
+    if head != _MAT_MAGIC:
+        return _mat_read_real(filename, blob)
+    body = blob.decode("utf-8").split("\n", 1)[1]
     try:
         payload = json.loads(body)
         return {name: _mat_decode(it, node)
@@ -81811,7 +82151,13 @@ def _load_builtin(it, a):
                 raise EvalError("load: نام متغیرها رشته‌اند: "
                                 "load('data.mat', 'x')")
             names.append(arg)
-    variables = _mat_read(it, filename)
+    if os.path.basename(filename).lower() in \
+            ("fisheriris", "fisheriris.mat") \
+            and not os.path.dirname(filename) \
+            and not os.path.isfile(filename):
+        variables = _fisheriris_data()
+    else:
+        variables = _mat_read(it, filename)
     if names:
         missing = [n for n in names if n not in variables]
         if missing:
@@ -82654,6 +83000,18 @@ def _bit_result(bits, width, signed):
     return out
 
 
+def _bit_reject_single(name, *values):
+    """Issue #34 (fuzz1026 D4): the documented bit* Data Types are
+    double|logical|int*|uint* -- single is in neither list, so a
+    single input is an error in all seven bit* functions."""
+    for v in values:
+        arr = v.full() if isinstance(v, SparseArray) else v
+        if _is_single(arr):
+            raise EvalError(
+                f"{name}: ورودی single پذیرفته نیست؛ double یا "
+                f"کلاس صحیح لازم است")
+
+
 def _bit_broadcast(name, arrays):
     try:
         return np.broadcast_arrays(*arrays)
@@ -82675,6 +83033,7 @@ def _bit_pair_builtin(name):
         if len(a) not in (2, 3):
             raise EvalError(f"{name}: {name}(A, B) یا "
                             f"{name}(A, B, 'uint8')")
+        _bit_reject_single(name, a[0], a[1])
         width, signed = _bit_type(name, a[2] if len(a) == 3 else None)
         x, y = _bit_broadcast(name, [
             _bit_values(name, a[0], width, signed),
@@ -82767,6 +83126,7 @@ def _bitshift_builtin(it, a):
     if len(a) not in (2, 3):
         raise EvalError("bitshift: bitshift(A, k) یا "
                         "bitshift(A, k, 'int16')")
+    _bit_reject_single("bitshift", a[0], a[1])
     width, signed = _bit_type("bitshift", a[2] if len(a) == 3 else None)
     bits = _bit_values("bitshift", a[0], width, signed)
     shifts = _signed_ints(_bit_values("bitshift", a[1], 64, True))
@@ -82800,6 +83160,7 @@ def _bitcmp_builtin(it, a):
             type_arg = arg
         else:
             n = int(scalar(arg))
+    _bit_reject_single("bitcmp", a[0])
     width, signed = _bit_type("bitcmp", type_arg)
     if n is None:
         n = width
@@ -82834,6 +83195,7 @@ def _bitget_builtin(it, a):
     if len(a) not in (2, 3):
         raise EvalError("bitget: bitget(A, bit) یا "
                         "bitget(A, bit, 'uint8')")
+    _bit_reject_single("bitget", a[0], a[1])
     width, signed = _bit_type("bitget", a[2] if len(a) == 3 else None)
     bits = _bit_values("bitget", a[0], width, signed)
     pos = _bit_position("bitget", a[1], width)
@@ -82861,6 +83223,8 @@ def _bitset_builtin(it, a):
         type_arg = rest.pop()
     if len(rest) > 1:
         raise EvalError("bitset: bitset(A, bit, value, 'uint8')")
+    _bit_reject_single("bitset", a[0], a[1],
+                       *([rest[0]] if rest else []))
     width, signed = _bit_type("bitset", type_arg)
     bits = _bit_values("bitset", a[0], width, signed)
     pos = _bit_position("bitset", a[1], width)
@@ -82874,8 +83238,7 @@ def _bitset_builtin(it, a):
         if not 1 <= p <= width:
             raise EvalError(
                 f"bitset: شمارهٔ بیت میان 1 و {width} است")
-        if v not in (0, 1):
-            raise EvalError("bitset: value صفر یا یک است")
+        # documented: any nonzero value sets the bit (issue #33)
         out[idx] = (int(bits[idx]) | (1 << (p - 1))) if v else \
             (int(bits[idx]) & ~(1 << (p - 1)))
     return _bit_result(out, width, signed)
@@ -82884,11 +83247,62 @@ def _bitset_builtin(it, a):
 _BASE_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
+def _dec2_flatten(name, value, trunc):
+    """Column-major signed values of a dec2* input plus, per element,
+    the two's-complement bit width for a negative (typed integers:
+    the class width; doubles: the smallest signed width holding the
+    value), else None.  `trunc` (dec2bin/dec2hex) truncates a
+    fractional double toward zero; dec2base requires integers.
+    Issues #31/#32 (fuzz1026 D1/D2)."""
+    arr = value.full() if isinstance(value, SparseArray) else value
+    if type(arr) is not np.ndarray:
+        raise EvalError(f"{name}: ورودی عددی صحیح می‌خواهد")
+    conv = []
+    if arr.dtype.kind == "b":
+        conv = [(int(v), None) for v in arr.ravel()]
+    elif arr.dtype.kind in "iu":
+        width = arr.dtype.itemsize * 8
+        conv = [(int(v), width if int(v) < 0 else None)
+                for v in arr.ravel()]
+    else:
+        if np.iscomplexobj(arr) and np.any(arr.imag != 0):
+            raise EvalError(f"{name}: ورودی مختلط نیست")
+        farr = np.asarray(arr.real if np.iscomplexobj(arr) else arr,
+                          dtype=float)
+        if farr.size and not np.all(np.isfinite(farr)):
+            raise EvalError(f"{name}: ورودی باید متناهی باشد")
+        for v in farr.ravel():
+            f = float(v)
+            if not trunc and f != round(f):
+                raise EvalError(f"{name}: ورودی باید عدد صحیح باشد")
+            iv = int(f)  # trunc case: toward zero, as documented
+            if iv >= (1 << 64) or iv < -(1 << 63):
+                raise EvalError(
+                    f"{name}: مقدار بیرون از بازهٔ مجاز است")
+            if iv < 0:
+                if not trunc:
+                    raise EvalError(f"{name}: ورودی نامنفی می‌خواهد")
+                w = next(w for w in (8, 16, 32, 64)
+                         if iv >= -(1 << (w - 1)))
+            else:
+                w = None
+            conv.append((iv, w))
+    if arr.ndim == 2 and arr.size:
+        rows, cols = arr.shape
+        grid = [conv[i * cols:(i + 1) * cols] for i in range(rows)]
+        ordered = [grid[i][j] for j in range(cols) for i in range(rows)]
+        conv = ordered
+    return [c[0] for c in conv], [c[1] for c in conv]
+
+
 def _dec2base_builtin(name, fixed_base=None):
     """dec2bin/dec2hex/dec2base(d[, n]) and dec2base(d, base[, n]):
-    nonnegative integers to base digits; a scalar gives char text,
-    several values give a column cellstr (Taraz has no char
-    matrix), each padded to the widest (or to n) with zeros."""
+    integers to base digits; a scalar gives char text, several
+    values give a char matrix (CharArray: one zero-padded row per
+    element, column-major), each padded to the widest (or to n)
+    with zeros.  dec2bin/dec2hex also convert negatives in two's
+    complement, truncate fractions, and accept n = 0 (issues
+    #31/#32); dec2base input stays a nonnegative integer."""
     def run(it, a):
         if fixed_base is None:
             if len(a) not in (2, 3):
@@ -82903,31 +83317,36 @@ def _dec2base_builtin(name, fixed_base=None):
         if not 2 <= base <= 36:
             raise EvalError(f"{name}: مبنا میان 2 و 36 است")
         min_width = int(scalar(rest[0])) if rest else 1
-        if min_width < 1:
-            raise EvalError(f"{name}: پهنای n دست‌کم 1 است")
+        if min_width < 0:
+            raise EvalError(f"{name}: پهنای n دست‌کم 0 است")
         # dec2bin/dec2hex list char in Data Types and read it by
         # code point (fuzz1277 D02); dec2base does not
         src = _char_codes(a[0]) if fixed_base is not None else None
-        values = _bit_values(name, src if src is not None else a[0],
-                             64, False)
-        # column-major order, as MATLAB flattens
-        flat = [int(values[i, j])
-                for j in range(values.shape[1])
-                for i in range(values.shape[0])] \
-            if values.ndim == 2 else \
-            [int(v) for v in values.ravel()]
-        texts = []
-        for v in flat:
-            digits = "0" if v == 0 else ""
-            while v:
-                digits = _BASE_DIGITS[v % base] + digits
-                v //= base
+        flat, widths = _dec2_flatten(
+            name, src if src is not None else a[0],
+            fixed_base is not None)
+        texts, naturals = [], []
+        for v, w in zip(flat, widths):
+            if v < 0:
+                mag = v % (1 << w)
+                natural = w if base == 2 else w // 4
+            else:
+                mag, natural = v, None
+            digits = "0" if mag == 0 else ""
+            m = mag
+            while m:
+                digits = _BASE_DIGITS[m % base] + digits
+                m //= base
             texts.append(digits)
-        width = max([min_width] + [len(t) for t in texts])
+            naturals.append(natural if natural is not None
+                            else len(digits))
+        if not texts:
+            return ""
+        width = max([min_width] + naturals)
         texts = [t.rjust(width, "0") for t in texts]
         if len(texts) == 1:
             return texts[0]
-        return CellArray([[t] for t in texts])
+        return CharArray(texts)
     return run
 
 
@@ -84695,13 +85114,13 @@ BUILTIN_HELP = {
     "sprandsym": "R = sprandsym(n, density)  یا  R = sprandsym(n, density, kind)  یا  R = sprandsym(S)\n"
                  "ماتریس sparse تصادفی متقارن با حدود density*n*n ناصفر؛ kind یک یکنواخت (پیش‌فرض) و دو نرمال است. صورت sprandsym(S) الگوی متقارن‌شدهٔ S را با مقادیر تصادفی متقارن نگه می‌دارد و قرعه‌ها از جریان rng می‌آیند.\n"
                  "مثال: R = sprandsym(10, 0.2)",
-    "qr": "[Q, R] = qr(A)  یا  [Q, R, P] = qr(A)  یا  [Q, R] = qr(A, 'econ')\n"
-          "تجزیهٔ QR: A = Q*R با Q متعامد و R بالامثلثی؛ خروجی تکی خود R است. با خروجی سوم محورگیری ستونی می‌آید و A*P = Q*R (با 'vector'، P بردار جایگشت است). 'econ' صورت اقتصادی است.\n"
+    "qr": "[Q, R] = qr(A)  یا  [Q, R, P] = qr(A)  یا  [C, R] = qr(A, B)  یا  [Q, R] = qr(A, 'econ')\n"
+          "تجزیهٔ QR: A = Q*R با Q متعامد و R بالامثلثی؛ خروجی تکی خود R است. با خروجی سوم محورگیری ستونی می‌آید و A*P = Q*R (با 'vector'، P بردار جایگشت است). 'econ' صورت اقتصادی است؛ در صورت حل C = Q'*B است.\n"
           "مثال: [Q, R] = qr([1 2; 3 4])",
-    "lu": "[L, U] = lu(A)  یا  [L, U, P] = lu(A)  یا  [L, U, p] = lu(A, 'vector')\n"
-          "تجزیهٔ LU با محورگیری سطری: با سه خروجی P*A = L*U و L پایین‌مثلثی با قطر یک است؛ با دو خروجی A = L*U (L جایگشت‌خورده)؛ خروجی تکی هر دو عامل را در یک ماتریس می‌دهد. حل دستگاه با A\\b است.\n"
+    "lu": "[L, U] = lu(A)  یا  [L, U, P] = lu(A)  یا  [L, U, p] = lu(A, 'vector')  یا  [L, U, P, Q, R] = lu(S)\n"
+          "تجزیهٔ LU با محورگیری سطری: با سه خروجی P*A = L*U و L پایین‌مثلثی با قطر یک است؛ با دو خروجی A = L*U (L جایگشت‌خورده)؛ خروجی تکی هر دو عامل را در یک ماتریس می‌دهد. حل دستگاه با A\\b است. برای ورودی sparse خروجی پنجم R = P' است و A = R*L*U*Q'.\n"
           "مثال: [L, U, P] = lu([2 1; 4 3])",
-    "chol": "R = chol(A)  یا  [R, p] = chol(A)  یا  L = chol(A, 'lower')\n"
+    "chol": "R = chol(A)  یا  [R, p] = chol(A)  یا  L = chol(A, 'lower')  یا  [R, p, s] = chol(S, 'vector')\n"
             "تجزیهٔ چولسکی ماتریس مثبت معین: R بالامثلثی و R'*R = A؛ با 'lower'، L پایین‌مثلثی و L*L' = A. فقط مثلث نام‌برده خوانده می‌شود. اگر A مثبت معین نباشد و p خواسته شود، p > 0 جای نخستین زیرماتریس اصلی نامثبت و R عامل بلوک پیش از آن است؛ بی p خطاست.\n"
             "مثال: R = chol([4 1; 1 4])",
     "norm": "n = norm(A)  یا  n = norm(A, 1)  یا  n = norm(A, inf)  یا  n = norm(A, 'fro')  یا  n = norm(v, p)\n"
@@ -84722,11 +85141,11 @@ BUILTIN_HELP = {
     "logm": "L = logm(A)  یا  [L, exitflag] = logm(A)\n"
             "لگاریتم اصلی ماتریس: expm(L) = A و مقادیر ویژهٔ L در نوار ‎-pi < Im <= pi؛ exitflag صفر یعنی نتیجه متناهی و بازتولیدکنندهٔ A است و یک یعنی A تکین است یا مقدار ویژه روی محور حقیقی منفی دارد.\n"
             "مثال: L = logm([exp(1) 0; 0 1])",
-    "sqrtm": "X = sqrtm(A)\n"
-             "ریشهٔ دوم اصلی ماتریس: X*X = A با مقادیر ویژه در نیم‌صفحهٔ راست؛ برای مقدار ویژهٔ منفی نتیجه مختلط می‌شود (sqrtm(diag([-1 1])) قطری [i 1] است).\n"
+    "sqrtm": "X = sqrtm(A)  یا  [X, err, condest] = sqrtm(A)\n"
+             "ریشهٔ دوم اصلی ماتریس: X*X = A با مقادیر ویژه در نیم‌صفحهٔ راست؛ برای مقدار ویژهٔ منفی نتیجه مختلط می‌شود (sqrtm(diag([-1 1])) قطری [i 1] است). err خطای نسبی ||X*X-A||/||A|| و condest برآورد cond(X) است.\n"
              "مثال: X = sqrtm([4 0; 0 9])",
     "funm": "F = funm(A, @sin)  یا  F = funm(A, 'sin')\n"
-            "تابع اسکالر را از راه فرم شور روی ماتریس مربعی اعمال می‌کند؛ funm(A, 'exp') همان expm(A) است و تابع کاربر و دستگیرهٔ بی‌نام هم می‌پذیرد.\n"
+            "تابع اسکالر را از راه فرم شور روی ماتریس مربعی اعمال می‌کند؛ funm(A, 'exp') همان expm(A) است و تابع کاربر و دستگیرهٔ بی‌نام هم می‌پذیرد. [F, alpha, condest] = funm(A, f) نیز ممکن است (alpha=1 یعنی بی‌مقیاس).\n"
             "مثال: F = funm([0 0; 0 pi], @sin)",
     "linsolve": "X = linsolve(A, B)  یا  [X, R] = linsolve(A, B, opts)\n"
                 "دستگاه A*X = B را با ساختار اعلام‌شده در opts حل می‌کند: LT/UT مثلثی، POSDEF مثبت معین، SYM متقارن، UHESS هسنبرگ بالا، RECT مستطیلی کمترین مربعات و TRANSA برای A'*X = B؛ R برآورد معکوس عدد وضعیت است (تکین یعنی صفر) و B می‌تواند صفحه‌ای باشد.\n"
@@ -95310,10 +95729,10 @@ BUILTIN_ARITY = {
     "spalloc": (3, 1), "spfun": (2, 1), "sprandsym": (-1, 1),
     "sparse": (-1, 1), "issparse": (1, 1), "full": (1, 1),
     "nzmax": (1, 1), "nonzeros": (1, 1), "speye": (-1, 1),
-    "sprand": (-1, 1), "sprandn": (-1, 1), "spdiags": (-1, 2), "qr": (-1, 3), "lu": (-1, 4),
+    "sprand": (-1, 1), "sprandn": (-1, 1), "spdiags": (-1, 2), "qr": (-1, 3), "lu": (-1, 5),
     "chol": (-1, 3), "norm": (2, 1), "rank": (2, 1), "pinv": (2, 1),
     "cond": (2, 1), "diag": (2, 1), "trace": (1, 1), "real": (1, 1),
-    "expm": (1, 1), "logm": (1, 2), "sqrtm": (1, 1), "funm": (2, 1),
+    "expm": (1, 1), "logm": (1, 2), "sqrtm": (1, 3), "funm": (2, 3),
     "linsolve": (-1, 2), "lsqminnorm": (-1, 1),
     "mldivide": (2, 1), "mrdivide": (2, 1),
     "pagemldivide": (2, 1), "pagemrdivide": (2, 1),
@@ -96671,7 +97090,10 @@ BUILTINS = {
     "fullfile": _fullfile_builtin,
     "filesep": lambda it, a: os.sep,
     "pathsep": lambda it, a: os.pathsep,
-    "tempdir": lambda it, a: _tempfile.gettempdir(),
+    "tempdir": lambda it, a: (_tempfile.gettempdir()
+                               if _tempfile.gettempdir()
+                               .endswith(os.sep)
+                               else _tempfile.gettempdir() + os.sep),
     "tempname": _tempname_builtin,
     "getenv": _getenv_builtin,
     "now": lambda it, a: _scalar_array(
@@ -97028,11 +97450,20 @@ def _ext_index_files(paths):
 
 
 def _ext_fingerprint(paths):
+    # v3: content fingerprint (name, size, crc32).  v2 used
+    # st_mtime_ns, which a wheel install never preserves, so a
+    # shipped lazy cache could never validate and every installed
+    # user's first run paid the full eager load.  crc32 over the
+    # ~74 MB ext tree costs a fraction of a second once per start
+    # and validates anywhere the files land.
     fp = []
     for p in paths:
-        st = os.stat(p)
-        fp.append([os.path.basename(p), st.st_size,
-                   st.st_mtime_ns])
+        crc = 0
+        with open(p, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                crc = zlib.crc32(chunk, crc)
+        fp.append([os.path.basename(p), os.path.getsize(p),
+                   format(crc & 0xFFFFFFFF, "08x")])
     return fp
 
 
@@ -97167,10 +97598,12 @@ def _write_ext_index(paths, chains, side, core_names,
         arity = BUILTIN_ARITY.get(name, (-1, 1))
         names[name] = [enc, arity[0], arity[1]]
     index = {
-        # v2 (step 1106) adds the deferrable hook-only side
-        # modules; a v1 cache is still accepted, with nothing
-        # deferred, until the next record rewrites it as v2
-        "v": 2,
+        # v3 (issue #15): content fingerprint (see
+        # _ext_fingerprint) so the cache shipped in the wheel
+        # validates after install; v1/v2 caches still load when
+        # their fingerprint matches, until the next record
+        # rewrites them as v3
+        "v": 3,
         "fp": _ext_fingerprint(paths),
         "mods": mods,
         "side": [midx[m] for m in side],
@@ -97358,8 +97791,28 @@ def _load_ext_module(mod):
             # (mamfis via ext_fuzz410 before ext_compat413).
             if pos == len(chain) - 1 and \
                     pos > state["installed"][name]:
-                BUILTINS[name] = _single_preserving(name, fn)
-                state["installed"][name] = pos
+                seat = saved.get(name)
+                if seat is not None \
+                        and type(seat) is not _LazyBuiltin:
+                    # a side module direct-seated this name
+                    # over the placeholder during its register
+                    # (the override() pattern, e.g.
+                    # ext_compat525's class/fieldnames/
+                    # simulate wrappers): respect the seat.
+                    # Installing here clobbered it the first
+                    # time the seat's own ORIG placeholder
+                    # loaded this final owner, after which the
+                    # wrapper was unreachable (gjr fieldnames
+                    # leaked its Type marker and simulate fell
+                    # through to another owner).  Skipping the
+                    # install leaves the predecessor placeholder
+                    # in place, so the restore loop below puts
+                    # the seat back.  The seat's ORIG placeholder
+                    # still loads this module for delegation.
+                    state["installed"][name] = pos
+                else:
+                    BUILTINS[name] = _single_preserving(name, fn)
+                    state["installed"][name] = pos
         else:
             # Not in the index (fingerprint said otherwise, so
             # this is defensive): install with its own metadata.
@@ -97449,7 +97902,7 @@ def _init_extensions():
     try:
         with open(index_path, encoding="utf-8") as fh:
             candidate = json.load(fh)
-        if candidate.get("v") in (1, 2) and \
+        if candidate.get("v") in (1, 2, 3) and \
                 candidate.get("fp") == _ext_fingerprint(paths):
             with open(help_path, encoding="utf-8") as fh:
                 help_map = json.load(fh)

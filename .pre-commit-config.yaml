@@ -1,0 +1,7 @@
+# Syntax/undefined-name lint only (see [tool.ruff] in pyproject.toml);
+# style beyond that is the maintainers' by hand, in small witnessed steps.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.0
+    hooks:
+      - id: ruff

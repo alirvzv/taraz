@@ -7,8 +7,9 @@ workflows died at the first call.
 
 Semantics follow the MathWorks contracts:
 - ldl: [L, D, P] with P'*A*P = L*D*L', L unit lower triangular,
-  D block diagonal with 1x1 and 2x2 blocks (Bunch-Kaufman via
-  scipy.linalg.ldl); [L, D, p] = ldl(A, 'vector') gives
+  D block diagonal with 1x1 and 2x2 blocks (own symmetric-
+  pivoting factorisation; scipy's packed ldl output does
+  not unpack cleanly); [L, D, p] = ldl(A, 'vector') gives
   A(p, p) = L*D*L'; a sparse input keeps L, D, P sparse and the
   optional thresh in [0, 0.5] is accepted and validated (the
   factorisation itself is exact); a fourth output is the
@@ -66,6 +67,81 @@ def register(H):
         from scipy import sparse as _sp
         return SparseArray(_sp.csc_matrix(mat))
 
+
+    def _ldl_factor(sym):
+        """LDL with symmetric pivoting on the largest trailing
+        entry (own Bunch-Kaufman style factorisation: scipy's
+        packed ldl output interleaves the pivots taken during
+        elimination and does not unpack to a clean L, D, P
+        triple).  Returns L, D, perm with
+        sym[perm][:, perm] == L @ D @ L' (up to rounding)."""
+        n = sym.shape[0]
+        dtype = sym.dtype
+        W = sym.copy()
+        L = np.eye(n, dtype=dtype)
+        D = np.zeros((n, n), dtype=dtype)
+        perm = list(range(n))
+
+        def swap(i, j, k):
+            if i == j:
+                return
+            perm[i], perm[j] = perm[j], perm[i]
+            W[[i, j], :] = W[[j, i], :]
+            W[:, [i, j]] = W[:, [j, i]]
+            if k > 0:
+                L[[i, j], :k] = L[[j, i], :k]
+
+        k = 0
+        while k < n:
+            sub = W[k:, k:]
+            if sub.size == 0 or float(np.max(np.abs(sub))) == 0.0:
+                break
+            flat = int(np.argmax(np.abs(sub)))
+            ii, jj = divmod(flat, sub.shape[1])
+            i, j = k + int(ii), k + int(jj)
+            if i > j:
+                i, j = j, i
+            if i != j:
+                # candidate 2x2 pivot; fall back to the largest
+                # diagonal pivot if that block is singular
+                det = W[i, i] * W[j, j] - W[i, j] * W[j, i]
+                bscale = float(np.max(np.abs(W[k:, k:])))
+                if abs(det) <= 1e-14 * bscale * bscale:
+                    i = j = k + int(np.argmax(
+                        np.abs(np.diag(W[k:, k:]))))
+            if i == j:
+                swap(k, i, k)
+                d = W[k, k]
+                D[k, k] = d
+                if k + 1 < n and d != 0:
+                    u = W[k + 1:, k] / d
+                    L[k + 1:, k] = u
+                    W[k + 1:, k + 1:] -= d * np.outer(u, u.conj())
+                    W[k + 1:, k] = 0
+                    W[k, k + 1:] = 0
+                    W[k + 1:, k + 1:] = 0.5 * (
+                        W[k + 1:, k + 1:]
+                        + W[k + 1:, k + 1:].conj().T)
+                k += 1
+            else:
+                swap(k, i, k)
+                swap(k + 1, j, k)
+                B = W[k:k + 2, k:k + 2].copy()
+                D[k:k + 2, k:k + 2] = B
+                if k + 2 < n:
+                    below = W[k + 2:, k:k + 2]
+                    # multipliers X with X @ B = below
+                    X = np.linalg.solve(B.T, below.T).T
+                    L[k + 2:, k:k + 2] = X
+                    W[k + 2:, k + 2:] -= X @ B @ X.conj().T
+                    W[k + 2:, k:k + 2] = 0
+                    W[k:k + 2, k + 2:] = 0
+                    W[k + 2:, k + 2:] = 0.5 * (
+                        W[k + 2:, k + 2:]
+                        + W[k + 2:, k + 2:].conj().T)
+                k += 2
+        return L, D, np.array(perm)
+
     # ---------------- ldl ----------------
     def ldl_fn(it, a):
         if not 1 <= len(a) <= 3:
@@ -75,14 +151,19 @@ def register(H):
         from scipy import linalg
         sparse_in = is_sparse(a[0])
         A = square("ldl", a[0])
-        vector = False
+        vector = upper = False
         for extra in a[1:]:
             text = H["text_of"](extra)
             if text is not None:
-                if text.strip().lower() != "vector":
+                word = text.strip().lower()
+                if word == "vector":
+                    vector = True
+                elif word == "upper":
+                    upper = True
+                else:
                     raise EvalError(
-                        "ldl: گزینهٔ رشته‌ای فقط 'vector' است")
-                vector = True
+                        "ldl: گزینهٔ رشته‌ای فقط 'vector' یا "
+                        "'upper' است")
             else:
                 thresh = float(H["scalar"](extra))
                 if not 0.0 <= thresh <= 0.5:
@@ -95,12 +176,10 @@ def register(H):
             raise EvalError(
                 "ldl: A باید متقارن (هرمیتی) باشد")
         sym = 0.5 * (A + A.conj().T)
-        try:
-            lu, d, perm = linalg.ldl(sym)
-        except Exception as exc:
-            raise EvalError(f"ldl: تجزیه همگرا نشد ({exc})") from None
+        L, d, perm = _ldl_factor(sym)
+        if upper:
+            L = L.conj().T
         n = A.shape[0]
-        L = np.tril(lu, -1) + np.eye(n, dtype=lu.dtype)
         # scipy: A[perm, perm] = L D L'; MATLAB: P'*A*P = L*D*L'
         # with P = I(:, p), p = perm + 1
         if vector:
@@ -116,9 +195,19 @@ def register(H):
 
     # ---------------- condest ----------------
     def condest_fn(it, a):
-        if len(a) != 1:
+        if not 1 <= len(a) <= 2:
             raise EvalError(
-                "condest یک ورودی می‌خواهد: [c, v] = condest(A)")
+                "condest یک یا دو ورودی می‌خواهد: "
+                "[c, v] = condest(A) یا condest(A, t)")
+        maxiter = 10
+        if len(a) == 2:
+            # documented iteration cap t; it caps the
+            # Hager-Higham iterations (converged estimates
+            # are unchanged)
+            t = float(H["scalar"](a[1]))
+            if not t >= 1 or t != int(t):
+                raise EvalError("condest: t شمار تکرار مثبت است")
+            maxiter = int(t)
         A = square("condest", a[0])
         n = A.shape[0]
         norm_a = float(np.max(np.sum(np.abs(A), axis=0)))
@@ -133,7 +222,7 @@ def register(H):
         est = 0.0
         y = None
         seen = set()
-        for _ in range(10):
+        for _ in range(maxiter):
             try:
                 y = solve(x)
             except Exception:
@@ -377,17 +466,20 @@ def register(H):
     cat = "جبر خطی"
     return {
         "ldl": (ldl_fn,
-                "[L, D, P] = ldl(A)  یا  [L, D, p] = ldl(A, 'vector')\n"
+                "[L, D, P] = ldl(A)  یا  [L, D, p] = ldl(A, 'vector')  یا  "
+                "[U, D, P] = ldl(A, 'upper')\n"
                 "تجزیهٔ LDL ماتریس متقارن (هرمیتی)، حتی نامعین که chol "
                 "بر آن می‌شکند: P'*A*P = L*D*L' با L مثلثی پایینِ قطر "
                 "یک و D بلوک‌قطری با بلوک‌های 1×1 و 2×2؛ صورت 'vector' "
-                "A(p,p) = L*D*L' می‌دهد. ورودی sparse خروجی sparse "
+                "A(p,p) = L*D*L' می‌دهد؛ صورت 'upper' عامل بالایی U = L' "
+                "است. ورودی sparse خروجی sparse "
                 "می‌دهد و thresh میان 0 و 0.5 پذیرفته می‌شود؛ خروجی "
                 "چهارم ماتریس مقیاس S = I است.\n"
                 "مثال: [L, D, P] = ldl([0 1; 1 0]);",
                 (-1, 4), cat),
         "condest": (condest_fn,
-                    "c = condest(A)  یا  [c, v] = condest(A)\n"
+                    "c = condest(A)  یا  [c, v] = condest(A)  یا  "
+                    "c = condest(A, t)\n"
                     "برآورد عدد وضعیت 1-نرم با روش Hager-Higham (کران "
                     "پایین cond(A,1))، بی‌ساختن وارون؛ v بردار پوچ "
                     "تقریبی با ||v||_1 = 1 و ||A*v||_1 نزدیک "
