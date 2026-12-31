@@ -21,7 +21,7 @@ pub enum Expr {
     Transpose(Box<Expr>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub enum IndexArg {
     Expr(Expr),
     /// `:`

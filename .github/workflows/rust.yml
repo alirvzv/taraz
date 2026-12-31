@@ -24,7 +24,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build (debug + release)
         run: |
-          echo "::error::MARKER rust build step started"
           # Surface compiler errors as step annotations too: the
           # sandbox this branch is developed in cannot download
           # job logs, but can read check-run annotations via the API.
