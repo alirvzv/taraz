@@ -946,7 +946,10 @@ impl<'a> Ctx<'a> {
             Value::Matrix(m) => {
                 if args.len() == 1 {
                     if matches!(args[0], IndexArg::All) {
-                        return Ok(Value::Matrix(m));
+                        // A(:) reshapes to a column vector (MATLAB);
+                        // column-major data order is unchanged.
+                        let n = m.numel();
+                        return Ok(Value::Matrix(Matrix::new(n, 1, m.data)));
                     }
                     let sel = self.resolve_sel(&args[0], m.numel())?;
                     if sel.scalar {
