@@ -77,7 +77,7 @@ jobs:
           python-version: "3.12"
       - name: Build the wheel (with the shipped lazy cache)
         run: |
-          python -m pip install --upgrade pip build
+          python -m pip install --upgrade pip build numpy scipy
           python -c "import mr; print(len(mr.BUILTINS), 'builtins')"
           python -m build --wheel --outdir dist
       - name: Install into a clean venv and smoke-test
