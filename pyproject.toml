@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taraz-ie"  # "taraz" on PyPI belongs to an unrelated accounting engine (checked 2026-12-22); console script stays `taraz`
-version = "2.0.0-alpha.3"
-description = "Free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox — 7,439 builtins"
+dynamic = ["version"]
+description = "Free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox — 7,436 builtins"
 readme = "README-public.md"
 authors = [{name = "Alireza Bozorgi"}]  # Gholam: PyPI author surface, step 1392 audit
 requires-python = ">=3.10"
@@ -29,3 +29,16 @@ taraz = "taraz_cli:console_main"
 
 # py-modules/packages live in setup.py: the ext/<family>/ toolbox
 # modules ship as the taraz_ext package beside mr.py (Plan-2 step 12).
+
+[tool.setuptools.dynamic]
+version = {attr = "taraz_version.VERSION"}
+
+# Lint gate (CI + pre-commit): syntax errors and undefined names
+# only.  Full style rules would flag the whole generated ext tree;
+# tighten deliberately, family by family, never in bulk.
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]

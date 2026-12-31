@@ -498,11 +498,15 @@ def register(H):
             "rician": DEFS["rice"] + (False,),
             "t": (1, lambda p: st.t(p[0]), lambda p: p[0] > 0, False),
             "tlocationscale": DEFS["tlocationscale"] + (False,),
+            # غلام (گام ۱۴۶۷): ترتیب مستند پارامترها a و b و c
+            # است (حد پایین، قله، حد بالا)؛ پیش از این b و c
+            # جابه‌جا خوانده می‌شدند و pdf('Triangular',1,0,2,3)
+            # به جای 1/3 مقدار NaN می‌داد.
             "triangular": (3, lambda p: st.triang(
-                (p[2] - p[0]) / (p[1] - p[0]), loc=p[0],
-                scale=p[1] - p[0]),
-                lambda p: (p[1] > p[0]) & (p[2] >= p[0])
-                & (p[2] <= p[1]), False),
+                (p[1] - p[0]) / (p[2] - p[0]), loc=p[0],
+                scale=p[2] - p[0]),
+                lambda p: (p[2] > p[0]) & (p[1] >= p[0])
+                & (p[1] <= p[2]), False),
             "uniform": (2, lambda p: st.uniform(p[0], p[1] - p[0]),
                         lambda p: p[1] > p[0], False),
             "weibull": (2, lambda p: st.weibull_min(p[1], scale=p[0]),

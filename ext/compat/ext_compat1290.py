@@ -18,11 +18,10 @@ which a returned override from here could never replace
   rejected 'doublenan'/'singlenan'). Documented initial values:
   double/single 0, doublenan/singlenan NaN, duration 0 seconds,
   string <missing>, categorical <undefined>, datetime NaT.
-- D04 time bins: groupsummary/groupcounts with a time-unit
-  groupbins argument ('day', 'hour', 'minute', ...) on a
-  datetime/duration grouping variable or a timetable's row
-  times, intercepted at call_named; bins are bin-start values,
-  groups sorted, missing excluded unless IncludeMissingGroups.
+- D04 time bins: originally intercepted here at call_named;
+  since step 1468 the time-bin semantics live in
+  ext_compat189 (groupsummary) and ext_compat241
+  (groupcounts) and this module no longer intercepts them.
 - D05 metadata: addprop/rmprop (new names) and T.Properties
   read intercepted at eval_child so the struct carries
   CustomProperties, VariableTypes and VariableContinuity and
@@ -39,13 +38,8 @@ addprop/rmprop and reading Properties.CustomProperties work.
 """
 import math
 import re
-from datetime import datetime as _dt
 
 _IDENT = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-_TIME_UNITS = ("second", "minute", "hour", "day", "week",
-               "month", "quarter", "year")
-_FIXED_DAYS = {"second": 1.0 / 86400.0, "minute": 1.0 / 1440.0,
-               "hour": 1.0 / 24.0, "day": 1.0, "week": 7.0}
 
 
 def register(H):
@@ -366,307 +360,11 @@ def register(H):
                     out.user_data = _mr._copy_value(val)
         return out
 
-    # ------------------------------------------ D04 time bins
-    def bin_serial(x, unit, is_datetime):
-        """Bin-start serial (days) for one datetime/duration
-        value; NaN stays NaN."""
-        if x != x:
-            return float("nan")
-        if unit in _FIXED_DAYS and unit != "week":
-            scale = 1.0 / _FIXED_DAYS[unit]
-            return math.floor(x * scale + 1e-9) / scale
-        if unit == "week":
-            if is_datetime:
-                # weeks start on Sunday (groupbins 'week')
-                when = _mr._from_datenum(math.floor(x))
-                offset = (when.weekday() + 1) % 7
-                return math.floor(x) - offset
-            return math.floor(x / 7.0) * 7.0
-        if not is_datetime:
-            err("groupsummary",
-                f"دسته‌بندی duration با '{unit}' پشتیبانی "
-                "نمی‌شود؛ 'second' تا 'week' هست")
-        when = _mr._from_datenum(x)
-        if unit == "month":
-            start = _dt(when.year, when.month, 1)
-        elif unit == "quarter":
-            start = _dt(when.year,
-                        3 * ((when.month - 1) // 3) + 1, 1)
-        else:  # year
-            start = _dt(when.year, 1, 1)
-        return _mr._datenum_of(start)
-
-    def group_keys(t, var, unit):
-        """(key list, output column builder) for one grouping
-        variable, binned when unit is a time unit."""
-        if t.is_timetable and var == _mr._table_dimension_names(t)[0]:
-            col = t.rowtimes
-            is_dt = isinstance(col, DateTimeArray)
-            keys = [bin_serial(float(row[0]), unit, is_dt)
-                    for row in col.data]
-            return keys, col
-        if var not in t.names:
-            err("groupsummary",
-                f"متغیر گروه‌بندی {var!r} در جدول نیست")
-        col = t.cols[t.names.index(var)]
-        if unit is not None:
-            if not isinstance(col, (DateTimeArray,
-                                    DurationArray)):
-                err("groupsummary",
-                    f"دسته‌بندی زمانی '{unit}' متغیر datetime "
-                    "یا duration می‌خواهد")
-            is_dt = isinstance(col, DateTimeArray)
-            keys = [bin_serial(float(row[0]), unit, is_dt)
-                    for row in col.data]
-            return keys, col
-        if type(col) is np.ndarray:
-            return [float(x) for x in col.ravel()], col
-        if isinstance(col, (DateTimeArray, DurationArray)):
-            return [float(row[0]) for row in col.data], col
-        if isinstance(col, (StringArray, CategoricalArray)):
-            return [row[0] for row in col.data], col
-        if isinstance(col, CellArray):
-            return [text_of(row[0]) for row in col.data], col
-        err("groupsummary",
-            f"متغیر گروه‌بندی {var!r} گروه‌پذیر نیست")
-
-    def key_column(template, keys):
-        if isinstance(template, DateTimeArray):
-            return DateTimeArray([[k] for k in keys],
-                                 template.fmt)
-        if isinstance(template, DurationArray):
-            return DurationArray([[k] for k in keys],
-                                 template.unit)
-        if isinstance(template, StringArray):
-            return StringArray([[k] for k in keys])
-        if isinstance(template, CategoricalArray):
-            return CategoricalArray(
-                [[k] for k in keys], template.cats,
-                template.ordinal)
-        if isinstance(template, CellArray):
-            return CellArray([[k] for k in keys])
-        return np.array([[float(k)] for k in keys])
-
-    _METHODS = ("mean", "sum", "min", "max", "median", "std",
-                "var", "range", "mode", "nummissing", "nnz",
-                "numunique")
-
-    def aggregate(method, values):
-        """values: list of floats, NaN = missing (omitted except
-        nummissing)."""
-        present = [v for v in values if v == v]
-        if method == "nummissing":
-            return float(len(values) - len(present))
-        if method == "nnz":
-            return float(sum(1 for v in present if v != 0))
-        if method == "numunique":
-            return float(len(set(present)))
-        if not present:
-            return float("nan")
-        a = np.array(present, dtype=float)
-        if method == "mean":
-            return float(a.mean())
-        if method == "sum":
-            return float(a.sum())
-        if method == "min":
-            return float(a.min())
-        if method == "max":
-            return float(a.max())
-        if method == "median":
-            return float(np.median(a))
-        if method == "std":
-            return float(a.std(ddof=1)) if len(a) > 1 else 0.0
-        if method == "var":
-            return float(a.var(ddof=1)) if len(a) > 1 else 0.0
-        if method == "range":
-            return float(a.max() - a.min())
-        if method == "mode":
-            vals, counts = np.unique(a, return_counts=True)
-            return float(vals[int(np.argmax(counts))])
-        err("groupsummary", f"روش {method!r} شناخته نیست")
-
-    def data_values(t, var):
-        if var not in t.names:
-            err("groupsummary", f"متغیر داده {var!r} در جدول نیست")
-        col = t.cols[t.names.index(var)]
-        if type(col) is np.ndarray:
-            if col.shape[1] != 1:
-                err("groupsummary",
-                    f"متغیر دادهٔ چندستونی {var!r} در دسته‌بندی "
-                    "زمانی پشتیبانی نمی‌شود")
-            return [float(x) for x in col.ravel()], col
-        if isinstance(col, (DateTimeArray, DurationArray)):
-            return [float(row[0]) for row in col.data], col
-        err("groupsummary",
-            f"متغیر داده {var!r} عددی نیست")
-
-    def name_list_arg(name, v, what):
-        text = text_of(v)
-        if text is not None:
-            return [text]
-        items = text_items(v)
-        if items is not None and all(x is not None
-                                     for x in items[1]):
-            return list(items[1])
-        err(name, f"{what} نام یا سلول نام‌هاست")
-
-    def time_bin_call(name, args):
-        """groupsummary/groupcounts with time-unit groupbins,
-        or None when this is not that form (delegate)."""
-        if len(args) < 3 or not isinstance(args[0], TableArray):
-            return None
-        t = args[0]
-        try:
-            groupvars = name_list_arg(name, args[1], "groupvars")
-        except EvalError:
-            return None
-        bins_raw = args[2]
-        bin_text = text_of(bins_raw)
-        if bin_text is not None:
-            bins = [bin_text.strip().lower()] * len(groupvars)
-        else:
-            items = text_items(bins_raw)
-            if items is None or len(items[1]) != len(groupvars):
-                return None
-            bins = [x.strip().lower() if x else None
-                    for x in items[1]]
-        if not any(b in _TIME_UNITS for b in bins):
-            return None
-        if any(b is not None and b not in _TIME_UNITS
-               for b in bins):
-            return None
-        rest = list(args[3:])
-        methods, datavars = [], []
-        if name == "groupsummary":
-            if not rest:
-                err(name, "روش تجمیع لازم است: "
-                          "groupsummary(T,groupvars,groupbins,"
-                          "method,datavars)")
-            methods = [m.strip().lower() for m in
-                       name_list_arg(name, rest[0], "method")]
-            rest = rest[1:]
-            for m in methods:
-                if m not in _METHODS:
-                    err(name, f"روش {m!r} شناخته نیست")
-            if rest and not (
-                    text_of(rest[0]) is not None
-                    and text_of(rest[0]).strip().lower() in (
-                        "includemissinggroups",
-                        "includeemptygroups")):
-                datavars = name_list_arg(name, rest[0], "datavars")
-                rest = rest[1:]
-            if not datavars:
-                datavars = [v for v in t.names
-                            if v not in groupvars]
-        opts = parse_pairs(name, rest, {
-            "includemissinggroups": "IncludeMissingGroups",
-            "includeemptygroups": "IncludeEmptyGroups"})
-        if opts is None:
-            err(name, "گزینهٔ ناشناخته در دسته‌بندی زمانی؛ "
-                      "IncludeMissingGroups و "
-                      "IncludeEmptyGroups هست")
-        include_missing = False
-        include_empty = False
-        for key in ("IncludeMissingGroups",
-                    "IncludeEmptyGroups"):
-            if key in opts:
-                v = opts[key]
-                if type(v) is not np.ndarray or v.size != 1:
-                    err(name, f"{key} منطقی اسکالر است")
-                if key == "IncludeMissingGroups":
-                    include_missing = bool(v.ravel()[0])
-                else:
-                    include_empty = bool(v.ravel()[0])
-        per_var = [group_keys(t, var, unit)
-                   for var, unit in zip(groupvars, bins)]
-        keys_by_var = [keys for keys, _tpl in per_var]
-        templates = [tpl for _keys, tpl in per_var]
-
-        def is_missing(k):
-            return k is None or (isinstance(k, float)
-                                 and k != k)
-
-        rows = {}
-        order = []
-        for i in range(t.height):
-            key = tuple(keys[i] for keys in keys_by_var)
-            if any(is_missing(k) for k in key) \
-                    and not include_missing:
-                continue
-            # NaN keys hash unequal to themselves; normalise
-            key = tuple(None if is_missing(k) else k
-                        for k in key)
-            if key not in rows:
-                rows[key] = []
-                order.append(key)
-            rows[key].append(i)
-        if include_empty and len(groupvars) == 1 \
-                and bins[0] in _FIXED_DAYS:
-            present = [k[0] for k in order if k[0] is not None]
-            if present:
-                step = _FIXED_DAYS[bins[0]]
-                lo, hi = min(present), max(present)
-                k = lo
-                while k <= hi + step * 0.5:
-                    if (k,) not in rows:
-                        rows[(k,)] = []
-                        order.append((k,))
-                    k = round(k + step, 12)
-        order.sort(key=lambda key: tuple(
-            (1, 0.0) if k is None else
-            (0, k) if isinstance(k, (int, float)) else (0, str(k))
-            for k in key))
-        out_names, out_cols = [], []
-        single_time = len(groupvars) == 1 and t.is_timetable \
-            and groupvars[0] == _mr._table_dimension_names(t)[0]
-        for j, var in enumerate(groupvars):
-            if single_time:
-                continue
-            out_names.append(var)
-            out_cols.append(key_column(
-                templates[j],
-                [float("nan") if key[j] is None else key[j]
-                 if isinstance(templates[j],
-                               (DateTimeArray, DurationArray))
-                 else key[j] for key in order]))
-        counts = [float(len(rows[key])) for key in order]
-        out_names.append("GroupCount")
-        out_cols.append(np.array([[c] for c in counts]))
-        if name == "groupcounts":
-            total = float(t.height) or 1.0
-            out_names.append("Percent")
-            out_cols.append(np.array(
-                [[100.0 * c / total] for c in counts]))
-        else:
-            for method in methods:
-                for var in datavars:
-                    values, template = data_values(t, var)
-                    agg = [aggregate(
-                        method, [values[i] for i in rows[key]])
-                        for key in order]
-                    out_names.append(f"{method}_{var}")
-                    if isinstance(template, DurationArray) \
-                            and method in ("mean", "sum", "min",
-                                           "max", "median",
-                                           "range"):
-                        out_cols.append(DurationArray(
-                            [[v] for v in agg], template.unit))
-                    elif isinstance(template, DateTimeArray) \
-                            and method in ("mean", "min", "max",
-                                           "median"):
-                        out_cols.append(DateTimeArray(
-                            [[v] for v in agg], template.fmt))
-                    else:
-                        out_cols.append(
-                            np.array([[v] for v in agg]))
-        if single_time:
-            rowtimes = key_column(
-                templates[0],
-                [float("nan") if key[0] is None else key[0]
-                 for key in order])
-            return TableArray(out_names, out_cols, None,
-                              rowtimes, t.time_name)
-        return TableArray(out_names, out_cols)
+    # غلام (گام ۱۴۶۸): اینترسپت D04 این‌جا حذف شد؛
+    # بازه‌بندی زمانی groupsummary/groupcounts حالا در
+    # خود ext_compat189 و ext_compat241 است (نام ستون
+    # <unit>_<var>، IncludeMissingGroups پیش‌فرض true،
+    # خروجی جدولی تایم‌تیبل) و دو مسیر واگرا نمی‌مانند
 
     # ------------------------------------------ patches
     if not getattr(_mr, "_compat1290_installed", False):
@@ -719,20 +417,6 @@ def register(H):
 
         Interp.eval_call = eval_call
 
-        _orig_call_named = Interp.call_named
-
-        def call_named(self, name, args, requested=1):
-            if name in ("groupsummary", "groupcounts") \
-                    and name not in self.functions \
-                    and name not in self.classes \
-                    and self._find_nested(name) is None \
-                    and self._find_plain_cached(name) is None:
-                out = time_bin_call(name, args)
-                if out is not None:
-                    return out
-            return _orig_call_named(self, name, args, requested)
-
-        Interp.call_named = call_named
 
     cat = "جدول"
     return {

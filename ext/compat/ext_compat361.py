@@ -1596,29 +1596,308 @@ def register(H):
             keys.append(tuple(parts))
         return keys
 
+    # غلام (گام ۱۴۶۶، X30/X31): groupbins جدولی و گزینندهٔ
+    # دستگیرهٔ تابع؛ منطق بازه همان صورت آرایه‌ای گام ۲۴۱/۱۴۶۴
+    # است و متغیر بازهٔ واحد وقت با نام <unit>_<var> افزوده
+    # می‌شود (مثال سند: dayname_timeStamps)
+    GT_TIME_UNITS = ("second", "minute", "hour", "day", "week",
+                     "month", "quarter", "year", "decade",
+                     "century", "secondofminute", "minuteofhour",
+                     "hourofday", "dayofweek", "dayname",
+                     "dayofmonth", "dayofyear", "weekofmonth",
+                     "weekofyear", "monthname", "monthofyear",
+                     "quarterofyear")
+    _GT_FIXED_DAYS = {"second": 1.0 / 86400,
+                      "minute": 1.0 / 1440, "hour": 1.0 / 24,
+                      "day": 1.0, "week": 7.0}
+    _GT_DAY_NAMES = ("Sunday", "Monday", "Tuesday",
+                     "Wednesday", "Thursday", "Friday",
+                     "Saturday")
+    _GT_MONTH_NAMES = ("January", "February", "March", "April",
+                       "May", "June", "July", "August",
+                       "September", "October", "November",
+                       "December")
+
+    def gt_resolve_vars(it, t, spec, what):
+        # غلام (X31): دستگیره روی هر متغیر جدول ارزیابی می‌شود
+        if type(spec).__name__ == "FunctionHandle":
+            out = []
+            for j in range(t.width):
+                got = it.call_handle(spec, [t.cols[j]], 1)
+                if type(got) is np.ndarray and got.size == 1:
+                    keep = bool(got.ravel()[0])
+                elif isinstance(got, bool):
+                    keep = got
+                else:
+                    err("grouptransform",
+                        f"{what} دستگیره‌ای مقدار منطقی اسکالر "
+                        "برمی‌گرداند")
+                if keep:
+                    out.append(j)
+            return out
+        return var_spec("grouptransform", t, spec, what)
+
+    def gt_time_bin_key(x, unit, is_datetime):
+        if unit in _GT_FIXED_DAYS and unit != "week":
+            scale = 1.0 / _GT_FIXED_DAYS[unit]
+            return math.floor(x * scale + 1e-9) / scale
+        if unit == "week":
+            # غلام (گام ۱۴۶۸): سند week را فقط datetime
+            # می‌دهد و year را برای هر دو؛ مثل ۱۸۹/۲۴۱
+            if not is_datetime:
+                err("grouptransform",
+                    "دسته‌بندی duration با 'week' در سند "
+                    "نیست؛ 'second' تا 'day' و 'year' هست")
+            when = _mr._from_datenum(math.floor(x))
+            return math.floor(x) - (when.weekday() + 1) % 7
+        if unit == "year" and not is_datetime:
+            width = 365.2425        # years(1) in days
+            return math.floor(x / width + 1e-9) * width
+        if not is_datetime:
+            err("grouptransform",
+                f"دسته‌بندی duration با '{unit}' در سند "
+                "نیست؛ 'second' تا 'day' و 'year' هست")
+        when = _mr._from_datenum(x)
+        if unit in ("month", "quarter", "year", "decade",
+                    "century"):
+            import datetime as _dtmod
+            if unit == "month":
+                start = _dtmod.datetime(when.year, when.month, 1)
+            elif unit == "quarter":
+                start = _dtmod.datetime(
+                    when.year, 3 * ((when.month - 1) // 3) + 1, 1)
+            elif unit == "year":
+                start = _dtmod.datetime(when.year, 1, 1)
+            elif unit == "decade":
+                start = _dtmod.datetime(
+                    when.year - when.year % 10, 1, 1)
+            else:
+                start = _dtmod.datetime(
+                    when.year - when.year % 100, 1, 1)
+            return _mr._datenum_of(start)
+        if unit == "secondofminute":
+            return when.second
+        if unit == "minuteofhour":
+            return when.minute
+        if unit == "hourofday":
+            return when.hour
+        if unit == "dayofweek":
+            return (when.weekday() + 1) % 7 + 1
+        if unit == "dayname":
+            return _GT_DAY_NAMES[(when.weekday() + 1) % 7]
+        if unit == "dayofmonth":
+            return when.day
+        if unit == "dayofyear":
+            return when.timetuple().tm_yday
+        if unit == "weekofmonth":
+            return (when.day - 1) // 7 + 1
+        if unit == "weekofyear":
+            return int(when.strftime("%U")) + 1
+        if unit == "monthname":
+            return _GT_MONTH_NAMES[when.month - 1]
+        if unit == "monthofyear":
+            return when.month
+        if unit == "quarterofyear":
+            return (when.month - 1) // 3 + 1
+        err("grouptransform",
+            f"groupbins زمانی '{unit}' شناخته نیست")
+
+    def gt_edge_keys(vals, edges, incl):
+        keys = []
+        for v in vals:
+            idx = None
+            if v is not None and not math.isnan(v):
+                if incl == "left":
+                    if edges[0] <= v < edges[-1]:
+                        idx = int(np.searchsorted(
+                            edges, v, side="right")) - 1
+                    elif v == edges[-1]:
+                        idx = len(edges) - 2
+                else:
+                    if edges[0] < v <= edges[-1]:
+                        idx = int(np.searchsorted(
+                            edges, v, side="left")) - 1
+                    elif v == edges[0]:
+                        idx = 0
+            keys.append(("missing",) if idx is None
+                        else ("bin", idx))
+        return keys
+
+    def gt_bin_keys(t, j, bins, incl):
+        """(keys, bin_name, bin_col) for one grouping variable;
+        bin_name/bin_col only for time-unit schemes, whose bin
+        variable the reference appends to the output table."""
+        col = t.cols[j]
+        text = text_of(bins)
+        if text is not None:
+            unit = text.strip().lower()
+            if unit == "none":
+                return [k[0] for k in group_keys_of(t, [j])], \
+                    None, None
+            if unit not in GT_TIME_UNITS:
+                err("grouptransform",
+                    "groupbins یکی از 'none'، واحد وقت، لبه‌ها، "
+                    "شمار بازه یا پهنای زمانی است")
+            if not isinstance(col, (DateTimeArray,
+                                    DurationArray)):
+                err("grouptransform",
+                    "groupbins زمانی (واحد وقت) فقط بر متغیر "
+                    "گروه‌بندی datetime/duration می‌نشیند")
+            is_dt = isinstance(col, DateTimeArray)
+            raw = [float(col.data[i][0])
+                   for i in range(t.height)]
+            vals = [None if math.isnan(x) else
+                    gt_time_bin_key(x, unit, is_dt) for x in raw]
+            keys = [("missing",) if v is None else ("bin", v)
+                    for v in vals]
+            if any(isinstance(v, str) for v in vals):
+                order = _GT_DAY_NAMES if unit == "dayname" \
+                    else _GT_MONTH_NAMES
+                cats = [c for c in order if c in vals]
+                bin_col = CategoricalArray(
+                    [[v] for v in vals], cats, False)
+            elif vals and all(isinstance(v, int) for v in vals
+                              if v is not None):
+                bin_col = np.array(
+                    [[np.nan if v is None else float(v)]
+                     for v in vals], dtype=float)
+            else:
+                bin_col = col._spawn(
+                    [[np.nan if v is None else v]
+                     for v in vals])
+            return keys, f"{unit}_{t.names[j]}", bin_col
+        if isinstance(bins, _mr.CalendarDurationArray):
+            if bins.size != 1 or not isinstance(
+                    col, DateTimeArray):
+                err("grouptransform",
+                    "پهنای calendarDuration اسکالر فقط بر متغیر "
+                    "datetime می‌نشیند")
+            months, days, secs = bins.data[0][0]
+            raw = [float(col.data[i][0])
+                   for i in range(t.height)]
+            if months and not days and not secs:
+                if months < 0:
+                    err("grouptransform",
+                        "پهنای groupbins مثبت است")
+                vals = []
+                for x in raw:
+                    if math.isnan(x):
+                        vals.append(None)
+                        continue
+                    when = _mr._from_datenum(x)
+                    total = when.year * 12 + when.month - 1
+                    total -= total % months
+                    year, month = divmod(total, 12)
+                    import datetime as _dtmod
+                    vals.append(_mr._datenum_of(_dtmod.datetime(
+                        year, month + 1, 1)))
+            elif not months and (days or secs):
+                width = days + secs / 86400.0
+                if not width > 0:
+                    err("grouptransform",
+                        "پهنای groupbins مثبت است")
+                vals = [None if math.isnan(x) else
+                        math.floor(x / width + 1e-9) * width
+                        for x in raw]
+            else:
+                err("grouptransform",
+                    "پهنای calendarDuration آمیخته پشتیبانی "
+                    "نمی‌شود؛ ماه خالص یا روز/ثانیهٔ خالص بده")
+            return [("missing",) if v is None else ("bin", v)
+                    for v in vals], None, None
+        if isinstance(bins, (DateTimeArray, DurationArray)):
+            if not isinstance(col, (DateTimeArray,
+                                    DurationArray)):
+                err("grouptransform",
+                    "groupbins زمانی فقط بر متغیر گروه‌بندی "
+                    "datetime/duration می‌نشیند")
+            raw = [float(col.data[i][0])
+                   for i in range(t.height)]
+            edges = [float(row[0]) for row in bins.data]
+            if isinstance(bins, DurationArray) \
+                    and len(edges) == 1:
+                width = edges[0]
+                if not width > 0:
+                    err("grouptransform",
+                        "پهنای groupbins مثبت است")
+                vals = [None if math.isnan(x) else
+                        math.floor(x / width + 1e-9) * width
+                        for x in raw]
+                return [("missing",) if v is None
+                        else ("bin", v) for v in vals], \
+                    None, None
+            if len(edges) < 2 or any(
+                    math.isnan(e) for e in edges) or any(
+                    edges[k + 1] <= edges[k]
+                    for k in range(len(edges) - 1)):
+                err("grouptransform",
+                    "لبه‌های groupbins صعودیِ اکید و دست‌کم "
+                    "دو تایند")
+            return gt_edge_keys(raw, edges, incl), None, None
+        if type(bins) is np.ndarray and \
+                bins.dtype.kind in "biuf" and bins.size >= 1:
+            if type(col) is not np.ndarray or \
+                    col.dtype == bool or col.shape[1] != 1:
+                err("grouptransform",
+                    "groupbins عددی فقط بر متغیر گروه‌بندی "
+                    "عددی یک‌ستونی می‌نشیند")
+            raw = [float(col[i, 0]) for i in range(t.height)]
+            a = bins.astype(float)
+            if a.size == 1:
+                nb = float(a.ravel()[0])
+                if not np.isfinite(nb) or nb < 1 \
+                        or nb != int(nb):
+                    err("grouptransform",
+                        "شمار بازه‌های groupbins عدد صحیح "
+                        "مثبت است")
+                finite = [x for x in raw if math.isfinite(x)]
+                if not finite:
+                    err("grouptransform",
+                        "متغیر گروه‌بندی مقدار متناهی ندارد")
+                lo, hi = min(finite), max(finite)
+                edges = np.linspace(lo - 0.5, hi + 0.5,
+                                    int(nb) + 1) if lo == hi \
+                    else np.linspace(lo, hi, int(nb) + 1)
+            else:
+                edges = a.ravel()
+                if edges.size < 2 or np.isnan(edges).any() \
+                        or not bool(np.all(np.diff(edges) > 0)):
+                    err("grouptransform",
+                        "لبه‌های groupbins صعودیِ اکید و "
+                        "دست‌کم دو تایند")
+            return gt_edge_keys(raw, list(edges), incl), \
+                None, None
+        err("grouptransform",
+            "groupbins یکی از 'none'، واحد وقت، لبه‌ها، شمار "
+            "بازه یا پهنای زمانی است")
+
     def grouptransform_table(it, a):
         t = a[0]
         if len(a) < 3:
             err("grouptransform",
                 "G = grouptransform(T,groupvars,method"
                 "[,datavars])")
-        gidx = var_spec("grouptransform", t, a[1], "groupvars")
+        gidx = gt_resolve_vars(it, t, a[1], "groupvars")
         rest = list(a[2:])
+        bins = None
+        head = rest[0]
+        head_text = text_of(head)
+        if type(head).__name__ != "FunctionHandle" and not (
+                head_text is not None
+                and head_text.strip().lower() in GROUP_METHODS):
+            # غلام (X30): صورت groupbins جدولی؛ method پس از
+            # طرح بازه‌بندی می‌آید
+            if len(rest) < 2:
+                err("grouptransform",
+                    "method لازم است: grouptransform(T, "
+                    "groupvars, groupbins, method)")
+            bins = rest.pop(0)
         method = rest.pop(0)
         mtext = text_of(method)
         is_handle = type(method).__name__ == "FunctionHandle"
         if not is_handle and (mtext is None
                               or mtext.strip().lower()
                               not in GROUP_METHODS):
-            # groupbins form: grouptransform(T,groupvars,
-            # groupbins,method,...) -- named remainder
-            if rest and (text_of(rest[0]) or "").strip().lower() \
-                    in GROUP_METHODS or \
-                    (rest and type(rest[0]).__name__
-                     == "FunctionHandle"):
-                err("grouptransform",
-                    "صورت groupbins جدولی پشتیبانی نمی‌شود؛ "
-                    "نخست با discretize ستون گروه بساز")
             err("grouptransform",
                 "method یکی از 'zscore' و 'norm' و 'meancenter' "
                 "و 'rescale' و 'meanfill' و 'linearfill' یا "
@@ -1627,22 +1906,38 @@ def register(H):
         method_name = mtext.strip().lower() if mtext else None
         didx = None
         replace = True
+        incl = "left"
         while rest:
             key = text_of(rest[0])
             if key is not None and key.strip().lower() \
-                    == "replacevalues":
+                    in ("replacevalues", "includededge"):
                 if len(rest) < 2:
                     err("grouptransform",
-                        "'ReplaceValues' مقدار می‌خواهد")
-                flag = rest[1]
-                if type(flag) is not np.ndarray or flag.size != 1:
-                    err("grouptransform",
-                        "'ReplaceValues' true/false می‌خواهد")
-                replace = bool(flag.item())
+                        f"'{key}' مقدار می‌خواهد")
+                if key.strip().lower() == "replacevalues":
+                    flag = rest[1]
+                    if type(flag) is not np.ndarray \
+                            or flag.size != 1:
+                        err("grouptransform",
+                            "'ReplaceValues' true/false "
+                            "می‌خواهد")
+                    replace = bool(flag.item())
+                else:
+                    if bins is None:
+                        err("grouptransform",
+                            "'IncludedEdge' فقط با groupbins "
+                            "می‌آید")
+                    edge = text_of(rest[1])
+                    if edge is None or edge.strip().lower() \
+                            not in ("left", "right"):
+                        err("grouptransform",
+                            "'IncludedEdge' یکی از 'left' و "
+                            "'right' است")
+                    incl = edge.strip().lower()
                 rest = rest[2:]
             elif didx is None:
-                didx = var_spec("grouptransform", t, rest[0],
-                                "datavars")
+                didx = gt_resolve_vars(it, t, rest[0],
+                                       "datavars")
                 rest = rest[1:]
             else:
                 err("grouptransform",
@@ -1651,7 +1946,28 @@ def register(H):
                     "'ReplaceValues',tf)")
         if didx is None:
             didx = [j for j in range(t.width) if j not in gidx]
-        keys = group_keys_of(t, gidx)
+        bin_vars = []
+        if bins is None:
+            keys = group_keys_of(t, gidx)
+        else:
+            if isinstance(bins, CellArray):
+                schemes = bins.flat_column_major()
+                if len(schemes) != len(gidx):
+                    err("grouptransform",
+                        "groupbins سلولی به شمار متغیرهای "
+                        "گروه‌بندی عنصر می‌خواهد")
+            else:
+                schemes = [bins] * len(gidx)
+            per_var = []
+            for j, scheme in zip(gidx, schemes):
+                vkeys, bin_name, bin_col = gt_bin_keys(
+                    t, j, scheme, incl)
+                per_var.append(vkeys)
+                if bin_name is not None:
+                    bin_vars.append((bin_name, bin_col))
+            keys = [tuple(per_var[k][i]
+                          for k in range(len(gidx)))
+                    for i in range(t.height)]
         groups = {}
         for i, k in enumerate(keys):
             groups.setdefault(k, []).append(i)
@@ -1714,26 +2030,42 @@ def register(H):
                             method_name,
                             np.asarray(col[idx, c], dtype=float))
                 new_cols[j] = out
+        # غلام (گام ۱۴۶۶، X30/X32): متغیر بازهٔ واحد وقت به
+        # خروجی افزوده می‌شود و واحد/توضیح متغیرهای موجود با
+        # ستون‌های افزوده هم‌طول می‌ماند، نه اینکه بیفتد
         if replace:
+            names = list(t.names)
             cols = [new_cols.get(j, _mr._copy_value(t.cols[j]))
                     for j in range(t.width)]
-            return as_meta(TableArray(
-                list(t.names), cols, t.rownames, t.rowtimes,
-                t.time_name), **meta_of(t))
-        names = list(t.names)
-        cols = [_mr._copy_value(c) for c in t.cols]
-        prefix = method_name or "fun"
-        for j in didx:
-            cand = f"{prefix}_{t.names[j]}"
-            base, k = cand, 0
+        else:
+            names = list(t.names)
+            cols = [_mr._copy_value(c) for c in t.cols]
+            prefix = method_name or "fun"
+            for j in didx:
+                cand = f"{prefix}_{t.names[j]}"
+                base, k = cand, 0
+                while cand in names:
+                    k += 1
+                    cand = f"{base}_{k}"
+                names.append(cand)
+                cols.append(new_cols[j])
+        for bin_name, bin_col in bin_vars:
+            cand, base, k = bin_name, bin_name, 0
             while cand in names:
                 k += 1
                 cand = f"{base}_{k}"
             names.append(cand)
-            cols.append(new_cols[j])
+            cols.append(bin_col)
+        meta = meta_of(t)
+        for field in ("var_units", "var_descriptions"):
+            if meta[field] is not None:
+                vals = list(meta[field])
+                vals += [""] * max(0, t.width - len(vals))
+                vals += [""] * (len(names) - t.width)
+                meta[field] = vals
         return as_meta(TableArray(
             names, cols, t.rownames, t.rowtimes, t.time_name),
-            **meta_of(t))
+            **meta)
 
     def grouptransform(it, a):
         if a and isinstance(a[0], TableArray):

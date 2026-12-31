@@ -20,7 +20,9 @@ segment whatever comes back:
   foreground from background;
 - pout.tif       291x240 gray, deliberately low contrast
   (range compressed to roughly 74..186) for histeq / imadjust
-  exercises.
+  exercises;
+- rice.png       256x256 gray, elongated grains on a dark
+  ground for segmentation exercises.
 
 Each file also carries the provenance in-band: a TIFF
 ImageDescription tag / PNG tEXt chunk stating it is a Taraz
@@ -30,6 +32,7 @@ Run:  python3 make_demo_data.py [output-dir]
 Default output dir is this file's own directory.
 """
 import hashlib
+import math
 import os
 import struct
 import sys
@@ -266,9 +269,43 @@ def write_tiff(path, img):
         fh.write(b"".join(out))
 
 
+
+def rice():
+    """256x256: elongated grains (rotated ellipses) scattered on a
+    darker ground with light noise -- the role of MATLAB's rice
+    demo image for segmentation exercises, drawn from shapes."""
+    rng = np.random.default_rng(20261230)
+    h = w = 256
+    img = 72.0 + 8.0 * _smooth_noise(rng, h, w, 6)
+    yy, xx = _grid(h, w)
+    for _ in range(150):
+        cy, cx = rng.uniform(0, h), rng.uniform(0, w)
+        length = rng.uniform(9.0, 22.0)
+        width = rng.uniform(3.0, 5.5)
+        theta = rng.uniform(0.0, math.pi)
+        tone = rng.uniform(165.0, 225.0)
+        reach = int(length) + 2
+        y0, y1 = max(0, int(cy) - reach), min(h, int(cy) + reach + 1)
+        x0, x1 = max(0, int(cx) - reach), min(w, int(cx) + reach + 1)
+        if y1 <= y0 or x1 <= x0:
+            continue
+        dy = yy[y0:y1, x0:x1] - cy
+        dx = xx[y0:y1, x0:x1] - cx
+        along = dx * math.cos(theta) + dy * math.sin(theta)
+        across = -dx * math.sin(theta) + dy * math.cos(theta)
+        inside = (along / (length / 2.0)) ** 2 \
+            + (across / (width / 2.0)) ** 2 <= 1.0
+        patch = img[y0:y1, x0:x1]
+        patch[inside] = tone + 6.0 * rng.standard_normal(
+            int(inside.sum()))
+        img[y0:y1, x0:x1] = patch
+    img += 3.0 * rng.standard_normal((h, w))
+    return np.clip(img, 0, 255).astype(np.uint8)
+
 IMAGES = [("cameraman.tif", cameraman, write_tiff),
           ("coins.png", coins, write_png),
-          ("pout.tif", pout, write_tiff)]
+          ("pout.tif", pout, write_tiff),
+          ("rice.png", rice, write_png)]
 
 
 def main(argv):

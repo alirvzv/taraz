@@ -1050,7 +1050,7 @@ def register(H):
         "r = executeSQLScript(conn,scriptfile)\nاجرای فایل "
         "اسکریپت SQL.\n"
         "مثال: conn=sqlite(':memory:'); "
-        "f=[tempdir 'taraz650.sql']; "
+        "f=fullfile(tempdir,'taraz650.sql'); "
         "fid=fopen(f,'w'); fprintf(fid,'SELECT 1 AS a;'); "
         "fclose(fid); r=executeSQLScript(conn,f); "
         "s=r.Data.a", (2, 1))

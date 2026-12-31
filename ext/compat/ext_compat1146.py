@@ -1672,6 +1672,10 @@ def register(H):
         if "outputsize" in nv:
             out_n = int(scalar_of("iradon", nv["outputsize"],
                                   "OutputSize"))
+        elif len(args) > 2 and arr(args[2]) is not None:
+            # positional OutputSize: iradon(R,theta,64)
+            out_n = int(scalar_of("iradon", args[2],
+                                  "OutputSize"))
         # Ram-Lak filtering along the detector axis
         L = R.shape[0]
         freqs = np.fft.fftfreq(L)
@@ -1684,6 +1688,12 @@ def register(H):
         yy, xx = np.mgrid[0:out_n, 0:out_n]
         xc, yc = xx - centre, yy - centre
         for k, ang in enumerate(theta):
+            if k >= R.shape[1]:
+                # more angles than projections: back-project
+                # the projections that exist instead of
+                # indexing past the sinogram (crash probe
+                # iradon(zeros(10,5),0:17,64), issue #49)
+                break
             th = math.radians(float(ang))
             # detector coordinate of each pixel for this angle
             t = xc * math.cos(th) + yc * math.sin(th) \

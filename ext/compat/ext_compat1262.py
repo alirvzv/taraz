@@ -1297,9 +1297,28 @@ def register(H):
                 i += 1
         if not pos and not nv:
             return None
+        # two MATLAB positional forms: (interp, filter, D,
+        # freqScaling[, OutputSize]) after R,theta, or with a
+        # numeric OutputSize third: (OutputSize[, filter, D,
+        # freqScaling])
+        numeric_first = bool(pos) and text_of(pos[0]) is None \
+            and arr(pos[0]) is not None
         for k, o in enumerate(pos):
             t = text_of(o)
-            if k == 0 and t is not None:
+            if numeric_first:
+                if k == 0 and arr(o) is not None:
+                    out_n = int(scalar_of("iradon", o,
+                                          "outputSize"))
+                elif k == 1 and t is not None:
+                    filt = t.lower()
+                elif k == 2 and arr(o) is not None:
+                    pass  # D: interpolation factor, unused
+                elif k == 3 and arr(o) is not None:
+                    freq_scale = scalar_of(
+                        "iradon", o, "frequencyScaling")
+                else:
+                    return None
+            elif k == 0 and t is not None:
                 interp = t.lower()
             elif k == 1 and t is not None:
                 filt = t.lower()

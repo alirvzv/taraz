@@ -13,21 +13,21 @@ computed independently with Python integers.  Octave is not on this
 machine (`which octave` empty, 2026-12-29), so no Octave oracle.
 
 TestBitwiseGreen pins correct behaviour.  TestBitwiseDefects1026 pins
-D1-D5 as expectedFailure; lane 2 may not patch product code:
-  D1 dec2bin/dec2hex/dec2base of an array returns a cell array
-     instead of the documented 2-D char array (one padded row per
-     element): class(dec2bin([1023 122 14])) is 'cell', size [3 1];
-     MATLAB documents a 3x10 char array.  30/30 array checks.
-  D2 dec2bin edge semantics missing: negative values error instead
-     of two's complement (documented dec2bin(-1)='11111111',
-     dec2bin(-16)='11110000'; typed int8/int16 likewise), fractional
-     input errors instead of truncation (dec2bin(12.5)='1100'),
-     minDigits=0 errors instead of dec2bin(0,0)='0'; dec2hex(12.5)
-     and dec2hex(-1) likewise.  10/10 edge checks.
-  D3 bitset V must be exactly 0/1: bitset(8,2,2) errors; documented
-     "if V is nonzero, the bit is set to 1", so 10.  10/10 checks.
-  D4 single inputs to bit* are accepted (returning double) although
-     the documented Data Types exclude single.  7/7 checks.
+D1-D5; D5 closed at step 1426, D1-D4 closed for issues #31-#34
+(the expectedFailure pins were flipped when the behaviours
+landed in core mr.py and ext_compat385):
+  D1 dec2bin/dec2hex/dec2base of an array returns the documented
+     2-D char array (one padded row per element):
+     class(dec2bin([1023 122 14])) is 'char', size [3 10].
+  D2 dec2bin edge semantics: negatives convert in two's
+     complement (dec2bin(-1)='11111111', dec2bin(-16)='11110000';
+     typed int16 likewise), fractions truncate
+     (dec2bin(12.5)='1100'), minDigits=0 gives dec2bin(0,0)='0';
+     dec2hex(12.5) and dec2hex(-1) likewise.
+  D3 bitset: any nonzero V sets the bit ("if V is nonzero, the
+     bit is set to 1"), so bitset(8,2,2) is 10.
+  D4 single inputs to bit* are errors, as the documented Data
+     Types exclude single from all seven functions.
   D5 bin2dec/hex2dec/base2dec of a multi-row char array error
      (char-matrix literal itself unsupported) instead of returning
      the documented numeric column vector; the cell form works.
@@ -96,32 +96,27 @@ class TestBitwiseGreen(unittest.TestCase):
 
 
 class TestBitwiseDefects1026(unittest.TestCase):
-    @unittest.expectedFailure
-    def test_d1_array_char_matrix(self):
+    def test_d1_array_char_matrix(self):  # closed: issues #31-#34
         # MATLAB: 3x10 char array, rows padded to equal width.
         self.assertEqual(val("x=class(dec2bin([1023 122 14]))"), "char")
         assert_arr(self, "x=size(dec2bin([1023 122 14]))", [[3.0, 10.0]])
 
-    @unittest.expectedFailure
-    def test_d2_dec2bin_negative(self):
+    def test_d2_dec2bin_negative(self):  # closed: issues #31-#34
         self.assertEqual(val("x=dec2bin(-1)"), "11111111")
         self.assertEqual(val("x=dec2bin(-16)"), "11110000")
         self.assertEqual(val("x=dec2bin(int16(-1))"), "1111111111111111")
 
-    @unittest.expectedFailure
-    def test_d2_dec2bin_fractional_and_zero_digits(self):
+    def test_d2_dec2bin_fractional_and_zero_digits(self):  # closed: issues #31-#34
         self.assertEqual(val("x=dec2bin(12.5)"), "1100")
         self.assertEqual(val("x=dec2bin(0,0)"), "0")
         self.assertEqual(val("x=dec2hex(-1)"), "FF")
 
-    @unittest.expectedFailure
-    def test_d3_bitset_nonzero_v(self):
+    def test_d3_bitset_nonzero_v(self):  # closed: issues #31-#34
         # Documented: V nonzero -> bit set to 1.
         assert_arr(self, "x=bitset(8,2,2)", [[10.0]])
         assert_arr(self, "x=bitset(uint8(8),2,-1)", [[10]], "uint8")
 
-    @unittest.expectedFailure
-    def test_d4_single_rejected(self):
+    def test_d4_single_rejected(self):  # closed: issues #31-#34
         with self.assertRaises(Exception):
             val("x=bitand(single(13),single(11))")
 

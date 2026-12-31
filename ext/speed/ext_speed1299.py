@@ -191,12 +191,13 @@ def register(H):
                 if cols == 0:
                     return None
             elif type(held) is _StructArray:
-                if getattr(held, "_nd_shape", None) \
-                        is not None:
-                    return None
-                rows, cols = held.shape
-                if rows == 0 or cols == 0:
-                    return None
+                # A plain StructArray may be a semantic object
+                # (dlarray, gf, distributed, ...) whose
+                # length/numel the builtin chain answers from
+                # its payload, not from the 1x1 struct shape:
+                # delegate instead of computing rows*cols here
+                # (numel(dlarray(2x2)) read 1 through this arm).
+                return None
             else:
                 return None
             used.add(name)

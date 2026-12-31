@@ -46,13 +46,14 @@ Each defect checked against the documented MathWorks contract:
   integer scalars (base within 2..36).  All six catalogue cases
   raise EvalError.
 
-Retained core deviations, outside D1-D5 and pinned by test_mr /
-the fuzz382 invalid list: negative or fractional dec2bin input
-is an error (current MathWorks converts negatives in two's
-complement since R2020a and truncates fractions in dec2bin),
-dec2bin(d,0) is an error (minDigits is documented nonnegative),
-and several dec2* values give a column cellstr, not a char
-matrix.  No new builtin names.
+Closed later (issues #31-#34, fuzz1026 D1-D4): several dec2*
+values give a char matrix (one zero-padded row per element),
+dec2bin/dec2hex convert negatives in two's complement (typed
+integers fill their class width; doubles take the smallest
+signed width holding the value), truncate fractions, and
+accept minDigits 0; bitset treats any nonzero value as set;
+and single input is an error in all seven bit* functions, as
+the documented types exclude it.  No new builtin names.
 """
 import math
 
@@ -170,6 +171,13 @@ def register(H):
         return np.array([float(v) for v in vals],
                         dtype=float).reshape(bits.shape)
 
+    def reject_single(name, *args):
+        # Issue #34: documented bit* input types exclude single.
+        for v in args:
+            if _mr._is_single(unwrap(v)):
+                err(name, "ورودی single پذیرفته نیست؛ double یا "
+                          "کلاس صحیح لازم است")
+
     def broadcast(name, arrays):
         try:
             return np.broadcast_arrays(*arrays)
@@ -216,6 +224,7 @@ def register(H):
             if len(a) not in (2, 3):
                 err(name, f"{name}(A, B) یا "
                           f"{name}(A, B, 'uint8')")
+            reject_single(name, a[0], a[1])
             assumed = parse_assumed(
                 name, a[2] if len(a) == 3 else None)
             ca, cb = class_of(a[0]), class_of(a[1])
@@ -265,6 +274,7 @@ def register(H):
         if len(a) not in (2, 3):
             err("bitshift", "bitshift(A, k) یا "
                             "bitshift(A, k, 'int16')")
+        reject_single("bitshift", a[0], a[1])
         assumed = parse_assumed(
             "bitshift", a[2] if len(a) == 3 else None)
         width, signed, out_class = typed_width(
@@ -310,6 +320,7 @@ def register(H):
                               "است؛ n پیش از نوع فرضی می‌آید")
             n = int_scalar("bitcmp", a[1], "شمار بیت n")
             assumed = parse_assumed("bitcmp", a[2])
+        reject_single("bitcmp", a[0])
         width, signed, out_class = typed_width(
             "bitcmp", class_of(a[0]), assumed)
         if n is None:
@@ -338,6 +349,7 @@ def register(H):
         if len(a) not in (2, 3):
             err("bitget", "bitget(A, bit) یا "
                           "bitget(A, bit, 'uint8')")
+        reject_single("bitget", a[0], a[1])
         assumed = parse_assumed(
             "bitget", a[2] if len(a) == 3 else None)
         width, signed, out_class = typed_width(
@@ -361,6 +373,8 @@ def register(H):
             assumed = parse_assumed("bitset", rest.pop())
         if len(rest) > 1:
             err("bitset", "bitset(A, bit, value, 'uint8')")
+        reject_single("bitset", a[0], a[1],
+                      *([rest[0]] if rest else []))
         width, signed, out_class = typed_width(
             "bitset", class_of(a[0]), assumed)
         bits = values("bitset", a[0], width, signed)
@@ -377,14 +391,55 @@ def register(H):
             p, v = int(pos[idx]), int(vals[idx])
             if not 1 <= p <= width:
                 err("bitset", f"شمارهٔ بیت میان 1 و {width} است")
-            if v not in (0, 1):
-                err("bitset", "value صفر یا یک است")
+            # documented: any nonzero value sets the bit
             out[idx] = (int(bits[idx]) | (1 << (p - 1))) if v \
                 else (int(bits[idx]) & ~(1 << (p - 1)))
         return result(out, width, signed, out_class)
 
     # ------------------------------------------------ dec2*
     DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+    def dec_flat(name, value, trunc):
+        """(signed ints column-major, per-element two's-complement
+        width or None) for dec2*; mirrors core _dec2_flatten."""
+        cls = class_of(value)
+        if cls is None:
+            err(name, "ورودی عددی صحیح می‌خواهد")
+        arr = unwrap(value)
+        conv = []
+        if cls == "logical":
+            conv = [(int(bool(v)), None) for v in arr.ravel()]
+        elif cls in TYPES:
+            width = TYPES[cls][0]
+            conv = [(int(v), width if int(v) < 0 else None)
+                    for v in arr.ravel()]
+        else:
+            if np.iscomplexobj(arr) and np.any(arr.imag != 0):
+                err(name, "ورودی مختلط نیست")
+            farr = np.asarray(arr.real if np.iscomplexobj(arr) else arr,
+                              dtype=float)
+            if farr.size and not np.all(np.isfinite(farr)):
+                err(name, "ورودی باید متناهی باشد")
+            for v in farr.ravel():
+                f = float(v)
+                if not trunc and f != round(f):
+                    err(name, "ورودی باید عدد صحیح باشد")
+                iv = int(f)
+                if iv >= (1 << 64) or iv < -(1 << 63):
+                    err(name, "مقدار بیرون از بازهٔ مجاز است")
+                if iv < 0:
+                    if not trunc:
+                        err(name, "ورودی نامنفی می‌خواهد")
+                    w = next(w for w in (8, 16, 32, 64)
+                             if iv >= -(1 << (w - 1)))
+                else:
+                    w = None
+                conv.append((iv, w))
+        if arr.ndim == 2 and arr.size:
+            rows, cols = arr.shape
+            grid = [conv[i * cols:(i + 1) * cols] for i in range(rows)]
+            conv = [grid[i][j] for j in range(cols) for i in range(rows)]
+        return [c[0] for c in conv], [c[1] for c in conv]
 
     def make_dec2(name, fixed_base=None):
         def run(it, a):
@@ -402,33 +457,42 @@ def register(H):
                 err(name, "مبنا میان 2 و 36 است")
             min_width = int_scalar(name, rest[0], "پهنای n") \
                 if rest else 1
-            if min_width < 1:
-                err(name, "پهنای n دست‌کم 1 است")
+            if min_width < 0:
+                err(name, "پهنای n دست‌کم 0 است")
             # exact ints: typed 64-bit values never pass through
             # double, and a double >= 2^64 is an error (D4);
             # dec2bin/dec2hex list char in Data Types and read it
-            # by code point (fuzz1277 D02), dec2base does not
+            # by code point (fuzz1277 D02), dec2base does not.
+            # Issues #31/#32: several values give a char matrix,
+            # negatives convert in two's complement, fractions
+            # truncate (dec2bin/dec2hex only).
             src = _mr._char_codes(a[0]) \
                 if fixed_base is not None else None
-            bits = values(name, src if src is not None else a[0],
-                          64, False)
-            flat = [int(bits[i, j])
-                    for j in range(bits.shape[1])
-                    for i in range(bits.shape[0])] \
-                if bits.ndim == 2 else \
-                [int(v) for v in bits.ravel()]
-            texts = []
-            for v in flat:
-                digits = "0" if v == 0 else ""
-                while v:
-                    digits = DIGITS[v % base] + digits
-                    v //= base
+            flat, widths = dec_flat(
+                name, src if src is not None else a[0],
+                fixed_base is not None)
+            texts, naturals = [], []
+            for v, w in zip(flat, widths):
+                if v < 0:
+                    mag = v % (1 << w)
+                    natural = w if base == 2 else w // 4
+                else:
+                    mag, natural = v, None
+                digits = "0" if mag == 0 else ""
+                m = mag
+                while m:
+                    digits = DIGITS[m % base] + digits
+                    m //= base
                 texts.append(digits)
-            width = max([min_width] + [len(t) for t in texts])
+                naturals.append(natural if natural is not None
+                                else len(digits))
+            if not texts:
+                return ""
+            width = max([min_width] + naturals)
             texts = [t.rjust(width, "0") for t in texts]
             if len(texts) == 1:
                 return texts[0]
-            return CellArray([[t] for t in texts])
+            return _mr.CharArray(texts)
         return run
 
     def base2dec(it, a):
@@ -519,19 +583,23 @@ def register(H):
         "bitset": entry(
             "bitset", bitset,
             "خروجی هم‌کلاس A است و شمارهٔ بیت میان 1 و "
-            "پهنای نوع است."),
+            "پهنای نوع است؛ هر مقدار ناصفر بیت را یک می‌کند."),
         "dec2bin": entry(
             "dec2bin", make_dec2("dec2bin", 2),
-            "n عدد صحیح است و double باید کمتر از 2^64 "
-            "باشد؛ پیچش خاموش نیست."),
+            "n عدد صحیح نامنفی است (0 یعنی به‌اندازهٔ "
+            "لازم)؛ منفی‌ها مکمل دو، کسری‌ها بریده و چند "
+            "مقدار ماتریس نویسه‌ای می‌شوند؛ double باید "
+            "کمتر از 2^64 باشد، پیچش خاموش نیست."),
         "dec2hex": entry(
             "dec2hex", make_dec2("dec2hex", 16),
-            "n عدد صحیح است و double باید کمتر از 2^64 "
-            "باشد؛ پیچش خاموش نیست."),
+            "n عدد صحیح نامنفی است؛ منفی‌ها مکمل دو، "
+            "کسری‌ها بریده و چند مقدار ماتریس نویسه‌ای "
+            "می‌شوند؛ double باید کمتر از 2^64 باشد."),
         "dec2base": entry(
             "dec2base", make_dec2("dec2base"),
-            "مبنا و n عدد صحیح‌اند و double باید کمتر از "
-            "2^64 باشد؛ پیچش خاموش نیست."),
+            "مبنا و n عدد صحیح‌اند (n می‌تواند 0 باشد)؛ "
+            "چند مقدار ماتریس نویسه‌ای می‌شوند و double "
+            "باید کمتر از 2^64 باشد."),
         "base2dec": entry(
             "base2dec", base2dec,
             "مبنا عدد صحیح میان 2 و 36 است."),

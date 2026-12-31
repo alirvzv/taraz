@@ -785,6 +785,11 @@ def register(H):
         operand is a system (struct error stands)."""
         ls, rs = is_sys(lv), is_sys(rv)
         if not ls and not rs:
+            # delegate misses (lazy load order can place this
+            # hook above side-preloaded setters; see the same
+            # fix in ext_compat449)
+            if PREV_SYS_BINOP is not None:
+                return PREV_SYS_BINOP(op, lv, rv)
             return None
         if op in (".*", "./", ".^"):
             op = {"./": "/", ".*": "*", ".^": "^"}[op]
@@ -855,15 +860,21 @@ def register(H):
             return sys_series(lv, sys_inv(rv))
         if op == "\\":
             return sys_series(sys_inv(lv), rv)
+        if PREV_SYS_BINOP is not None:
+            return PREV_SYS_BINOP(op, lv, rv)
         return None
 
     def sys_unop(op, v):
         if not is_sys(v):
+            if PREV_SYS_UNOP is not None:
+                return PREV_SYS_UNOP(op, v)
             return None
         if op == "-":
             return sys_scale(v, -1.0)
         if op == "+":
             return v
+        if PREV_SYS_UNOP is not None:
+            return PREV_SYS_UNOP(op, v)
         return None
 
     def _siso_pair(lv, rv):
@@ -2825,7 +2836,11 @@ def register(H):
             return estimator(A, B, C, D, L, ts, sensors, known)
         return delegate("estim", it, a)
 
-    # operator hook for mr.py (D1); None-safe when absent
+    # operator hook for mr.py (D1); None-safe when absent.
+    # capture predecessors first so misses delegate down the
+    # chain in any lazy load order
+    PREV_SYS_BINOP = getattr(_mr, "_SYS_BINOP_HOOK", None)
+    PREV_SYS_UNOP = getattr(_mr, "_SYS_UNOP_HOOK", None)
     _mr._SYS_BINOP_HOOK = sys_binop
     _mr._SYS_UNOP_HOOK = sys_unop
 

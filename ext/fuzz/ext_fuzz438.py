@@ -317,6 +317,22 @@ def register(H):
             cost = new_cost
         return unpack(th), cost / len(y)
 
+    def _iv_solve(mat, vec):
+        """Instrument-matrix solve that degrades to least squares
+        on an exactly singular system (short/noisy data makes
+        Z'phi singular in exact arithmetic while the model is
+        still estimable); a non-finite result keeps the named
+        error.  The old bare solve aborted the documented iv4
+        example itself."""
+        with np.errstate(over="ignore", invalid="ignore"):
+            try:
+                th = np.linalg.solve(mat, vec)
+            except np.linalg.LinAlgError:
+                th = np.linalg.lstsq(mat, vec, rcond=None)[0]
+        if not np.all(np.isfinite(th)):
+            err("iv4: ماتریس ابزار تکین است")
+        return th
+
     def iv4_AB(y, u, na, nb, nk):
         A, B = arx_AB(y, u, na, nb, nk)
         phi, rhs = arx_design(y, u, na, nb, nk)
@@ -329,10 +345,7 @@ def register(H):
                 row += [u[t - nk - j] for j in range(nb)]
                 zrows.append(row)
             Z = np.array(zrows)
-            try:
-                th = np.linalg.solve(Z.T @ phi, Z.T @ rhs)
-            except np.linalg.LinAlgError:
-                err("iv4: ماتریس ابزار تکین است")
+            th = _iv_solve(Z.T @ phi, Z.T @ rhs)
             A = np.concatenate([[1.0], th[:na]])
             B = np.concatenate([np.zeros(nk), th[na:]])
             # noise-model prefiltering stage (skipped when
@@ -355,9 +368,8 @@ def register(H):
                 row += [uf[t - nk - j] for j in range(nb)]
                 zrows.append(row)
             Z = np.array(zrows)
-            try:
-                th = np.linalg.solve(Z.T @ phi_f, Z.T @ rhs_f)
-            except np.linalg.LinAlgError:
+            th = _iv_solve(Z.T @ phi_f, Z.T @ rhs_f)
+            if False:
                 continue
             A = np.concatenate([[1.0], th[:na]])
             B = np.concatenate([np.zeros(nk), th[na:]])

@@ -22,14 +22,14 @@
 
 MATLAB gives industrial engineers the right syntax, then sells the toolboxes separately. Octave is free, but the IE toolbox is not in it. Python is free, but matrix code reads nothing like the course script.
 
-Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,439 builtins, help text for every one.
+Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,451 builtins, help text for every one.
 
 ```bash
 pip install taraz-ie
 taraz -e "disp(eoq(10000, 50, 2))"     # 707.107
 ```
 
-<sub>On PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/) 2.0.0a2.
+<sub>On PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/).
 Requires Python 3.10+ with NumPy and SciPy.</sub>
 
 <div align="center">
@@ -52,7 +52,7 @@ Wins and losses in the same table. Where Taraz loses, it says so.
 | MATLAB syntax, 1-based matrices | Yes | Yes | Yes | No |
 | IE / OR toolbox included | Yes, free | Paid add-ons | No | Assemble it yourself |
 | Native binary from your script | Yes, `taraz build` | Paid Compiler add-on | No | Not built in |
-| Help per function | All 7,439 builtins | Partial | Partial | Varies |
+| Help per function | All 7,451 builtins | Partial | Partial | Varies |
 | Scalar loop speed | 0.52x Octave interpreted, 417x compiled | Not measured here | Baseline | Not measured here |
 | Drop-in MATLAB replacement | Not yet, differences documented | Reference | Partial | No |
 | Maturity and ecosystem | Young, growing by witnessed steps | Large | Mature | Large |
@@ -67,8 +67,8 @@ python verify.py
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,439** | Help text for every one, an example line for most |
-| Core test suite | **1,868 passing** | `python3 test_mr.py` |
+| Built-in functions | **7,451** | Help text for every one, an example line for most |
+| Core test suite | **1,869 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
 | External real-world scripts | **144 / 144 passing** | `samples/external/` |
 | Zero to first correct result | **54 seconds** | Fresh venv, docs only, [USER-SIM-fa.md](USER-SIM-fa.md) |
@@ -117,7 +117,7 @@ disp(x')                        % LP optimum: 2  6
 A = [1 2; 3 4];
 disp(inv(A))                    % -2  1 / 1.5  -0.5
 
-help eoq                        % help for all 7,439 builtins
+help eoq                        % help for all 7,451 builtins
 ```
 
 ```bash
@@ -153,13 +153,13 @@ Documentation: [DOCS-fa.md](DOCS-fa.md) (Persian docs, runnable IE examples), [O
 
 Goal, stated plainly: the most complete free numerical language for industrial engineering. Done so far, and the measured gaps still open:
 
-- [x] Language and IE toolbox, 7,439 builtins, NIST-validated
+- [x] Language and IE toolbox, 7,451 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head to head against GNU Octave, losses included
-- [x] PyPI release `taraz-ie` 2.0.0a2, published via Trusted Publishing
+- [x] PyPI releases via Trusted Publishing, gated by CI and a wheel smoke test
 - [ ] Close the measured gaps: small FFT about 1.1x NumPy, scalar interpreter loop (compiled path already 417x Octave), real-script pass rate on a clean HEAD
 - [ ] Wider AOT coverage, so more of a real script compiles instead of interpreting
-- [ ] Rust engine: language and 1,868-test core stay, interpreter core moves to compiled Rust, closing the scalar-loop gap instead of working around it
+- [ ] Rust engine: language and 1,869-test core stay, interpreter core moves to compiled Rust, closing the scalar-loop gap instead of working around it
 - [ ] Standalone distribution: single-binary releases for Windows, macOS and Linux, installed like an app, not a Python package
 - [ ] First external users and their scripts in the test suite; every real script that fails becomes a permanent test
 
@@ -170,7 +170,7 @@ Goal, stated plainly: the most complete free numerical language for industrial e
 | `mr.py` | The interpreter core, start here |
 | `aot.py` | The native-code compiler behind `taraz build` |
 | `ext/<family>/ext_*.py` | Extension modules, one per function family, auto-loaded |
-| `tests/<family>/test_*.py` | Guard tests; `python3 test_mr.py` runs the 1,868-test core |
+| `tests/<family>/test_*.py` | Guard tests; `python3 test_mr.py` runs the 1,869-test core |
 | [`samples/ie-course/`](samples/ie-course/) | IE course workflows, each with an independent witness |
 | [`samples/external/`](samples/external/) | External scripts Taraz is tested against |
 | [`validation/`](validation/) | NIST StRD reference validation |

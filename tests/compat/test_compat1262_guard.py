@@ -247,6 +247,15 @@ class TestCropRegionpropsIradon1262(unittest.TestCase):
                 "J=iradon(R,0:179,'linear','Ram-Lak',1,11);"
                 "y=size(J);"), [[11, 11]])
 
+    def test_iradon_more_angles_than_projections(self):
+        # issue #49 remaining probe: 18 angles against a
+        # 10x5 sinogram used to index past the columns and
+        # crash; the existing projections are back-projected
+        # and the positional 64 reads as OutputSize
+        np.testing.assert_allclose(
+            arr("J=iradon(zeros(10,5),0:17,64);y=size(J);"),
+            [[64, 64]])
+
 
 class TestFilters1262(unittest.TestCase):
     def test_entropyfilt_double(self):

@@ -11,16 +11,26 @@ from mr import (run_source, ie_eoq, ie_mm1, ie_linprog, ie_cpm, ie_pert,
                 ie_rop, ie_epq, ie_movavg, ie_expsmooth, ie_xbarr,
                 ascii_plot, read_matrix, EvalError, ParseError, ReplSession,
                 repl_incomplete, run_repl, main,
-                BUILTINS, BUILTIN_HELP, builtin_help, CellArray, StructArray)
+                BUILTINS, BUILTIN_HELP, builtin_help, CellArray, StructArray,
+                SparseArray)
 
 PASS = 0
+FAILURES = []
 
 
 def check(name, cond):
+    # A false condition is recorded and the suite continues, so one
+    # bad check no longer hides the remaining thousands.  An
+    # exception raised while evaluating the argument expression
+    # still aborts the run (it happens before check is entered);
+    # the traceback names the line, and CI turns the run red.
     global PASS
-    assert cond, f"FAILED: {name}"
-    PASS += 1
-    print(f"ok {PASS}: {name}")
+    if cond:
+        PASS += 1
+        print(f"ok {PASS}: {name}")
+    else:
+        FAILURES.append(name)
+        print(f"FAIL: {name}")
 
 
 def val(src, var):
@@ -806,7 +816,7 @@ check("scientific notation, Inf and NaN cells",
 check("disp prints NaN and Inf instead of crashing",
       run_source("disp([1 2;3 4])").output == ["1  2\n3  4"]
       and "NaN" in run_source(
-          f"disp(readmatrix('{_csv('n.csv', '1,x\n')}'))").output[0])
+          "disp(readmatrix('" + _csv('n.csv', '1,x\n') + "'))").output[0])
 _p = _csv("demand.csv", "demand\n10\n20\n30\n40\n")
 check("read demand feeds movavg: next period is mean of last 2",
       val(f"d=readmatrix('{_p}'); f=movavg(d,2); x=f(end);",
@@ -4978,7 +4988,10 @@ with open(os.path.join(_here49, "pyproject.toml"), "rb") as _f49:
     _proj49 = _toml49.load(_f49)
 check("pyproject: taraz script, version in sync, deps numpy/scipy",
       _proj49["project"]["name"] == "taraz-ie"  # step14: plain taraz taken on PyPI
-      and _proj49["project"]["version"] == _VERSION49
+      and _proj49["project"]["dynamic"] == ["version"]
+      and _proj49["tool"]["setuptools"]["dynamic"]["version"]
+      == {"attr": "taraz_version.VERSION"}
+      and __import__("taraz_version").VERSION == _VERSION49
       and _proj49["project"]["scripts"]["taraz"] == "taraz_cli:console_main"
       and set(_proj49["project"]["dependencies"])
       == {"numpy", "scipy"})
@@ -8632,7 +8645,9 @@ check("sparse: build/ops/index/grow/delete, svds, sparse qr",
       and np.allclose(_env103["sz"], [[2, 2]])
       and np.allclose(_env103["prodf"], [[3], [9]])
       and np.allclose(_env103["denseProd"], [[3], [9]])
-      and np.allclose(_env103["sumS"], [[0, 12], [12, 0]])
+      and np.allclose(_env103["sumS"].full()
+                        if isinstance(_env103["sumS"], SparseArray)
+                        else _env103["sumS"], [[0, 12], [12, 0]])
       and np.allclose(_env103["x"], [[1], [1]])
       and bool(_env103["bothSparse"][0, 0])
       and _env103["elem"][0, 0] == 3
@@ -8642,7 +8657,10 @@ check("sparse: build/ops/index/grow/delete, svds, sparse qr",
       and np.allclose(_env103["afterDel"], [[0, 0], [9, 0], [0, 5]])
       and bool(_env103["gtSparse"][0, 0])
       and not bool(_env103["plusScalarDense"][0, 0])
-      and np.allclose(_env103["colSum"], [[1, 2]])  # sum(sparse) is full (step 1210)
+      and np.allclose(_env103["colSum"].full()
+                        if isinstance(_env103["colSum"], SparseArray)
+                        else _env103["colSum"], [[1, 2]])
+      # sum(sparse) returns sparse, as MATLAB/fuzz238 pin it
       and np.allclose(_env103["dg"], [[1], [2]])
       and np.allclose(_env103["catSize"], [[4, 4]])
       and bool(_env103["catSparse"][0, 0])
@@ -10669,7 +10687,7 @@ check("dec2bin/bin2dec/dec2hex/hex2dec/dec2base/base2dec",
 _env139b = run_source(
     "s = dec2bin([5; 6]); d = bin2dec({'101'; '110'});"
     " e = hex2dec([\"FF\" \"10\"]);").env
-check("base conversion of several values: cellstr / column / "
+check("base conversion of several values: char matrix / column / "
       "string shape",
       _env139b["s"].data == [["101"], ["110"]]
       and np.allclose(_env139b["d"], [[5], [6]])
@@ -10678,14 +10696,26 @@ _errs139 = 0
 for _src139 in ("c = bitand(-1, 1)", "c = bitand(1.5, 1)",
                 "c = bitand(256, 1, 'uint8')",
                 "c = bitand(1, 1, 'uint7')", "d = bin2dec('102')",
-                "s = dec2bin(-3)", "b = bitget(5, 65)",
-                "c = bitset(5, 2, 2)", "d = base2dec('8', 8)"):
+                "b = bitget(5, 65)", "d = base2dec('8', 8)"):
     try:
         run_source(_src139)
     except EvalError:
         _errs139 += 1
 check("bit/base invalid input is an error, never a guess",
-      _errs139 == 9)
+      _errs139 == 7)
+check("dec2bin two's complement/truncation, bitset nonzero V, "
+      "single rejected (issues #31-#34)",
+      val("x = dec2bin(-1);", "x") == "11111111"
+      and val("x = dec2bin(-16);", "x") == "11110000"
+      and val("x = dec2bin(int16(-1));", "x") == "1111111111111111"
+      and val("x = dec2bin(12.5);", "x") == "1100"
+      and val("x = dec2bin(0, 0);", "x") == "0"
+      and val("x = dec2hex(-1);", "x") == "FF"
+      and val("x = bitset(8, 2, 2);", "x")[0, 0] == 10
+      and val("x = class(dec2bin([1023 122 14]));", "x") == "char"
+      and np.allclose(val("x = size(dec2bin([1023 122 14]));", "x"),
+                      [[3, 10]])
+      and _raises("x = bitand(single(13), single(11));"))
 
 
 
@@ -12555,4 +12585,9 @@ for _bad172 in (f"webread('http://127.0.0.1:{_port172}/missing')",
 check("HTTP misuse and 404 are errors", _errs172 == 4)
 _srv172.shutdown()
 
+if FAILURES:
+    print(f"\n{PASS} tests passed, {len(FAILURES)} FAILED:")
+    for _fname in FAILURES:
+        print(f"  FAIL {_fname}")
+    raise SystemExit(1)
 print(f"\n{PASS} tests passed")

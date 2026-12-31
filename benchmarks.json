@@ -447,16 +447,16 @@
  },
  "counts": [
   {
-   "date": "2026-12-31",
-   "method": "Registry length measured in-process (len(mr.BUILTINS)) = 7,439 on 2026-12-31 (coordinator re-count step 1451, proflik added step 1447); surfaces trued step 1451. The count moves as development lanes land; re-count after each run before quoting.",
+   "date": "2027-01-01",
+   "method": "Registry length measured in-process (len(mr.BUILTINS)) = 7,451 on 2027-01-01 after PR #50 merge into local step 1471; installed-wheel smoke also reported 7,451 builtins.",
    "name": "built_in_functions",
-   "value": 7439
+   "value": 7451
   },
   {
-   "date": "2026-12-31",
-   "method": "python3 test_mr.py core suite, 1,868 tests; coordinator re-run step 1432 on 2026-12-31 green (exit 0), corpus samples/run_external.py 144/144 same run.",
+   "date": "2027-01-01",
+   "method": "python3 test_mr.py core suite, 1,869 tests green 2027-01-01 after PR #50 merge; corpus samples/run_external.py 144/144 same merge.",
    "name": "core_tests_passing",
-   "value": 1868
+   "value": 1869
   },
   {
    "date": "2026-12-23",

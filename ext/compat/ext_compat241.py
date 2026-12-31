@@ -24,7 +24,8 @@ step 213 rejected groupbins).  This module closes that:
   G = groupcounts(T,groupvars[,groupbins][,Name,Value])
   table form (groupvars by name, index or logical mask;
   binned variables come back as ordinal categorical
-  disc_<var>, then GroupCount and Percent).  Groups are
+  disc_<var> (<unit>_<var> for a time unit, step 1468),
+  then GroupCount and Percent).  Groups are
   sorted combinations; 'IncludeMissingGroups' defaults true
   (NaN / <undefined> / outside-bin rows are one missing
   group, last), 'IncludeEmptyGroups' defaults false (empty
@@ -48,15 +49,14 @@ step 213 rejected groupbins).  This module closes that:
   labels of the kept rows.  NaN / outside-bin rows belong to
   no group and are dropped, as missing rows already were.
 
-Rejected by name, never approximated: time-unit and
-duration/datetime binning (grouping variables here are
-numeric/logical/text/categorical), bins on a text or
+Rejected by name, never approximated: bins on a text or
 categorical grouping variable, a cell of schemes whose
 length is not the number of grouping variables (several
 schemes on one variable, R2025b, included), pattern /
 vartype / function-handle variable selectors in
-groupcounts, timetable input to groupcounts/grouptransform
-(groupfilter keeps its step-213 timetable support), and a
+groupcounts, timetable input to grouptransform
+(groupcounts takes a timetable since step 1468 and
+groupfilter keeps its step-213 timetable support), and a
 standalone groupbins(...) call, which stays undefined
 exactly as in MATLAB -- discretize(x,edges,'categorical')
 is the documented way to bin a vector.
@@ -82,6 +82,11 @@ def register(H):
     StringArray = H["StringArray"]
     CategoricalArray = H["CategoricalArray"]
     TableArray = H["TableArray"]
+    # غلام (گام ۱۴۶۴، X27): نوع‌های زمانی برای گروه‌بندی
+    # datetime/duration در groupfilter و خویشانش لازم‌اند
+    DateTimeArray = H["DateTimeArray"]
+    DurationArray = H["DurationArray"]
+    import mr as _mr
     CAT = "آمار و احتمال"
     TIME_UNITS = ("second", "minute", "hour", "day", "week",
                   "month", "quarter", "year", "decade",
@@ -163,12 +168,35 @@ def register(H):
             return None
         if text_of(arg) is not None or is_handle(arg):
             return None
+        # غلام (گام ۱۴۶۴، X27): متغیر گروه‌بندی datetime و
+        # duration با کلید سریالی (روز) گروه می‌شود؛ قالب
+        # نگه داشته می‌شود تا BG همان نوع را برگرداند
+        if isinstance(arg, (DateTimeArray, DurationArray)):
+            if arg.size == n and min(arg.shape) == 1:
+                vals = [None if (isinstance(row[0], float)
+                                 and math.isnan(row[0]))
+                        else float(row[0])
+                        for row in arg.data]
+                return {"kind": "datetime"
+                        if isinstance(arg, DateTimeArray)
+                        else "duration",
+                        "vals": vals,
+                        "domain": sorted(
+                            {v for v in vals
+                             if v is not None}),
+                        "name": var_name, "binned": False,
+                        "template": arg}
+            return None
+        # غلام (گام ۱۴۶۴): منطقی پیش از numeric دیده می‌شود،
+        # چون as_array آن را double می‌کند و kind گم می‌شد
+        if type(arg) is np.ndarray and arg.dtype == bool:
+            if arg.size == n and min(arg.shape) == 1:
+                return spec_numeric(
+                    [bool(v) for v in arg.ravel(order="F")],
+                    True, var_name)
+            return None
         a = numeric(name, arg, "متغیر گروه‌بندی")
         if a.size == n and min(a.shape) == 1:
-            if a.dtype.kind == "b":
-                return spec_numeric(
-                    [bool(v) for v in a.ravel()], True,
-                    var_name)
             return spec_numeric(
                 [float(v) for v in a.ravel()], False,
                 var_name)
@@ -230,6 +258,10 @@ def register(H):
         if isinstance(arg, (StringArray, CategoricalArray,
                             TableArray)):
             return False
+        # غلام (گام ۱۴۶۴، X27): پهنای duration و لبه‌های
+        # datetime/duration هم groupbins‌اند
+        if isinstance(arg, (DateTimeArray, DurationArray)):
+            return arg.size >= 1
         try:
             a = np.asarray(as_array(arg))
         except Exception:
@@ -253,19 +285,231 @@ def register(H):
                            else f"({lo}, {hi}]")
         return out
 
-    def apply_bins(name, spec, bins, incl):
+    # غلام (گام ۱۴۶۴، X27): کلید بازهٔ زمانی یک مقدار
+    # سریالی؛ واحدهای تقویمی از آغاز بازه، مؤلفه‌ای‌ها
+    # (dayname و خویشان) از مقدار مؤلفهٔ همان واحد
+    _FIXED_DAYS = {"second": 1.0 / 86400, "minute": 1.0 / 1440,
+                   "hour": 1.0 / 24, "day": 1.0, "week": 7.0}
+    _DAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday",
+                  "Thursday", "Friday", "Saturday")
+    _MONTH_NAMES = ("January", "February", "March", "April",
+                    "May", "June", "July", "August",
+                    "September", "October", "November",
+                    "December")
+
+    def time_bin_key(name, x, unit, is_datetime):
+        if x is None:
+            return None
+        if unit in _FIXED_DAYS and unit != "week":
+            scale = 1.0 / _FIXED_DAYS[unit]
+            return math.floor(x * scale + 1e-9) / scale
+        if unit == "week":
+            # غلام (گام ۱۴۶۸): سند week را فقط datetime
+            # می‌دهد و year را برای هر دو؛ مثل ۱۸۹
+            if not is_datetime:
+                err(name, "دسته‌بندی duration با 'week' در "
+                          "سند نیست؛ 'second' تا 'day' و "
+                          "'year' هست")
+            when = _mr._from_datenum(math.floor(x))
+            return math.floor(x) - (when.weekday() + 1) % 7
+        if unit == "year" and not is_datetime:
+            width = 365.2425        # years(1) in days
+            return math.floor(x / width + 1e-9) * width
+        if not is_datetime:
+            err(name, f"دسته‌بندی duration با '{unit}' در "
+                      "سند نیست؛ 'second' تا 'day' و "
+                      "'year' هست")
+        when = _mr._from_datenum(x)
+        if unit in ("month", "quarter", "year", "decade",
+                    "century"):
+            import datetime as _dtmod
+            if unit == "month":
+                start = _dtmod.datetime(when.year, when.month, 1)
+            elif unit == "quarter":
+                start = _dtmod.datetime(
+                    when.year, 3 * ((when.month - 1) // 3) + 1, 1)
+            elif unit == "year":
+                start = _dtmod.datetime(when.year, 1, 1)
+            elif unit == "decade":
+                start = _dtmod.datetime(
+                    when.year - when.year % 10, 1, 1)
+            else:
+                start = _dtmod.datetime(
+                    when.year - when.year % 100, 1, 1)
+            return _mr._datenum_of(start)
+        # مؤلفه‌ای‌ها: کلید خود مؤلفه است
+        if unit == "secondofminute":
+            return when.second
+        if unit == "minuteofhour":
+            return when.minute
+        if unit == "hourofday":
+            return when.hour
+        if unit == "dayofweek":
+            return (when.weekday() + 1) % 7 + 1
+        if unit == "dayname":
+            return _DAY_NAMES[(when.weekday() + 1) % 7]
+        if unit == "dayofmonth":
+            return when.day
+        if unit == "dayofyear":
+            return when.timetuple().tm_yday
+        if unit == "weekofmonth":
+            return (when.day - 1) // 7 + 1
+        if unit == "weekofyear":
+            return int(when.strftime("%U")) + 1
+        if unit == "monthname":
+            return _MONTH_NAMES[when.month - 1]
+        if unit == "monthofyear":
+            return when.month
+        if unit == "quarterofyear":
+            return (when.month - 1) // 3 + 1
+        err(name, f"groupbins زمانی '{unit}' شناخته نیست")
+
+    # غلام (گام ۱۴۶۸): دامنهٔ مؤلفه‌ای‌ها کامل است تا
+    # IncludeEmptyGroups همهٔ مقدارهای ممکن را بیاورد و
+    # ترتیب dayname/monthname تقویمی است نه الفبایی
+    _COMPONENT_DOMAIN = {
+        "secondofminute": list(range(60)),
+        "minuteofhour": list(range(60)),
+        "hourofday": list(range(24)),
+        "dayofweek": list(range(1, 8)),
+        "dayofmonth": list(range(1, 32)),
+        "dayofyear": list(range(1, 367)),
+        "weekofmonth": list(range(1, 7)),
+        "weekofyear": list(range(1, 55)),
+        "monthofyear": list(range(1, 13)),
+        "quarterofyear": list(range(1, 5))}
+
+    def next_bin_start(name, start, unit, is_dt):
+        if unit in _FIXED_DAYS:
+            return start + _FIXED_DAYS[unit]
+        if unit == "year" and not is_dt:
+            return start + 365.2425
+        import datetime as _dtmod
+        when = _mr._from_datenum(start)
+        months = {"month": 1, "quarter": 3, "year": 12,
+                  "decade": 120, "century": 1200}[unit]
+        total = when.year * 12 + when.month - 1 + months
+        year, month = divmod(total, 12)
+        return _mr._datenum_of(_dtmod.datetime(
+            year, month + 1, 1))
+
+    def apply_bins(name, spec, bins, incl,
+                   include_empty=False):
         t = text_of(bins)
         if t is not None:
             key = t.strip().lower()
             if key == "none":
                 return spec
             if key in TIME_UNITS:
-                err(name, "groupbins زمانی (واحد وقت) فقط بر "
-                          "متغیر گروه‌بندی datetime/duration "
-                          "می‌نشیند و این‌جا پشتیبانی نمی‌شود؛ "
-                          "لبه یا شمار بازه بده")
+                # غلام (گام ۱۴۶۴، X27): واحد وقت بر متغیر
+                # زمانی می‌نشیند، نه رد می‌شود
+                if spec["kind"] not in ("datetime",
+                                        "duration"):
+                    err(name, "groupbins زمانی (واحد وقت) "
+                              "فقط بر متغیر گروه‌بندی "
+                              "datetime/duration می‌نشیند")
+                is_dt = spec["kind"] == "datetime"
+                vals = [time_bin_key(name, v, key, is_dt)
+                        for v in spec["vals"]]
+                # غلام (گام ۱۴۶۸): IncludedEdge='right'
+                # برچسب لبهٔ راست است، مثل ۱۸۹
+                if incl == "right" and key not in \
+                        _COMPONENT_DOMAIN and key not in (
+                            "dayname", "monthname"):
+                    vals = [None if v is None else
+                            v if abs(spec["vals"][i] - v)
+                            < 1e-9 else next_bin_start(
+                                name, v, key, is_dt)
+                            for i, v in enumerate(vals)]
+                out = dict(spec)
+                out["vals"] = vals
+                if key in ("dayname", "monthname"):
+                    out["domain"] = list(
+                        _DAY_NAMES if key == "dayname"
+                        else _MONTH_NAMES)
+                elif key in _COMPONENT_DOMAIN:
+                    out["domain"] = list(
+                        _COMPONENT_DOMAIN[key])
+                else:
+                    present = sorted(
+                        {v for v in vals if v is not None})
+                    domain = present
+                    if include_empty and len(present) > 1:
+                        domain = [present[0]]
+                        while domain[-1] < present[-1] - 1e-9:
+                            if len(domain) > 200000:
+                                err(name,
+                                    "IncludeEmptyGroups با "
+                                    "این واحد وقت بیش از "
+                                    "200000 بازه می‌سازد")
+                            domain.append(next_bin_start(
+                                name, domain[-1], key,
+                                is_dt))
+                    out["domain"] = domain
+                out["binned"] = True
+                if spec.get("name"):
+                    out["bin_name"] = \
+                        f"{key}_{spec['name']}"
+                return out
             err(name, "groupbins یکی از 'none'، بردار لبه‌ها "
                       "یا شمار بازه‌هاست")
+        # غلام (گام ۱۴۶۴، X27): پهنای duration اسکالر و
+        # لبه‌های datetime/duration بر متغیر زمانی
+        if isinstance(bins, (DateTimeArray, DurationArray)):
+            if spec["kind"] not in ("datetime", "duration"):
+                err(name, "groupbins زمانی فقط بر متغیر "
+                          "گروه‌بندی datetime/duration "
+                          "می‌نشیند")
+            edges = [float(row[0]) for row in bins.data]
+            if isinstance(bins, DurationArray) \
+                    and len(edges) == 1:
+                width = edges[0]
+                if not width > 0:
+                    err(name, "پهنای groupbins مثبت است")
+                vals = []
+                for v in spec["vals"]:
+                    if v is None:
+                        vals.append(None)
+                        continue
+                    start = math.floor(v / width + 1e-9) \
+                        * width
+                    if incl == "right" and \
+                            abs(v - start) > 1e-9:
+                        start += width
+                    vals.append(start)
+                out = dict(spec)
+                out["vals"] = vals
+                present = sorted(
+                    {v for v in vals if v is not None})
+                domain = present
+                if include_empty and len(present) > 1:
+                    domain = [present[0]]
+                    while domain[-1] < present[-1] - 1e-9:
+                        if len(domain) > 200000:
+                            err(name,
+                                "IncludeEmptyGroups با این "
+                                "پهنا بیش از 200000 بازه "
+                                "می‌سازد")
+                        domain.append(domain[-1] + width)
+                out["domain"] = domain
+                out["binned"] = True
+                if spec.get("name"):
+                    out["bin_name"] = f"disc_{spec['name']}"
+                return out
+            # لبه‌ها: همان مسیر عددی با کلید سریالی
+            bins = np.array([edges], dtype=float)
+        if spec["kind"] in ("datetime", "duration"):
+            # لبهٔ عددی خام بر زمان معنا ندارد؛ لبهٔ زمانی
+            # بالا به آرایه بدل شد و از مسیر عددی می‌گذرد
+            if type(bins) is not np.ndarray:
+                err(name, "groupbins متغیر زمانی واحد وقت، "
+                          "پهنای duration یا لبه‌های "
+                          "datetime/duration است")
+            spec = dict(spec)
+            spec["kind"] = "numeric"
+            out = apply_bins(name, spec, bins, incl,
+                             include_empty)
+            return out
         if spec["kind"] not in ("numeric", "logical"):
             err(name, "groupbins عددی فقط بر متغیر گروه‌بندی "
                       "عددی می‌نشیند")
@@ -308,10 +552,14 @@ def register(H):
                     elif v == edges[0]:
                         idx = 0
             vals.append(None if idx is None else labels[idx])
-        return spec_categorical(vals, labels, True,
-                                spec.get("name"), binned=True)
+        out = spec_categorical(vals, labels, True,
+                               spec.get("name"), binned=True)
+        if spec.get("name"):
+            out["bin_name"] = f"disc_{spec['name']}"
+        return out
 
-    def apply_all_bins(name, specs, bins, incl):
+    def apply_all_bins(name, specs, bins, incl,
+                       include_empty=False):
         if bins is None:
             return specs
         if isinstance(bins, CellArray):
@@ -320,9 +568,11 @@ def register(H):
                 err(name, "groupbins سلولی به شمار متغیرهای "
                           "گروه‌بندی عنصر می‌خواهد (چند طرح "
                           "روی یک متغیر پشتیبانی نمی‌شود)")
-            return [apply_bins(name, s, b, incl)
+            return [apply_bins(name, s, b, incl,
+                               include_empty)
                     for s, b in zip(specs, items)]
-        return [apply_bins(name, s, bins, incl) for s in specs]
+        return [apply_bins(name, s, bins, incl,
+                           include_empty) for s in specs]
 
     def parse_options(name, rest, have_bins, allowed=OPTIONS):
         opts = H["name_value"](name, rest, list(allowed))
@@ -396,12 +646,34 @@ def register(H):
             return StringArray([[v] for v in vals])
         if kind == "cellstr":
             return CellArray([[v] for v in vals])
+        # غلام (گام ۱۴۶۴، X27): BG زمانی همان نوع را دارد؛
+        # کلید مؤلفه‌ای رشته‌ای (dayname) categorical و
+        # عددی (dayofweek) ستون عددی می‌شود
+        if kind in ("datetime", "duration"):
+            if any(isinstance(v, str) for v in vals):
+                cats = [v for v in spec["domain"]
+                        if isinstance(v, str)]
+                return CategoricalArray(
+                    [[v] for v in vals], cats, False)
+            if spec.get("binned") and vals and all(
+                    isinstance(v, int) for v in vals
+                    if v is not None):
+                return np.array(
+                    [[np.nan if v is None else float(v)]
+                     for v in vals], dtype=float)
+            template = spec.get("template")
+            if template is not None:
+                return template._spawn(
+                    [[np.nan if v is None else v]
+                     for v in vals])
+            return np.array([[np.nan if v is None else v]
+                             for v in vals], dtype=float)
         return CategoricalArray([[v] for v in vals],
                                 spec["cats"], spec["ordinal"])
 
     # ---------- groupcounts ----------
     def resolve_vars(name, T, arg, it=None,
-                     allow_handle=False):
+                     allow_handle=False, allow_time=False):
         # vartype selector (step 213) and predicate handle
         # (groupfilter) keep working as variable selectors
         type_name = getattr(arg, "type_name", None)
@@ -439,6 +711,11 @@ def register(H):
             return idx
         t = text_of(arg)
         if t is not None:
+            # غلام (گام ۱۴۶۸): نام بُعد زمان تایم‌تیبل
+            if allow_time and getattr(
+                    T, "is_timetable", False) and \
+                    t == _mr._table_dimension_names(T)[0]:
+                return [-1]
             if t not in T.names:
                 err(name, f"groupvars: متغیر '{t}' در جدول "
                           "نیست")
@@ -447,20 +724,26 @@ def register(H):
             items = arg.flat_column_major()
             if items and all(text_of(v) is not None
                              for v in items):
-                return [resolve_vars(name, T, text_of(v))[0]
+                return [resolve_vars(
+                    name, T, text_of(v),
+                    allow_time=allow_time)[0]
                         for v in items]
             err(name, "groupvars نام متغیر یا سلول نام‌هاست")
         if is_handle(arg):
             err(name, "groupvars با دستگیره و vartype و "
                       "pattern پشتیبانی نمی‌شود؛ نام یا "
                       "شمارهٔ متغیر بده")
-        a = numeric(name, arg, "groupvars")
-        flat = a.ravel(order="F")
-        if a.dtype.kind == "b":
+        # غلام (گام ۱۴۶۴، X26): بردار منطقی گزینندهٔ متغیر
+        # است (false پایانی حذف‌شدنی)؛ پیش از numeric دیده
+        # می‌شود چون as_array آن را شمارهٔ متغیر می‌کرد
+        if type(arg) is np.ndarray and arg.dtype == bool:
+            flat = arg.ravel(order="F")
             if flat.size > len(T.names):
                 err(name, "groupvars بردار منطقی به پهنای "
                           "جدول است")
             return [i for i, v in enumerate(flat) if v]
+        a = numeric(name, arg, "groupvars")
+        flat = a.ravel(order="F")
         idx = []
         for v in flat:
             if v != int(v) or not 1 <= int(v) <= len(T.names):
@@ -475,22 +758,28 @@ def register(H):
                 "[B,BG,BP] = groupcounts(A[,groupbins])")
         if isinstance(a[0], TableArray):
             T = a[0]
-            if T.is_timetable:
-                err("groupcounts",
-                    "timetable پشتیبانی نمی‌شود؛ جدول بده")
+            # غلام (گام ۱۴۶۸): تایم‌تیبل هم می‌آید و خروجی
+            # جدول است؛ گروه‌بندی با نام بُعد زمان (-1)
             if len(a) < 2:
                 err("groupcounts",
                     "G = groupcounts(T, groupvars[,groupbins])")
-            group_idx = resolve_vars("groupcounts", T, a[1])
+            group_idx = resolve_vars("groupcounts", T, a[1],
+                                     allow_time=True)
             if not group_idx:
                 err("groupcounts", "groupvars خالی است")
             specs = []
             for i in group_idx:
-                spec = column_spec("groupcounts", T.cols[i],
-                                   T.height, T.names[i])
+                if i == -1:
+                    col = T.rowtimes
+                    vname = _mr._table_dimension_names(T)[0]
+                else:
+                    col = T.cols[i]
+                    vname = T.names[i]
+                spec = column_spec("groupcounts", col,
+                                   T.height, vname)
                 if spec is None:
                     err("groupcounts",
-                        f"متغیر گروه‌بندی '{T.names[i]}' بردار "
+                        f"متغیر گروه‌بندی '{vname}' بردار "
                         "عددی یا متنی یا رده‌ای تک‌ستونی است")
                 specs.append(spec)
             rest, opt_args = split_options(list(a[2:]))
@@ -502,15 +791,17 @@ def register(H):
                 parse_options("groupcounts", opt_args,
                               bins is not None)
             specs = apply_all_bins("groupcounts", specs,
-                                   bins, incl)
+                                   bins, incl,
+                                   include_empty)
             combos, rows_of = group_rows(
                 specs, T.height, include_missing,
                 include_empty)
             names, cols = [], []
             for j, spec in enumerate(specs):
-                base = T.names[group_idx[j]]
-                names.append(f"disc_{base}" if spec["binned"]
-                             else base)
+                # غلام (گام ۱۴۶۸): نام ستون بازه زمانی
+                # <unit>_<var> است، نه disc_<var>
+                names.append(spec.get("bin_name")
+                             or spec.get("name"))
                 cols.append(bg_column(
                     spec, [c[j] for c in combos]))
             counts = np.array([[float(len(r))]
@@ -556,7 +847,11 @@ def register(H):
                     if n is None:
                         err("groupcounts", "A خالی است")
             elif isinstance(arg, (StringArray,
-                                  CategoricalArray)):
+                                  CategoricalArray,
+                                  DateTimeArray,
+                                  DurationArray)):
+                # غلام (گام ۱۴۶۴، X27): صورت آرایه‌ای
+                # زمانی groupcounts هم گروه می‌شود
                 n = arg.size if min(arg.shape) == 1 \
                     else arg.shape[0]
             else:
@@ -576,7 +871,7 @@ def register(H):
             parse_options("groupcounts", opt_args,
                           bins is not None)
         specs = apply_all_bins("groupcounts", specs, bins,
-                               incl)
+                               incl, include_empty)
         combos, rows_of = group_rows(specs, n,
                                      include_missing,
                                      include_empty)
@@ -849,14 +1144,14 @@ def register(H):
                          for nm in data_names]
             rows = filter_rows(it, func, data_cols, specs,
                                table.height)
-            return TableArray(
-                table.names,
+            # غلام (گام ۱۴۶۴، X28): خروجی سطرهای همان T
+            # است؛ از _like می‌گذرد تا Properties (واحد،
+            # توضیح، DimensionNames) و نام سطر و زمان
+            # timetable بماند، مثل نمایه‌سازی سطری
+            return table._like(
+                list(table.names),
                 [take_rows(c, rows) for c in table.cols],
-                [table.rownames[r] for r in rows]
-                if table.rownames else None,
-                take_rows(table.rowtimes, rows)
-                if table.is_timetable else None,
-                table.time_name)
+                rows=rows)
         # array form
         A = a[0]
         if type(A) is not np.ndarray or A.ndim > 2:
@@ -879,13 +1174,10 @@ def register(H):
             BG = bg_column(specs[0],
                            [specs[0]["vals"][r]
                             for r in rows])
-        elif all(spec["kind"] in ("numeric", "logical")
-                 for spec in specs):
-            BG = np.hstack([bg_column(
-                spec, [spec["vals"][r] for r in rows])
-                for spec in specs]) if rows else \
-                np.empty((0, len(specs)))
         else:
+            # غلام (گام ۱۴۶۴، X29): BG چندگروهی همیشه
+            # سلول‌آرایهٔ بردارهای ستونی است، حتی وقتی
+            # همهٔ گروه‌ها عددی‌اند (سند groupfilter)
             BG = CellArray([[bg_column(
                 spec, [spec["vals"][r] for r in rows])
                 for spec in specs]])

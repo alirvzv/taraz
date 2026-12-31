@@ -133,11 +133,14 @@ class TestGroupfilter213(unittest.TestCase):
         self.assertTrue(np.allclose(e["BG"], [[1], [2]]))
 
     def test_groupfilter_errors(self):
-        with self.assertRaises(EvalError):  # groupbins
-            env("T = table(datetime(2017,3,[4;2]),[1;2],"
+        # غلام (گام ۱۴۶۴، X27): بازه‌بندی 'month' روی
+        # datetime دیگر خطا نیست؛ هر دو سطر یک ماه‌اند و
+        # بیشینهٔ V می‌ماند
+        e = env("T = table(datetime(2017,3,[4;2]),[1;2],"
                 "'VariableNames',{'D','V'});"
                 "G = groupfilter(T,'D','month',"
                 "@(x) x == max(x));")
+        self.assertEqual(numcol(e["G"], 1), [[2.0]])
         with self.assertRaises(EvalError):  # not a handle
             env("T = table([1;1],[2;3]);"
                 "G = groupfilter(T,1,'mean');")
@@ -397,17 +400,17 @@ class TestSplitMerge213(unittest.TestCase):
                          ["A", "BloodPressure", "D"])
 
     def test_mergevars_as_table_rejected_and_roundtrip(self):
-        # 'MergeAsTable',true is documented, but a nested
-        # table variable crashes Taraz's table display, so
-        # it must reject by name, not return a table that
-        # cannot be shown
-        with self.assertRaises(EvalError):
-            env("T1 = table({'a';'b'},[1;2],"
-                "datetime(2020,1,[1;2]),'VariableNames',"
-                "{'Cause','Loss','RestorationTime'});"
-                "T2 = mergevars(T1,{'Cause','Loss',"
-                "'RestorationTime'},'NewVariableName',"
-                "'LossData','MergeAsTable',true);")
+        # Gholam (step1464): 'MergeAsTable',true was
+        # implemented in step1458 (X23), so the old
+        # rejection expectation is stale; assert the
+        # documented nested table variable instead.
+        e0 = env("T1 = table({'a';'b'},[1;2],"
+                 "datetime(2020,1,[1;2]),'VariableNames',"
+                 "{'Cause','Loss','RestorationTime'});"
+                 "T2 = mergevars(T1,{'Cause','Loss',"
+                 "'RestorationTime'},'NewVariableName',"
+                 "'LossData','MergeAsTable',true);")
+        self.assertEqual(e0["T2"].names, ["LossData"])
         e = env("U = table([1;2],[3;4],[5;6],"
                 "'VariableNames',{'A','B','C'});"
                 "W = splitvars(mergevars(U,{'B','C'},"

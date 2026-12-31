@@ -744,8 +744,16 @@ def register(H):
         return total
 
     # D2: handle property assignment hook for mr.py
+    # delegate misses to the predecessor hook (see the same
+    # fix in ext_compat449: lazy load order can place this
+    # hook above side-preloaded setters)
+    PREV_ASSIGN_HOOK = getattr(
+        _mr, "_HANDLE_STRUCT_ASSIGN_HOOK", None)
+
     def afe_assign_hook(value, prop, val):
         if not is_afe(value):
+            if PREV_ASSIGN_HOOK is not None:
+                return PREV_ASSIGN_HOOK(value, prop, val)
             return None
         name = "audioFeatureExtractor"
         d = value.data[0][0]

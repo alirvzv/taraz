@@ -750,7 +750,7 @@ class TestFuzz574(unittest.TestCase):
     def test_d5_display_not_axes(self):
         e = env("pc=pointCloud([0 0 0;1 1 1]);"
                 "ax=pcshowpair(pc,pc);c=class(ax);")
-        self.assertEqual(c if False else e["c"],
+        self.assertEqual(e["c"],
                          "matlab.graphics.axis.Axes")
 
     @unittest.expectedFailure

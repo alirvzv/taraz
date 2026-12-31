@@ -395,8 +395,9 @@ def wavefun_ref(wname, it):
                                         den // 2)
                          for k in range(len(g)))
         for i in range(support * den + 1)]) if den > 1 else \
-        np.sqrt(2) * sum(g[k] * phi_rec(2 * i - k, 1)
-                         for k in range(len(g)))
+        np.array([np.sqrt(2) * sum(g[k] * phi_rec(2 * i - k, 1)
+                                   for k in range(len(g)))
+                  for i in range(support + 1)])
     return phi, psi, x
 
 

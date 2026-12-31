@@ -21,6 +21,11 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+# Benchmark gate: the subset runs the same NumPy kernels on both
+# sides, so Taraz may trail by interpreter dispatch, never by an
+# order of magnitude.  5x is far above same-machine noise; past
+# it, `verify.py` fails instead of blessing a slowdown.
+BENCH_RATIO_LIMIT = 5.0
 
 
 def run_stage(argv):
@@ -93,13 +98,19 @@ def benchmark_subset():
     ]
     lines = []
     total = 0.0
+    worst = 0.0
     for name, setup, op, np_fn in cases:
         t_ms = bench_taraz(setup, op)
         n_ms = bench_np(np_fn)
         total += t_ms
+        ratio = t_ms / n_ms if n_ms > 0 else float("inf")
+        worst = max(worst, ratio)
         lines.append(f"{name}: Taraz {t_ms:.2f} ms, "
-                     f"NumPy {n_ms:.2f} ms ({t_ms / n_ms:.2f}x)")
-    return True, "; ".join(lines), total / 1000.0
+                     f"NumPy {n_ms:.2f} ms ({ratio:.2f}x)")
+    lines.append(f"worst ratio {worst:.2f}x "
+                 f"(limit {BENCH_RATIO_LIMIT:g}x)")
+    return worst <= BENCH_RATIO_LIMIT, "; ".join(lines), \
+        total / 1000.0
 
 
 def main():

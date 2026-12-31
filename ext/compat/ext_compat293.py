@@ -366,14 +366,20 @@ def register(H):
         if A.size == 0:
             out = np.zeros((0, 0), dtype=A.dtype)
         elif not np.all(np.isfinite(A)):
-            # NaN/Inf input: LAPACK propagation, as the core did
-            # (inv([NaN 0; 0 1]) is all-NaN).
-            with np.errstate(divide="ignore", invalid="ignore",
-                             over="ignore"):
-                try:
-                    out = np.linalg.inv(A)
-                except np.linalg.LinAlgError:
-                    out = np.full(A.shape, np.nan, dtype=A.dtype)
+            # NaN input: all-NaN result (pinned semantics;
+            # LAPACK's own propagation varies by build -- some
+            # return the finite cofactor block untouched).
+            # Inf input keeps LAPACK propagation.
+            if np.any(np.isnan(A)):
+                out = np.full(A.shape, np.nan, dtype=A.dtype)
+            else:
+                with np.errstate(divide="ignore", invalid="ignore",
+                                 over="ignore"):
+                    try:
+                        out = np.linalg.inv(A)
+                    except np.linalg.LinAlgError:
+                        out = np.full(A.shape, np.nan,
+                                      dtype=A.dtype)
         elif is_singular(A):
             warn_singular(it)
             out = lu_solve_nonfinite(A, np.eye(len(A),
@@ -407,7 +413,8 @@ def register(H):
             empty = np.zeros((0, 0), dtype=A.dtype)
             if nout_of(it) <= 1:
                 return empty
-            return multi_out(it, [empty.copy(), empty])
+            return multi_out(it, [empty.copy(), empty,
+                                   empty.copy()])
         from scipy.linalg import lapack
         permute = 0 if opt == "noperm" else 1
         scale_flag = 0 if opt == "noscale" else 1
@@ -445,7 +452,14 @@ def register(H):
                 "balance: بازسازی تبدیل متعادل‌سازی ناسازگار شد")
         if nout_of(it) <= 1:
             return B
-        return multi_out(it, [T, B])
+        if nout_of(it) == 2:
+            return multi_out(it, [T, B])
+        # [S, P, B] = balance(A): S is the balanced matrix B,
+        # P the permutation matrix and B the scaling
+        # diagonal, with S = inv(B) * P' * A * P * B.
+        Bd = np.diag(factors.astype(B.dtype)
+                     if np.iscomplexobj(B) else factors)
+        return multi_out(it, [B, P, Bd])
 
     # ---- D4 + D5 + D6: schur / hess --------------------------
 
@@ -582,13 +596,15 @@ def register(H):
         "mrdivide": (divide_builtin("mrdivide"), (2, 1), None),
         "linsolve": (linsolve_fn, (-1, 2), None),
         "balance": (
-            balance_fn, (-1, 2),
-            "[T, B] = balance(A, 'noperm' | 'noscale')\n"
+            balance_fn, (-1, 3),
+            "[T, B] = balance(A, 'noperm' | 'noscale')  یا  "
+            "[S, P, B] = balance(A)\n"
             "متعادل‌سازی ماتریس برای پایداری عددی مقادیر ویژه: "
             "B = T^{-1}*A*T با جایگشت و مقیاس توانیِ دو؛ "
             "'noperm' جایگشت را خاموش و فقط مقیاس می‌کند و "
             "'noscale' مقیاس را خاموش و فقط جایگشت می‌دهد. "
-            "خروجی تک‌تایی B است.\n"
+            "خروجی تک‌تایی B است؛ با سه خروجی [S, P, B] S همان "
+            "ماتریس متعادل، P ماتریس جایگشت و B قطری مقیاس است.\n"
             "مثال: [T, B] = balance([1 1000; 0.001 2], "
             "'noscale');"),
         "schur": (

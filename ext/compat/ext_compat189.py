@@ -33,9 +33,23 @@ Implemented:
   true), 'IncludeEmptyGroups' (default false) and
   'IncludedEdge' (only with groupbins) follow the page.
 
-Rejected by name, never approximated: timetable input,
-datetime/duration data and time-unit groupbins, complex
-data, pattern/vartype/function-handle variable selectors.
+Rejected by name, never approximated: complex data,
+pattern/vartype/function-handle variable selectors, and
+datetime/duration as array-form data A.  Datetime/duration
+grouping variables without binning group by their serial
+value (step 1465, the adjacent gap left by step 1464 X27).
+Step 1468 closes the remaining time-bin gap: time-unit
+groupbins ('second'..'century' and the component units
+'secondofminute'..'quarterofyear'), datetime/duration bin
+edges, duration/calendarDuration bin widths and a bin count
+on a time grouping variable, in array and table form and
+on a timetable's row times (output is a table, bin variable
+named <unit>_<var> or disc_<var>); 'IncludedEdge','right'
+applies to interval bins, 'IncludeMissingGroups' defaults
+true and 'IncludeEmptyGroups' fills the bins between the
+first and last (full component domain for component units).
+Table datavars may be datetime/duration for the methods
+that are defined on them.
 Table datavars default to the nongrouping numeric/logical
 variables; a specified non-numeric datavar is an error.
 
@@ -45,6 +59,7 @@ already-working discretize basics and error assertions),
 26 green after; reference values hand-computed.
 """
 import itertools
+import math
 
 
 def register(H):
@@ -57,6 +72,13 @@ def register(H):
     StringArray = H["StringArray"]
     CategoricalArray = H["CategoricalArray"]
     TableArray = H["TableArray"]
+    # غلام (گام ۱۴۶۵): نوع‌های زمانی برای گروه‌بندی
+    # datetime/duration بی‌بازه‌بندی در groupsummary لازم‌اند
+    DateTimeArray = H["DateTimeArray"]
+    DurationArray = H["DurationArray"]
+    # غلام (گام ۱۴۶۸): تبدیل سریال↔datetime و نوع
+    # calendarDuration از هسته خوانده می‌شود، مثل ۲۴۱
+    import mr as _mr
     CAT = "آمار و احتمال"
     METHODS = ("sum", "mean", "median", "mode", "var", "std",
                "min", "max", "range", "nummissing",
@@ -327,6 +349,22 @@ def register(H):
                 "domain": list(cats), "cats": list(cats),
                 "ordinal": ordinal, "name": name}
 
+    # غلام (گام ۱۴۶۵): متغیر گروه‌بندی datetime/duration با
+    # کلید سریالی (روز، NaN یعنی NaT/گمشده) گروه می‌شود و
+    # قالب نگه داشته می‌شود تا BG/ستون جدول همان نوع بماند؛
+    # پیش از این column_values آن را به numeric می‌فرستاد و
+    # «datetime عدد نیست» می‌گرفت (شکاف مجاور گام ۱۴۶۴)
+    def spec_time(vals, kind, template, name=None):
+        # غلام (گام ۱۴۶۸): None (NaT پس از بازه‌بندی) هم
+        # گمشده است، نه فقط NaN سریالی
+        vals = [None if v is None or
+                (isinstance(v, float) and np.isnan(v))
+                else float(v) for v in vals]
+        return {"kind": kind, "vals": vals,
+                "domain": sorted({v for v in vals
+                                   if v is not None}),
+                "name": name, "template": template}
+
     def column_values(name, arg, n, what="groupvars"):
         """One grouping vector -> list of n raw values, or
         None if arg is not a single vector of length n."""
@@ -349,6 +387,16 @@ def register(H):
             return None
         if text_of(arg) is not None or is_handle(arg):
             return None
+        # غلام (گام ۱۴۶۵): بردار زمانی تک‌ستونی/تک‌سطری؛
+        # قالب در جای cats tuple برمی‌گردد تا make_spec
+        # همان نوع را برای خروجی نگه دارد
+        if isinstance(arg, (DateTimeArray, DurationArray)):
+            if arg.size == n and min(arg.shape) == 1:
+                return ("datetime"
+                        if isinstance(arg, DateTimeArray)
+                        else "duration",
+                        arg.flat_column_major(), arg, False)
+            return None
         if isinstance(arg, np.ndarray) and \
                 arg.dtype.kind == "b" and arg.size == n and \
                 min(arg.shape) == 1:
@@ -365,6 +413,8 @@ def register(H):
 
     def make_spec(parsed, name=None):
         kind, vals, cats, ordinal = parsed
+        if kind in ("datetime", "duration"):
+            return spec_time(vals, kind, cats, name)
         if kind == "categorical":
             return spec_categorical(vals, cats, ordinal, name)
         if kind in ("string", "cellstr"):
@@ -407,6 +457,20 @@ def register(H):
                 else:
                     specs.append(spec_text(col, "string"))
             return specs
+        # غلام (گام ۱۴۶۵): ماتریس زمانی چندستونی مثل ماتریس
+        # عددی است؛ هر ستون یک متغیر گروه‌بندی جدا
+        if isinstance(arg, (DateTimeArray, DurationArray)):
+            if arg.shape[0] != n:
+                err("groupsummary",
+                    "groupvars به شمار سطرهای A سطر دارد")
+            kind = "datetime" if isinstance(
+                arg, DateTimeArray) else "duration"
+            for c in range(arg.shape[1]):
+                col = [arg.data[r][c] for r in range(n)]
+                specs.append(spec_time(
+                    col, kind,
+                    arg._spawn([[v] for v in col])))
+            return specs
         a = numeric("groupsummary", arg, "groupvars")
         if a.ndim == 2 and a.shape[0] == n:
             for c in range(a.shape[1]):
@@ -417,24 +481,316 @@ def register(H):
             "groupvars بردار ستونی یا ماتریس یا سلولی از "
             "بردارها به طول سطرهای A است")
 
-    def apply_bins(spec, bins, incl, n):
-        """Bin one grouping spec; returns a categorical spec."""
+    # غلام (گام ۱۴۶۸): بازه‌بندی زمانی groupsummary؛ منطق
+    # کلید بازه همان گام ۲۴۱/۱۴۶۴ است (آغاز بازه، هفته از
+    # یکشنبه، مؤلفه‌ای‌ها مقدار مؤلفه) تا دو پیاده‌سازی
+    # واگرا نشوند؛ واحدهای duration طبق سند فقط
+    # second/minute/hour/day/year‌اند
+    _FIXED_DAYS = {"second": 1.0 / 86400, "minute": 1.0 / 1440,
+                   "hour": 1.0 / 24, "day": 1.0, "week": 7.0}
+    _DAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday",
+                  "Thursday", "Friday", "Saturday")
+    _MONTH_NAMES = ("January", "February", "March", "April",
+                    "May", "June", "July", "August",
+                    "September", "October", "November",
+                    "December")
+    _COMPONENT_DOMAIN = {
+        "secondofminute": list(range(60)),
+        "minuteofhour": list(range(60)),
+        "hourofday": list(range(24)),
+        "dayofweek": list(range(1, 8)),
+        "dayofmonth": list(range(1, 32)),
+        "dayofyear": list(range(1, 367)),
+        "weekofmonth": list(range(1, 7)),
+        "weekofyear": list(range(1, 55)),
+        "monthofyear": list(range(1, 13)),
+        "quarterofyear": list(range(1, 5))}
+
+    def time_bin_key(x, unit, is_dt):
+        """Bin-start serial for interval units, component
+        value for component units; x is a serial day count
+        and never None here."""
+        if unit in _FIXED_DAYS and unit != "week":
+            scale = 1.0 / _FIXED_DAYS[unit]
+            return math.floor(x * scale + 1e-9) / scale
+        if unit == "week":
+            if not is_dt:
+                err("groupsummary",
+                    "دسته‌بندی duration با 'week' در سند "
+                    "نیست؛ 'second' تا 'day' و 'year' هست")
+            when = _mr._from_datenum(math.floor(x))
+            return math.floor(x) - (when.weekday() + 1) % 7
+        if unit == "year" and not is_dt:
+            width = 365.2425        # years(1) in days
+            return math.floor(x / width + 1e-9) * width
+        if not is_dt:
+            err("groupsummary",
+                f"دسته‌بندی duration با '{unit}' در سند "
+                "نیست؛ 'second' تا 'day' و 'year' هست")
+        when = _mr._from_datenum(x)
+        if unit in ("month", "quarter", "year", "decade",
+                    "century"):
+            import datetime as _dtmod
+            if unit == "month":
+                start = _dtmod.datetime(when.year, when.month, 1)
+            elif unit == "quarter":
+                start = _dtmod.datetime(
+                    when.year, 3 * ((when.month - 1) // 3) + 1, 1)
+            elif unit == "year":
+                start = _dtmod.datetime(when.year, 1, 1)
+            elif unit == "decade":
+                start = _dtmod.datetime(
+                    when.year - when.year % 10, 1, 1)
+            else:
+                start = _dtmod.datetime(
+                    when.year - when.year % 100, 1, 1)
+            return _mr._datenum_of(start)
+        if unit == "secondofminute":
+            return when.second
+        if unit == "minuteofhour":
+            return when.minute
+        if unit == "hourofday":
+            return when.hour
+        if unit == "dayofweek":
+            return (when.weekday() + 1) % 7 + 1
+        if unit == "dayname":
+            return _DAY_NAMES[(when.weekday() + 1) % 7]
+        if unit == "dayofmonth":
+            return when.day
+        if unit == "dayofyear":
+            return when.timetuple().tm_yday
+        if unit == "weekofmonth":
+            return (when.day - 1) // 7 + 1
+        if unit == "weekofyear":
+            return int(when.strftime("%U")) + 1
+        if unit == "monthname":
+            return _MONTH_NAMES[when.month - 1]
+        if unit == "monthofyear":
+            return when.month
+        if unit == "quarterofyear":
+            return (when.month - 1) // 3 + 1
+        err("groupsummary",
+            f"groupbins زمانی '{unit}' شناخته نیست")
+
+    def next_bin_start(start, unit, is_dt):
+        """Start of the interval bin after the one starting
+        at serial `start` (interval units only)."""
+        if unit in _FIXED_DAYS:
+            return start + _FIXED_DAYS[unit]
+        if unit == "year" and not is_dt:
+            return start + 365.2425
+        import datetime as _dtmod
+        when = _mr._from_datenum(start)
+        months = {"month": 1, "quarter": 3, "year": 12,
+                  "decade": 120, "century": 1200}[unit]
+        total = when.year * 12 + when.month - 1 + months
+        year, month = divmod(total, 12)
+        return _mr._datenum_of(_dtmod.datetime(
+            year, month + 1, 1))
+
+    def interval_domain(vals, unit, is_dt, include_empty):
+        """Domain of an interval-binned spec: the bins
+        present, or every bin from first to last when empty
+        groups are included (so a gap month appears)."""
+        present = sorted({v for v in vals if v is not None})
+        if not include_empty or len(present) < 2:
+            return present
+        domain = [present[0]]
+        while domain[-1] < present[-1] - 1e-9:
+            if len(domain) > 200000:
+                err("groupsummary",
+                    "IncludeEmptyGroups با این واحد وقت "
+                    "بیش از 200000 بازه می‌سازد؛ واحد "
+                    "بزرگ‌تری بده")
+            domain.append(next_bin_start(domain[-1], unit,
+                                         is_dt))
+        return domain
+
+    def apply_bins(spec, bins, incl, n, include_empty=False):
+        """Bin one grouping spec.  The result carries
+        bin_name for the table form: <unit>_<var> for a
+        time unit, disc_<var> for edges/width/count."""
+        name = spec.get("name")
         t = text_of(bins)
         if t is not None:
             key = t.strip().lower()
             if key == "none":
                 return spec
-            if key in TIME_UNITS:
+            if key not in TIME_UNITS:
                 err("groupsummary",
-                    "groupbins زمانی (واحد وقت) پشتیبانی "
-                    "نمی‌شود؛ لبه یا شمار بازه بده")
-            err("groupsummary",
-                "groupbins یکی از 'none'، بردار لبه‌ها یا "
-                "شمار بازه‌هاست")
+                    "groupbins یکی از 'none'، واحد وقت، "
+                    "بردار لبه‌ها، شمار بازه‌ها یا پهنای "
+                    "زمانی است")
+            if spec["kind"] not in ("datetime", "duration"):
+                err("groupsummary",
+                    "groupbins زمانی (واحد وقت) فقط بر "
+                    "متغیر گروه‌بندی datetime/duration "
+                    "می‌نشیند")
+            is_dt = spec["kind"] == "datetime"
+            vals = [None if v is None else
+                    time_bin_key(v, key, is_dt)
+                    for v in spec["vals"]]
+            # غلام (گام ۱۴۶۸): IncludedEdge='right' بازهٔ
+            # (آغاز، پایان] است و برچسبش لبهٔ راست؛ مقدار
+            # روی مرز به بازهٔ پیشین می‌رود
+            if incl == "right" and key not in \
+                    _COMPONENT_DOMAIN and key not in (
+                        "dayname", "monthname"):
+                vals = [None if v is None else
+                        v if abs(spec["vals"][i] - v) < 1e-9
+                        else next_bin_start(v, key, is_dt)
+                        for i, v in enumerate(vals)]
+            if key in ("dayname", "monthname"):
+                cats = list(_DAY_NAMES if key == "dayname"
+                            else _MONTH_NAMES)
+                out = spec_categorical(vals, cats, False, name)
+            elif key in _COMPONENT_DOMAIN:
+                out = spec_numeric(
+                    [None if v is None else float(v)
+                     for v in vals], False, name)
+                out["domain"] = [float(v) for v in
+                                 _COMPONENT_DOMAIN[key]]
+            else:
+                out = spec_time(vals, spec["kind"],
+                                spec["template"], name)
+                out["domain"] = interval_domain(
+                    vals, key, is_dt, include_empty)
+            if name:
+                out["bin_name"] = f"{key}_{name}"
+            return out
+        # غلام (گام ۱۴۶۸): لبه‌های datetime/duration و
+        # پهنای duration/calendarDuration بر متغیر زمانی
+        if isinstance(bins, _mr.CalendarDurationArray):
+            if spec["kind"] != "datetime" or bins.size != 1:
+                err("groupsummary",
+                    "پهنای calendarDuration اسکالر فقط بر "
+                    "متغیر datetime می‌نشیند")
+            months, days, secs = bins.data[0][0]
+            if months and not days and not secs:
+                if months < 0:
+                    err("groupsummary",
+                        "پهنای groupbins مثبت است")
+                vals = []
+                for v in spec["vals"]:
+                    if v is None:
+                        vals.append(None)
+                        continue
+                    when = _mr._from_datenum(v)
+                    total = when.year * 12 + when.month - 1
+                    total -= total % months
+                    year, month = divmod(total, 12)
+                    import datetime as _dtmod
+                    start = _mr._datenum_of(_dtmod.datetime(
+                        year, month + 1, 1))
+                    if incl == "right" and abs(v - start) > 1e-9:
+                        total += months
+                        year, month = divmod(total, 12)
+                        start = _mr._datenum_of(
+                            _dtmod.datetime(year, month + 1, 1))
+                    vals.append(start)
+                out = spec_time(vals, "datetime",
+                                spec["template"], name)
+                # domain steps by the calendar width
+                present = sorted({v for v in vals
+                                  if v is not None})
+                if include_empty and len(present) > 1:
+                    domain = [present[0]]
+                    while domain[-1] < present[-1] - 1e-9:
+                        when = _mr._from_datenum(domain[-1])
+                        total = (when.year * 12 + when.month
+                                 - 1 + months)
+                        year, month = divmod(total, 12)
+                        import datetime as _dtmod
+                        domain.append(_mr._datenum_of(
+                            _dtmod.datetime(year, month + 1,
+                                            1)))
+                    out["domain"] = domain
+            elif not months and (days or secs):
+                width = days + secs / 86400.0
+                out = width_spec(spec, width, incl,
+                                 include_empty)
+            else:
+                err("groupsummary",
+                    "پهنای calendarDuration آمیخته پشتیبانی "
+                    "نمی‌شود؛ ماه خالص یا روز/ثانیهٔ خالص بده")
+            if name:
+                out["bin_name"] = f"disc_{name}"
+            return out
+        if isinstance(bins, (DateTimeArray, DurationArray)):
+            if spec["kind"] not in ("datetime", "duration"):
+                err("groupsummary",
+                    "groupbins زمانی فقط بر متغیر "
+                    "گروه‌بندی datetime/duration می‌نشیند")
+            if (isinstance(bins, DateTimeArray)
+                    != (spec["kind"] == "datetime")):
+                err("groupsummary",
+                    "لبه‌ها و متغیر گروه‌بندی هم‌نوع‌اند: "
+                    "datetime با datetime و duration با "
+                    "duration")
+            edges = [float(row[0]) for row in bins.data]
+            if isinstance(bins, DurationArray) \
+                    and len(edges) == 1:
+                if not edges[0] > 0:
+                    err("groupsummary",
+                        "پهنای groupbins مثبت است")
+                out = width_spec(spec, edges[0], incl,
+                                 include_empty)
+                if name:
+                    out["bin_name"] = f"disc_{name}"
+                return out
+            if len(edges) < 2 or any(
+                    math.isnan(e) for e in edges) or any(
+                    edges[k + 1] <= edges[k]
+                    for k in range(len(edges) - 1)):
+                err("groupsummary",
+                    "لبه‌های groupbins صعودیِ اکید و دست‌کم "
+                    "دو تایند")
+            labels = time_bin_labels(edges, incl,
+                                     spec["kind"])
+            vals = edge_vals(spec["vals"], edges, labels,
+                             incl)
+            out = spec_categorical(vals, labels, True, name)
+            if name:
+                out["bin_name"] = f"disc_{name}"
+            return out
+        if spec["kind"] in ("datetime", "duration"):
+            # شمار بازه بر متغیر زمانی: لبه‌های هم‌فاصله
+            # میان کمینه و بیشینهٔ سریالی
+            a = numeric("groupsummary", bins, "groupbins") \
+                .astype(float)
+            if a.size != 1:
+                err("groupsummary",
+                    "groupbins متغیر زمانی واحد وقت، "
+                    "پهنای duration یا لبه‌های "
+                    "datetime/duration یا شمار بازه‌هاست؛ "
+                    "لبهٔ عددی خام بر زمان معنا ندارد")
+            nb = float(a.ravel()[0])
+            if not np.isfinite(nb) or nb < 1 or nb != int(nb):
+                err("groupsummary",
+                    "شمار بازه‌های groupbins عدد صحیح "
+                    "مثبت است")
+            present = [v for v in spec["vals"]
+                       if v is not None]
+            if not present:
+                err("groupsummary",
+                    "متغیر گروه‌بندی مقدار متناهی ندارد")
+            lo, hi = min(present), max(present)
+            edges = list(np.linspace(lo - 0.5, hi + 0.5,
+                                     int(nb) + 1)) \
+                if lo == hi else list(
+                    np.linspace(lo, hi, int(nb) + 1))
+            labels = time_bin_labels(edges, incl,
+                                     spec["kind"])
+            vals = edge_vals(spec["vals"], edges, labels,
+                             incl)
+            out = spec_categorical(vals, labels, True, name)
+            if name:
+                out["bin_name"] = f"disc_{name}"
+            return out
         if spec["kind"] not in ("numeric", "logical"):
             err("groupsummary",
-                "groupbins عددی فقط بر متغیر گروه‌بندی عددی "
-                "می‌نشیند")
+                "groupbins عددی فقط بر متغیر گروه‌بندی "
+                "عددی می‌نشیند")
         a = numeric("groupsummary", bins, "groupbins") \
             .astype(float)
         x = np.array([np.nan if v is None else float(v)
@@ -462,8 +818,77 @@ def register(H):
         idx = bin_index(x.reshape(-1, 1), edges, incl).ravel()
         vals = [None if np.isnan(v) else labels[int(v) - 1]
                 for v in idx]
-        return spec_categorical(vals, labels, True,
-                                spec.get("name"))
+        out = spec_categorical(vals, labels, True, name)
+        if name:
+            out["bin_name"] = f"disc_{name}"
+        return out
+
+    def width_spec(spec, width, incl, include_empty):
+        """Fixed-width time bins anchored at serial 0, the
+        same anchor steps 241/361 use."""
+        vals = []
+        for v in spec["vals"]:
+            if v is None:
+                vals.append(None)
+                continue
+            start = math.floor(v / width + 1e-9) * width
+            if incl == "right" and abs(v - start) > 1e-9:
+                start += width
+            vals.append(start)
+        out = spec_time(vals, spec["kind"], spec["template"],
+                        spec.get("name"))
+        present = sorted({v for v in vals if v is not None})
+        if include_empty and len(present) > 1:
+            domain = [present[0]]
+            while domain[-1] < present[-1] - 1e-9:
+                if len(domain) > 200000:
+                    err("groupsummary",
+                        "IncludeEmptyGroups با این پهنا "
+                        "بیش از 200000 بازه می‌سازد")
+                domain.append(domain[-1] + width)
+            out["domain"] = domain
+        return out
+
+    def edge_vals(vals, edges, labels, incl):
+        out = []
+        for v in vals:
+            idx = None
+            if v is not None:
+                if incl == "left":
+                    if edges[0] <= v < edges[-1]:
+                        idx = int(np.searchsorted(
+                            edges, v, side="right")) - 1
+                    elif v == edges[-1]:
+                        idx = len(edges) - 2
+                else:
+                    if edges[0] < v <= edges[-1]:
+                        idx = int(np.searchsorted(
+                            edges, v, side="left")) - 1
+                    elif v == edges[0]:
+                        idx = 0
+            out.append(None if idx is None else labels[idx])
+        return out
+
+    def time_bin_labels(edges, incl, kind):
+        def lab(v):
+            if kind == "datetime":
+                when = _mr._from_datenum(v)
+                if (when.hour, when.minute, when.second,
+                        when.microsecond) == (0, 0, 0, 0):
+                    return when.strftime("%d-%b-%Y")
+                return when.strftime("%d-%b-%Y %H:%M:%S")
+            return f"{v * 24:.15g} hr"
+        labels = []
+        for j in range(len(edges) - 1):
+            lo, hi = lab(edges[j]), lab(edges[j + 1])
+            if incl == "left":
+                labels.append(
+                    f"[{lo}, {hi}]" if j == len(edges) - 2
+                    else f"[{lo}, {hi})")
+            else:
+                labels.append(f"[{lo}, {hi}]" if j == 0
+                              else f"({lo}, {hi}]")
+        return labels
 
     def parse_methods(arg):
         """-> list of ('name', str) / ('handle', fn) or None
@@ -502,6 +927,10 @@ def register(H):
             return bool(items) and all(is_bins(v) for v in items)
         if isinstance(arg, (StringArray, CategoricalArray)):
             return False
+        # غلام (گام ۱۴۶۸): لبه/پهنای زمانی هم groupbins است
+        if isinstance(arg, (DateTimeArray, DurationArray,
+                            _mr.CalendarDurationArray)):
+            return arg.size >= 1
         try:
             a = np.asarray(as_array(arg))
         except Exception:
@@ -587,22 +1016,29 @@ def register(H):
             return StringArray([[v] for v in vals])
         if kind == "cellstr":
             return CellArray([[v] for v in vals])
+        # غلام (گام ۱۴۶۵): BG/ستون گروه زمانی از قالب ساخته
+        # می‌شود تا datetime/duration بماند، نه عدد سریالی
+        if kind in ("datetime", "duration"):
+            return spec["template"]._spawn(
+                [[np.nan if v is None else v] for v in vals])
         return CategoricalArray([[v] for v in vals],
                                 spec["cats"], spec["ordinal"])
 
     def compute(it, methods, columns, rows_of):
-        """columns: list of (label, [input vectors]) -- one
-        entry per output column block position; a named
-        method uses the first input, a handle uses all.
-        Returns (blocks, labels): blocks[m] is a 2-D array
-        groups x width for method m."""
+        """columns: list of (label, [input vectors],
+        [templates]) -- one entry per output column block
+        position; a named method uses the first input, a
+        handle uses all (a template input reaches the
+        handle as datetime/duration, step 1468).  Returns
+        (blocks, labels): blocks[m] is a 2-D array groups
+        x width for method m."""
         blocks, labels = [], []
         for kind, method in methods:
             rows_out = []
             width = None
             for rows in rows_of:
                 row = []
-                for label, inputs in columns:
+                for label, inputs, templates in columns:
                     if kind == "name":
                         row.append(stat(
                             method, inputs[0][rows]
@@ -611,8 +1047,15 @@ def register(H):
                         if not rows:
                             row.extend([np.nan] * (width or 1))
                             continue
-                        args = [v[rows].reshape(-1, 1)
-                                for v in inputs]
+                        # غلام (گام ۱۴۶۸): ورودی زمانی
+                        # دستگیره همان نوع را می‌گیرد
+                        args = [
+                            tpl._spawn(
+                                [[v[r]] for r in rows])
+                            if tpl is not None else
+                            v[rows].reshape(-1, 1)
+                            for v, tpl in zip(inputs,
+                                              templates)]
                         out = it.call_handle(method, args, 1)
                         if type(out) is not np.ndarray or \
                                 out.dtype.kind not in "biuf" or \
@@ -705,10 +1148,10 @@ def register(H):
                     err("groupsummary",
                         "groupbins سلولی به شمار متغیرهای "
                         "گروه‌بندی عنصر می‌خواهد")
-                specs = [apply_bins(s, b, incl, n)
+                specs = [apply_bins(s, b, incl, n, include_empty)
                          for s, b in zip(specs, items)]
             else:
-                specs = [apply_bins(s, bins, incl, n)
+                specs = [apply_bins(s, bins, incl, n, include_empty)
                          for s in specs]
         combos, rows_of = group_rows(specs, n, include_missing,
                                      include_empty)
@@ -725,19 +1168,29 @@ def register(H):
                 err("groupsummary",
                     "عنصرهای سلول A برای دستگیرهٔ چندورودی "
                     "هم‌عرض‌اند")
-            columns = [(None, [m[:, c] for m in elements])
+            columns = [(None, [m[:, c] for m in elements],
+                        [None] * len(elements))
                        for c in range(elements[0].shape[1])]
         else:
-            columns = [(None, [m[:, c]])
+            columns = [(None, [m[:, c]], [None])
                        for m in elements
                        for c in range(m.shape[1])]
         blocks, _ = compute(it, methods, columns, rows_of)
         return finish_array(it, specs, combos, rows_of, blocks)
 
     def resolve_vars(T, arg, what):
-        """Table variable selector -> list of column indices."""
+        """Table variable selector -> list of column
+        indices; -1 is a timetable's row times, selectable
+        by its dimension name as a grouping variable
+        (step 1468)."""
         t = text_of(arg)
         if t is not None:
+            # غلام (گام ۱۴۶۸): نام بُعد زمان تایم‌تیبل
+            # متغیر گروه‌بندی است، نه متغیر داده
+            if what == "groupvars" and \
+                    getattr(T, "is_timetable", False) and \
+                    t == _mr._table_dimension_names(T)[0]:
+                return [-1]
             if t not in T.names:
                 err("groupsummary",
                     f"{what}: متغیر '{t}' در جدول نیست")
@@ -771,8 +1224,12 @@ def register(H):
         return idx
 
     def table_spec(T, idx):
-        col = T.cols[idx]
-        name = T.names[idx]
+        if idx == -1:
+            col = T.rowtimes
+            name = _mr._table_dimension_names(T)[0]
+        else:
+            col = T.cols[idx]
+            name = T.names[idx]
         n = T.height
         parsed = column_values("groupsummary", col, n,
                                "متغیر گروه‌بندی")
@@ -783,20 +1240,27 @@ def register(H):
         return make_spec(parsed, name)
 
     def table_data_column(T, idx):
+        """-> [(serial vector, template or None)]; a
+        datetime/duration datavar keeps its template so
+        the result column keeps the type (step 1468,
+        formerly the ext_compat1290 intercept)."""
         col = T.cols[idx]
         if isinstance(col, np.ndarray) and \
                 col.dtype.kind in "biuf" and col.ndim == 2:
-            return [col[:, c].astype(float)
+            return [(col[:, c].astype(float), None)
                     for c in range(col.shape[1])]
+        if isinstance(col, (DateTimeArray, DurationArray)) \
+                and col.shape[1] == 1:
+            return [(np.array([float(row[0])
+                               for row in col.data]), col)]
         err("groupsummary",
-            f"متغیر داده '{T.names[idx]}' عددی نیست؛ روش‌های "
-            "groupsummary بر دادهٔ عددی می‌نشینند")
+            f"متغیر داده '{T.names[idx]}' عددی یا "
+            "datetime/duration تک‌ستونی نیست")
 
     def table_form(it, a):
         T = a[0]
-        if getattr(T, "is_timetable", False):
-            err("groupsummary",
-                "timetable پشتیبانی نمی‌شود؛ جدول بده")
+        # غلام (گام ۱۴۶۸): تایم‌تیبل هم می‌آید و خروجی
+        # جدول است (سند)؛ گروه‌بندی با نام بُعد زمان
         if len(a) < 2:
             err("groupsummary",
                 "G = groupsummary(T, groupvars[, method"
@@ -834,25 +1298,22 @@ def register(H):
                     err("groupsummary",
                         "groupbins سلولی به شمار متغیرهای "
                         "گروه‌بندی عنصر می‌خواهد")
-                specs = [apply_bins(s, b, incl, T.height)
+                specs = [apply_bins(s, b, incl, T.height,
+                                 include_empty)
                          for s, b in zip(specs, items)]
             else:
-                specs = [apply_bins(s, bins, incl, T.height)
+                specs = [apply_bins(s, bins, incl, T.height,
+                                 include_empty)
                          for s in specs]
         combos, rows_of = group_rows(specs, T.height,
                                      include_missing,
                                      include_empty)
         names, cols = [], []
         for j, spec in enumerate(specs):
-            base = T.names[group_idx[j]]
-            names.append(f"disc_{base}" if binned and
-                         spec["kind"] == "categorical" and
-                         text_of(bins) is None or
-                         (binned and isinstance(bins, CellArray)
-                          and text_of(
-                              bins.flat_column_major()[j])
-                          is None)
-                         else base)
+            # غلام (گام ۱۴۶۸): نام ستون بازه <unit>_<var>
+            # یا disc_<var> است و apply_bins تعیینش می‌کند
+            names.append(spec.get("bin_name")
+                         or spec.get("name"))
             cols.append(bg_column(spec, combos, j))
         names.append("GroupCount")
         cols.append(np.array([[float(len(r))] for r in rows_of]))
@@ -881,30 +1342,57 @@ def register(H):
                         "اجرا شوند")
                 columns = []
                 for pos in range(len(var_lists[0])):
-                    inputs, labels = [], []
+                    inputs, labels, templates = [], [], []
                     for vl in var_lists:
                         vecs = table_data_column(T, vl[pos])
                         if len(vecs) != 1:
                             err("groupsummary",
                                 "متغیر دادهٔ دستگیرهٔ چندورودی "
                                 "تک‌ستونی است")
-                        inputs.append(vecs[0])
+                        inputs.append(vecs[0][0])
+                        templates.append(vecs[0][1])
                         labels.append(T.names[vl[pos]])
-                    columns.append(("_".join(labels), inputs))
+                    columns.append(("_".join(labels), inputs,
+                                    templates))
             else:
                 if datavars is None:
                     data_idx = [i for i in range(len(T.names))
                                 if i not in group_idx and
-                                isinstance(T.cols[i], np.ndarray)
-                                and T.cols[i].dtype.kind
-                                in "biuf"]
+                                (isinstance(T.cols[i],
+                                            np.ndarray)
+                                 and T.cols[i].dtype.kind
+                                 in "biuf"
+                                 or isinstance(
+                                     T.cols[i],
+                                     (DateTimeArray,
+                                      DurationArray)))]
                 else:
                     data_idx = resolve_vars(T, datavars,
                                             "datavars")
                 columns = []
                 for i in data_idx:
-                    for vec in table_data_column(T, i):
-                        columns.append((T.names[i], [vec]))
+                    for vec, tpl in table_data_column(T, i):
+                        columns.append((T.names[i], [vec],
+                                        [tpl]))
+            # غلام (گام ۱۴۶۸): روش نامعتبر بر datavar
+            # زمانی خطای نام‌دار است، نه عدد سریالی خاموش
+            for kind, method in methods:
+                if kind != "name":
+                    continue
+                for _label, _inputs, templates in columns:
+                    tpl = templates[0]
+                    if tpl is None:
+                        continue
+                    allowed = ("mean", "min", "max",
+                               "median", "mode",
+                               "nummissing", "numunique") \
+                        if isinstance(tpl, DateTimeArray) \
+                        else METHODS
+                    if method not in allowed:
+                        err("groupsummary",
+                            f"روش '{method}' بر متغیر دادهٔ "
+                            f"{'datetime' if isinstance(tpl, DateTimeArray) else 'duration'} "
+                            "تعریف نشده است")
             blocks, _ = compute(it, methods, columns, rows_of)
             fun_no = 0
             for (kind, method), block in zip(methods, blocks):
@@ -915,11 +1403,20 @@ def register(H):
                     prefix = method
                 width = block.shape[1] // max(len(columns), 1) \
                     if columns else 0
-                for label, _inputs in columns:
+                for label, _inputs, _tpls in columns:
                     for _ in range(width):
                         names.append(f"{prefix}_{label}")
                 for c in range(block.shape[1]):
-                    cols.append(block[:, [c]])
+                    tpl = columns[c // width][2][0] \
+                        if width else None
+                    if kind == "name" and tpl is not None \
+                            and method not in (
+                                "nummissing", "numunique",
+                                "nnz"):
+                        cols.append(tpl._spawn(
+                            [[v] for v in block[:, c]]))
+                    else:
+                        cols.append(block[:, [c]])
         return multi_out(it, [TableArray(names, cols)])
 
     def groupsummary(it, a):
@@ -964,7 +1461,8 @@ def register(H):
             "'max' و 'range' و 'nummissing' و 'numunique' و "
             "'nnz' و 'all'، سلولی از روش‌ها، یا دستگیرهٔ تابع "
             "(NaN در روش‌های نامی حذف می‌شود، در دستگیره نه). "
-            "groupbins لبه‌ها یا شمار بازه‌ها یا 'none' است؛ "
+            "groupbins لبه‌ها یا شمار بازه‌ها یا 'none' یا "
+            "واحد وقت و لبه و پهنای زمانی است؛ "
             "'IncludeMissingGroups' و 'IncludeEmptyGroups' و "
             "'IncludedEdge' نیز هست. صورت جدولی جدول با "
             "GroupCount و ستون‌های <method>_<var> می‌دهد و "

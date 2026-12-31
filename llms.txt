@@ -27,12 +27,12 @@ standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,439 built-in functions (registry count measured in-process
-  2026-12-31, re-counted coordinator step 1451 after `proflik` landed step 1447;
+- 7,451 built-in functions (registry count measured in-process
+  2027-01-01 after PR #50 merge into step 1471; wheel smoke confirmed 7,451;
   the count moves as lanes land —
   verify with `help <name>`, do not quote it as frozen).
-- 1,868 core tests passing (core green step 1134, still green
-  through step 1445, 2026-12-31; was 1,867 through step 1093); NIST StRD reference datasets
+- 1,869 core tests passing (core green through PR #50 merge,
+  2027-01-01; was 1,867 through step 1093); NIST StRD reference datasets
   58/58 (2026-12-23); curated external scripts 144/144 passing
   (2026-12-31, coordinator re-run). Unmodified real MATLAB course scripts: the first
   2026-12-29 probe passed only 4/48 end-to-end (19/48 with a shim);

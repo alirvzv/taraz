@@ -33,8 +33,10 @@ pattern) plus two new registry entries; mr.py untouched:
 Semantics from the MathWorks documentation; no MATLAB code copied.
 No new dependency beyond numpy/scipy (scipy.special only inside
 the Rician mean, imported on use).  Still missing after this step:
-makedist for Kernel/Stable/Loglogistic/Loguniform/Triangular/
+makedist for Kernel/Stable/Loglogistic/Loguniform/
 Multinomial/PiecewiseLinear/Pearson/shifted families, paramci,
+(Triangular added step 1467: a/b/c defaults 0/0.5/1,
+a<=b<=c with a<c, analytic mean/variance),
 proflik, and fitdist beyond its current eight names.
 """
 
@@ -108,6 +110,11 @@ def register(H):
                        False),
         "burr": ("Burr", [("alpha", 1.0, "pos"), ("c", 1.0, "pos"),
                           ("k", 1.0, "pos")], False),
+        # غلام (گام ۱۴۶۷): Triangular با a حد پایین، b قله و
+        # c حد بالا؛ پیش‌فرض مستند 0 و 0.5 و 1 است.
+        "triangular": ("Triangular", [("a", 0.0, "any"),
+                                      ("b", 0.5, "any"),
+                                      ("c", 1.0, "any")], False),
     }
     DISCRETE = {spec[0] for spec in SPECS.values() if spec[2]}
 
@@ -184,6 +191,13 @@ def register(H):
         if canon == "HalfNormal":
             return (v[0] + v[1] * math.sqrt(2 / math.pi),
                     v[1] ** 2 * (1 - 2 / math.pi))
+        if canon == "Triangular":
+            # غلام (گام ۱۴۶۷): میانگین (a+b+c)/3 و واریانس
+            # (a^2+b^2+c^2-ab-ac-bc)/18 از فرمول مستند.
+            a, b, c = v
+            return ((a + b + c) / 3,
+                    (a * a + b * b + c * c
+                     - a * b - a * c - b * c) / 18)
         if canon == "Burr":
             alpha, c, k = v
             mean = (alpha * g(k - 1 / c) * g(1 + 1 / c) / g(k)
@@ -303,6 +317,11 @@ def register(H):
             out.append(x)
         if canon == "Uniform" and not out[0] < out[1]:
             err("makedist", "Lower از Upper کوچک‌تر باشد")
+        # غلام (گام ۱۴۶۷): قله میان دو سر باشد و دو سر یکی
+        # نباشند، وگرنه چگالی مثلثی تعریف نمی‌شود.
+        if canon == "Triangular" and not (
+                out[0] <= out[1] <= out[2] and out[0] < out[2]):
+            err("makedist", "برای Triangular باید a<=b<=c و a<c باشد")
         return build_object(canon, [p for p, _d, _r in params], out)
 
     # ---- generic evaluation through the previous chain --------

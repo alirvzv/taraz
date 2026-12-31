@@ -182,7 +182,6 @@ class TestLinAlgDefects1073(unittest.TestCase):
                      "[2 8]/single([2 0;0 4])"):
             self.assertEqual(val(f"y=class({expr});"), "single", expr)
 
-    @unittest.expectedFailure
     def test_d2_polyeig_one_output(self):
         got = np.asarray(val("y=polyeig([-2],[1]);"), complex)
         self.assertEqual(got.shape, (1, 1))
@@ -190,7 +189,6 @@ class TestLinAlgDefects1073(unittest.TestCase):
         got = np.asarray(val("y=sort(polyeig([2],[-3],[1]));"), complex)
         np.testing.assert_allclose(got, [[1.0], [2.0]], atol=1e-9)
 
-    @unittest.expectedFailure
     def test_d3_decomposition_object(self):
         got = np.asarray(
             val("d=decomposition([2 0;0 4]); y=d\\[2;8];"), float)
