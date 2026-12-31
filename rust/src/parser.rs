@@ -117,16 +117,6 @@ impl Parser {
         }
     }
 
-    fn expect_end(&mut self) -> PResult<()> {
-        match self.peek().clone() {
-            Tok::Ident(s) if BLOCK_ENDERS.contains(&s.as_str()) && s != "elseif" && s != "else" => {
-                self.bump();
-                Ok(())
-            }
-            _ => Err(self.err("expected 'end'")),
-        }
-    }
-
     fn parse_stmt(&mut self) -> PResult<Stmt> {
         // keywords
         if self.at_kw("function") {

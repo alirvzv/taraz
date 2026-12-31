@@ -24,6 +24,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build (debug + release)
         run: |
+          echo "::error::MARKER rust build step started"
           # Surface compiler errors as step annotations too: the
           # sandbox this branch is developed in cannot download
           # job logs, but can read check-run annotations via the API.
@@ -49,3 +50,20 @@ jobs:
         run: |
           rust/target/release/taraz --version
           rust/target/release/taraz --help
+      - name: Report failure output on the PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "Rust CI failure output for commit ${{ github.sha }} (job logs are not reachable from the dev sandbox; this comment is the error channel):"
+            echo '```text'
+            echo "=== build (debug) ==="
+            tail -c 12000 /tmp/build.log 2>/dev/null || echo "(none)"
+            echo "=== build (release) ==="
+            tail -c 12000 /tmp/build-rel.log 2>/dev/null || echo "(none)"
+            echo "=== test ==="
+            tail -c 12000 /tmp/test.log 2>/dev/null || echo "(none)"
+            echo '```'
+          } > /tmp/prcomment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body-file /tmp/prcomment.md

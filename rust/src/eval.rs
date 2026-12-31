@@ -520,17 +520,14 @@ impl<'a> Ctx<'a> {
             let nargout = Some(f.outs.len());
             {
                 let mut sub = Ctx {
-                    session: self.session,
+                    session: &mut *self.session,
                     vars: &mut local,
-                    out: self.out,
+                    out: &mut *self.out,
                     depth: self.depth + 1,
                     nargin,
                     nargout,
                 };
                 sub.exec_block(&f.body)?;
-                let Ctx { session, out, .. } = sub;
-                self.session = session;
-                self.out = out;
             }
             let mut res: Vec<Value> = Vec::with_capacity(f.outs.len());
             for o in &f.outs {

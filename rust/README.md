@@ -30,7 +30,7 @@ cargo test
 ./target/release/taraz --version
 ```
 
-Requires Rust ≥ 1.74. No external crates yet (Milestone 0);
+Requires Rust ≥ 1.74. No external crates yet (Milestone 1);
 the numeric backend is chosen at M2 with benchmarks.
 
 ## Golden corpus

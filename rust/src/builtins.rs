@@ -97,11 +97,6 @@ fn reduce(
     want_index: bool,
 ) -> (Matrix, Option<Matrix>) {
     if m.numel() == 0 {
-        let z = match mode {
-            Reduce::Sum | Reduce::Prod => 0.0,
-            _ => f64::NAN,
-        };
-        let _ = z;
         return (Matrix::scalar(0.0), want_index.then(|| Matrix::scalar(0.0)));
     }
     // Effective dimension: explicit, else first non-singleton.
