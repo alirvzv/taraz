@@ -395,18 +395,43 @@ def register(H):
         return np.array(sorted(es), float)
 
     def _attachments(args, name, kind):
-        if not 1 <= len(args) <= 2:
+        if not 1 <= len(args) <= 3:
             raise EvalError(f"{name}: {name}(TR, id) می‌خواهد")
         _P, T = tri_of(args[0], name)
         Ti = T.astype(int)
         if kind == 'edge':
-            if len(args) != 2:
+            if len(args) == 3:
+                # documented edgeAttachments(TR,startID,endID)
+                # form (step 1324, closing fuzz1314 D03)
+                starts = np.asarray(args[1], dtype=float).ravel()
+                ends = np.asarray(args[2], dtype=float).ravel()
+                if starts.size == 1 and ends.size > 1:
+                    starts = np.full(ends.shape, starts[0])
+                if ends.size == 1 and starts.size > 1:
+                    ends = np.full(starts.shape, ends[0])
+                if starts.shape != ends.shape or starts.size == 0:
+                    raise EvalError(
+                        "edgeAttachments: startID و endID "
+                        "هم‌اندازه‌اند")
+                ids = np.concatenate([starts, ends])
+                if not np.all(np.isfinite(ids)) \
+                        or np.any(ids != np.round(ids)) \
+                        or np.min(ids) < 1 \
+                        or np.max(ids) > len(_P):
+                    raise EvalError(
+                        "edgeAttachments: شناسهٔ رأس در بازهٔ "
+                        "نقاط است")
+                queries = [tuple(sorted((int(a), int(b))))
+                           for a, b in zip(starts, ends)]
+            elif len(args) == 2:
+                E = np.asarray(args[1], dtype=float)
+                if E.ndim == 1:
+                    E = E.reshape(1, -1)
+                queries = [tuple(sorted(int(round(v))
+                                        for v in row))
+                           for row in E]
+            else:
                 raise EvalError("edgeAttachments: یال‌ها می‌خواهد")
-            E = np.asarray(args[1], dtype=float)
-            if E.ndim == 1:
-                E = E.reshape(1, -1)
-            queries = [tuple(sorted(int(round(v)) for v in row))
-                       for row in E]
             cells = []
             for e in queries:
                 cells.append([np.array(

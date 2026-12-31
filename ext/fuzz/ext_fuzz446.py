@@ -1217,8 +1217,14 @@ def register(H):
                      np.r_[sol[:i + 1], np.full(j, 1.0)],
                      np.ones(i + 1 + j)]
         else:
+            # custom models: sign-flip candidates too, else an
+            # exp-decay custom model (a*exp(b*x)+c, b<0) strands
+            # in a huge-coefficient linear-approx valley from
+            # every all-positive start (step 1318 vertical)
+            alt = np.where(np.arange(p) % 2, -1.0, 1.0)
             cands = [base, np.zeros(p) + 0.5,
-                     np.full(p, 2.0)]
+                     np.full(p, 2.0), alt, -alt,
+                     np.full(p, -0.5), np.full(p, 0.1)]
         out = []
         for c in cands:
             c = np.asarray(c, dtype=float).ravel()

@@ -293,6 +293,15 @@ def register(H):
         sols.sort(key=lambda h: (-h.max(),
                                  abs(np.argmax(h) - c)))
         chosen = sols[0]
+        # غلام (گام ۱۳۹۵): دستگاه گشتاور با مرکز c=2N برای
+        # N>=2 شاخهٔ برعکس را می‌دهد؛ Lo_D حاصل دقیقاً rec_lo
+        # منتشرشده بود (coif2/coif3، اختلاف با dec_lo اوراکل
+        # PyWavelets ‏0.87/0.78 و با مثال مستند coifwavf
+        # نمی‌خواند). جهت مستند مرکز جرم 4N-1 دارد (coif1 و
+        # coif5 همان‌اند)، پس خروجی N>=2 برعکس می‌شود تا همهٔ
+        # مصرف‌کننده‌های filters_of یک جهت ببینند.
+        if N >= 2:
+            chosen = chosen[::-1].copy()
         _fcache[key] = chosen
         return chosen
 

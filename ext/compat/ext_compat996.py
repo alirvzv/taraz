@@ -56,6 +56,7 @@ def register(H):
     CellArray = H["CellArray"]
     StructArray = H["StructArray"]
     StringArray = H["StringArray"]
+    SparseArray = H["SparseArray"]
     ORIG = dict(_mr.BUILTINS)
 
     def err(name, msg):
@@ -82,6 +83,13 @@ def register(H):
         A = numeric("rref", a[0], "A")
         if A.ndim != 2:
             err("rref", "A ماتریس دوبعدی می‌خواهد")
+        # step 1371: class/storage preserved like Octave --
+        # single stays single, sparse stays sparse
+        sparse_in = isinstance(a[0], SparseArray)
+        out_dtype = (np.complex64 if A.dtype == np.complex64
+                     else complex if np.iscomplexobj(A)
+                     else np.float32 if A.dtype == np.float32
+                     else float)
         dtype = complex if np.iscomplexobj(A) else float
         R = np.array(A, dtype=dtype)
         m, n = R.shape
@@ -105,6 +113,7 @@ def register(H):
             cand = np.abs(R[row:, col])
             k = int(np.argmax(cand)) if cand.size else 0
             if cand.size == 0 or cand[k] <= tol:
+                R[row:, col] = 0  # negligible column, cleaned
                 continue
             piv = row + k
             if piv != row:
@@ -115,8 +124,13 @@ def register(H):
                     R[i] = R[i] - R[i, col] * R[row]
             pivots.append(col + 1)
             row += 1
-        if tol > 0:
-            R[np.abs(R) <= tol] = 0
+        # No blanket |R|<=tol cleanup (step 1371): with tol>1 it
+        # zeroed the pivot 1 itself (rref(2,1.5) gave 0, Octave
+        # gives 1), and small non-pivot entries survive in
+        # Octave (rref([2 0.001],0.01) keeps 5e-4).
+        R = R.astype(out_dtype)
+        if sparse_in:
+            R = SparseArray(R)
         p = np.array([pivots], dtype=float) if pivots \
             else np.empty((1, 0), dtype=float)
         return multi_out(it, [R, p])

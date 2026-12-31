@@ -398,25 +398,47 @@ def register(H):
         return np.array([[float(x)]])
 
     # ---------- textscan ----------
+    # Step 1326 (fuzz1320 D15): %q is a textscan-only
+    # conversion (double-quoted string, quotes removed,
+    # delimiter/whitespace inside quotes kept), so it gets
+    # its own conversion regex; fscanf's _CONV is unchanged.
+    _CONV_Q = re.compile(r"%(\*)?(\d*)([diuxXofeEgGscq%])")
+
     def textscan(it, args):
         if len(args) < 2:
             err("textscan", "textscan(fileID, formatSpec)")
         fmt = text_of(args[1])
         if fmt is None:
             err("textscan", "قالب متن است")
-        specs = []
-        for suppress, width, kind in _CONV.findall(fmt):
-            if kind == "%":
-                continue
-            specs.append((bool(suppress), kind))
-        rest = _CONV.sub("", fmt)
-        if rest.strip() or not specs:
+        # غلام: گام ۱۴۱۲ (X12) قالب به آیتم‌های مشخصه/لفظی شکسته
+        # می‌شود تا متن لفظی قالب با ورودی خوانده شود و پهنای %Nq
+        # نگه داشته شود؛ پیش‌تر هر لفظی خطا بود و پهنا دور ریخته
+        # می‌شد.
+        items, specs, i = [], [], 0
+        while i < len(fmt):
+            if fmt[i] == "%":
+                m = _CONV_Q.match(fmt, i)
+                if m is None:
+                    err("textscan", "مشخصهٔ قالب نامعتبر است")
+                suppress, width, kind = m.groups()
+                if kind == "%":
+                    items.append(("lit", "%"))
+                else:
+                    if kind not in "fdeEgGdiuxXsqc":
+                        err("textscan",
+                            "مشخصهٔ %%s پشتیبانی نمی‌شود" % kind)
+                    items.append(("spec", len(specs)))
+                    specs.append((bool(suppress),
+                                  int(width) if width else 0, kind))
+                i = m.end()
+            else:
+                j = fmt.find("%", i)
+                j = len(fmt) if j < 0 else j
+                items.append(("lit", fmt[i:j]))
+                i = j
+        if not specs:
             err("textscan", "قالب فقط مشخصه‌های %%f و %%d و %%s "
                             "و مانند آن است")
-        for _sup, kind in specs:
-            if kind not in "fdeEgGdiuxXsqc":
-                err("textscan", "مشخصهٔ %%s پشتیبانی نمی‌شود"
-                    % kind)
         args = list(args)
         n_rep = None
         if len(args) > 2 and text_of(args[2]) is None:
@@ -425,13 +447,24 @@ def register(H):
                        {"delimiter", "headerlines",
                         "collectoutput", "emptyvalue",
                         "treatasempty", "whitespace",
-                        "returnonerror", "endofline"})
+                        "returnonerror", "endofline",
+                        "texttype", "multipledelimsasone"})
         delim = text_of(opts.get("delimiter")) \
             if "delimiter" in opts else None
         header = int(scalar_of("textscan", opts["headerlines"])) \
             if "headerlines" in opts else 0
         empty_val = scalar_of("textscan", opts["emptyvalue"]) \
             if "emptyvalue" in opts else float("nan")
+        # غلام: گام ۱۴۱۲ گزینه‌های مستند TextType و
+        # MultipleDelimsAsOne؛ پیش‌تر «گزینهٔ ناشناخته» بودند.
+        text_type = text_of(opts.get("texttype")) \
+            if "texttype" in opts else "char"
+        if text_type is None or \
+                text_type.lower() not in ("char", "string"):
+            err("textscan", "TextType یا 'char' است یا 'string'")
+        text_type = text_type.lower()
+        multi_delim = truthy(opts["multipledelimsasone"]) \
+            if "multipledelimsasone" in opts else False
 
         handle = None
         if text_of(args[0]) is not None:
@@ -443,37 +476,115 @@ def register(H):
             start = handle.tell()
             text = handle.read().decode("utf-8", errors="replace")
 
-        lines = text.splitlines()[header:]
-        records = []
-        if delim:
-            for ln in lines:
-                if ln.strip() == "":
-                    continue
-                fields = [c.strip() for c in ln.split(delim)]
-                records.append(fields)
-        else:
-            toks = " ".join(lines).split()
-            per = len(specs)
-            for i in range(0, len(toks), per):
-                records.append(toks[i:i + per])
-        if n_rep is not None:
-            records = records[:n_rep]
+        # غلام: گام ۱۴۱۲ اسکنر ترتیبی روی متن خام، به جای توکنایزر
+        # قبلی: "" جفتی داخل %q یکی می‌شود، جداکنندهٔ تکراری میدان
+        # تهی می‌دهد (مگر MultipleDelimsAsOne)، لفظی قالب باید
+        # بخواند، %Nq روی متن بی‌نقل‌قول سقف نویسه است و موقعیت
+        # خواندن برای خروجی دوم نگه داشته می‌شود. پهنای %Nq روی
+        # متن نقل‌قولی نامطمئن اوراکل است (O10) و نادیده می‌ماند.
+        n = len(text)
+        pos = 0
+        for _ in range(header):
+            nl = text.find("\n", pos)
+            pos = n if nl < 0 else nl + 1
+        delim_set = set(delim) if delim else set()
         cols = [[] for _ in specs]
-        for rec in records:
-            for j, (_sup, kind) in enumerate(specs):
-                tok = rec[j] if j < len(rec) else ""
+        started = False
+
+        def skip_ws(p):
+            while p < n and text[p].isspace():
+                p += 1
+            return p
+
+        records_done = 0
+        while n_rep is None or records_done < n_rep:
+            peek = skip_ws(pos)
+            if peek >= n:
+                pos = peek
+                break
+            rec, stop = [], False
+            for idx, (tag, val) in enumerate(items):
+                if tag == "lit":
+                    pos = skip_ws(pos)
+                    if val.isspace():
+                        continue
+                    if text.startswith(val, pos):
+                        pos += len(val)
+                    else:
+                        stop = True
+                        break
+                    continue
+                _sup, width, kind = specs[val]
+                if delim_set:
+                    pos = skip_ws(pos)
+                    if multi_delim:
+                        while pos < n and (text[pos] in delim_set
+                                           or text[pos].isspace()):
+                            pos += 1
+                    elif started and pos < n \
+                            and text[pos] in delim_set:
+                        pos += 1
+                        pos = skip_ws(pos)
+                else:
+                    pos = skip_ws(pos)
+                if pos >= n:
+                    rec.append(None)
+                    continue
+                if delim_set and not multi_delim \
+                        and text[pos] in delim_set:
+                    rec.append("")
+                    started = True
+                    continue
+                if kind == "q" and text[pos] == '"':
+                    pos += 1
+                    buf = []
+                    while pos < n:
+                        ch = text[pos]
+                        if ch == '"':
+                            if pos + 1 < n and text[pos + 1] == '"':
+                                buf.append('"')
+                                pos += 2
+                                continue
+                            pos += 1
+                            break
+                        buf.append(ch)
+                        pos += 1
+                    rec.append("".join(buf))
+                else:
+                    # غلام: نویسهٔ آغاز لفظی بعدی هم پایان میدان
+                    # است تا '%d,%d' روی '1,2' درست خوانده شود.
+                    stop_chars = set(delim_set)
+                    if idx + 1 < len(items) \
+                            and items[idx + 1][0] == "lit" \
+                            and not items[idx + 1][1].isspace():
+                        stop_chars.add(items[idx + 1][1][0])
+                    fstart = pos
+                    while pos < n and not text[pos].isspace() \
+                            and text[pos] not in stop_chars:
+                        pos += 1
+                        if width and kind in "qs" \
+                                and pos - fstart >= width:
+                            break
+                    rec.append(text[fstart:pos])
+                started = True
+            if stop or all(v is None for v in rec):
+                break
+            for j, v in enumerate(rec):
+                kind = specs[j][2]
+                tok = "" if v is None else v
                 if kind in "sqc":
                     cols[j].append(tok)
                 elif tok == "" or not is_num(tok):
                     cols[j].append(empty_val)
                 else:
                     cols[j].append(float(tok))
-        if handle is not None and n_rep is None:
-            handle.seek(start + len(text.encode("utf-8")))
+            records_done += 1
+        if handle is not None:
+            handle.seek(start + len(text[:pos].encode("utf-8")))
         out, j = [], 0
         collect = truthy(opts.get("collectoutput", False))
         while j < len(specs):
-            suppress, kind = specs[j]
+            suppress, _w, kind = specs[j]
             if suppress:
                 j += 1
                 continue
@@ -481,7 +592,7 @@ def register(H):
                 k = j
                 group = []
                 while k < len(specs) and not specs[k][0] \
-                        and specs[k][1] not in "sqc":
+                        and specs[k][2] not in "sqc":
                     group.append(cols[k])
                     k += 1
                 out.append(np.array(group, dtype=float).T
@@ -489,14 +600,20 @@ def register(H):
                            else np.zeros((0, len(group))))
                 j = k
             elif kind in "sqc":
-                out.append(CellArray([[t] for t in cols[j]]))
+                # غلام: گام ۱۴۱۲ با TextType رشته‌ای ستون متنی
+                # آرایهٔ رشته‌ای است، وگرنه سلول‌رشته‌ای.
+                if text_type == "string":
+                    out.append(StringArray([[t] for t in cols[j]]))
+                else:
+                    out.append(CellArray([[t] for t in cols[j]]))
                 j += 1
             else:
                 out.append(np.array(cols[j], dtype=float)
                            .reshape(-1, 1) if cols[j]
                            else np.zeros((0, 1)))
                 j += 1
-        return CellArray([out])
+        # غلام: گام ۱۴۱۲ خروجی دوم موقعیت (نویسهٔ خوانده‌شده) است.
+        return multi_out(it, [CellArray([out]), scalar_arr(pos)])
 
     # ---------- readvars / importdata / options ----------
     def readvars(it, args):
@@ -803,10 +920,12 @@ def register(H):
         "فایل؛ قالب تکرار و sizeA ستون‌محور پر می‌شود.\n"
         "", (-1, 2))
     add("textscan", textscan,
-        "C = textscan(fileID, formatSpec)\nخواندن ستونی قالب‌دار؛ "
-        "هر مشخصه یک سلول می‌شود و گزینه‌های Delimiter و "
-        "HeaderLines و CollectOutput پذیرفته‌اند.\n"
-        "", (-1, 1))
+        "C = textscan(fileID, formatSpec)  یا  [C, position] = "
+        "textscan(...)\nخواندن ستونی قالب‌دار؛ هر مشخصه یک سلول "
+        "می‌شود و گزینه‌های Delimiter و HeaderLines و "
+        "CollectOutput و TextType و MultipleDelimsAsOne "
+        "پذیرفته‌اند.\n"
+        "", (-1, 2))
     add("readlines", readlines,
         "lines = readlines(filename)\nخط‌های فایل به‌صورت آرایهٔ "
         "رشتهٔ ستونی؛ خط تهی پیش‌فرض رد می‌شود.\n"

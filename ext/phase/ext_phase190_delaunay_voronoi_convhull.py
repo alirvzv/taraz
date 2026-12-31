@@ -84,8 +84,31 @@ def register(H):
 
     def voronoin(it, a):
         from scipy.spatial import Voronoi
+        # documented voronoin(X,options): Qhull options cell,
+        # as in delaunayn/convhulln (step 1324, fuzz1314 D06)
+        qopts = None
+        if len(a) == 2 and isinstance(a[1], CellArray):
+            opts = []
+            for row_ in a[1].data:
+                for cell in row_:
+                    t = H["text_of"](cell)
+                    if t is None or not t.strip():
+                        raise EvalError(
+                            "voronoin: گزینه‌ها رشته‌های Qhull‌اند")
+                    opts.append(t.strip())
+            qopts = " ".join(opts) or None
+            a = a[:1]
         P = points("voronoin", a, dims=(2, 3))
-        vor = qhull("voronoin", Voronoi, P)
+        if qopts is None:
+            vor = qhull("voronoin", Voronoi, P)
+        else:
+            from scipy.spatial import QhullError
+            try:
+                vor = Voronoi(P, qhull_options=qopts)
+            except QhullError:
+                raise EvalError(
+                    "voronoin: گزینهٔ Qhull پذیرفته نشد یا "
+                    "پیکربندی تبهگن است")
         V = np.vstack([np.full((1, P.shape[1]), np.inf), vor.vertices])
         cells = []
         for region in vor.point_region:

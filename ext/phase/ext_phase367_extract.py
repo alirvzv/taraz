@@ -29,6 +29,16 @@ def register(H):
     def texts(a, name):
         """Return (grid of str/None, rebuild(grid)->value);
         missing elements stay None in the grid."""
+        CharArray = H.get("CharArray")
+        if CharArray is not None and isinstance(a, CharArray):
+            # Step 1341 (fuzz1320 D17): a char matrix is one
+            # text per row (trailing blank padding trimmed, as
+            # string() converts); reverse/extract/pad act per
+            # row and the result stays a char matrix.
+            return [[row.rstrip()] for row in a.rows], \
+                lambda g: CharArray(
+                    [r[0] if r and r[0] is not None else ""
+                     for r in g])
         if isinstance(a, str):
             return [[a]], lambda g: g[0][0] \
                 if g[0][0] is not None else ""
@@ -157,35 +167,61 @@ def register(H):
                 "یا هر دو موقعیت عددی باشند")
         inclusive = bounds_opt == "inclusive" \
             if bounds_opt else skind == "pos"
+
+        def matches(s, lo, hi):
+            """Every non-overlapping start/end pair in s, in
+            order (step 1357, fuzz1353 D04+N06): documented
+            extractBetween returns all matches expanding in
+            the first dimension, unlike extractBefore's first
+            occurrence.  Numeric positions give one result.
+            No match keeps the existing single '' element
+            (its documented shape is oracle-uncertain O03)."""
+            if s is None or lo is None or hi is None:
+                return [None]
+            if skind == "pos":
+                lo = check_pos("extractBetween", lo, 1, len(s))
+                hi = check_pos("extractBetween", hi, lo, len(s))
+                return [s[lo - 1:hi] if inclusive
+                        else s[lo:hi - 1]]
+            if lo == "" or hi == "":
+                raise EvalError(
+                    "extractBetween: مرزها باید رشتهٔ "
+                    "ناتهی باشند")
+            vals, pos = [], 0
+            while True:
+                k = s.find(lo, pos)
+                if k < 0:
+                    break
+                m = s.find(hi, k + len(lo))
+                if m < 0:
+                    break
+                vals.append(s[k:m + len(hi)] if inclusive
+                            else s[k + len(lo):m])
+                pos = m + len(hi)
+            return vals if vals else [""]
+
+        CharArray = H.get("CharArray")
+        if shape == (1, 1) and not (
+                CharArray is not None
+                and isinstance(a[0], CharArray)):
+            # Scalar text: matches form a column.  Documented
+            # output kind: string array for string input,
+            # otherwise a cell array of character vectors --
+            # so even a single char-vector match is a 1x1
+            # cell (N06), never plain char.
+            vals = matches(grid[0][0], starts[0][0], ends[0][0])
+            if isinstance(a[0], StringArray):
+                return StringArray([[v] for v in vals])
+            return CellArray(
+                [[("" if v is None else v)] for v in vals])
+        # Non-scalar input (string array, cellstr, char
+        # matrix) keeps its shape with one result per
+        # element, as before; multi-match expansion inside
+        # array elements is oracle-uncertain (fuzz1353 O03).
         out = []
         for i, row in enumerate(grid):
-            orow = []
-            for j, s in enumerate(row):
-                lo, hi = starts[i][j], ends[i][j]
-                if s is None or lo is None or hi is None:
-                    orow.append(None)
-                elif skind == "pos":
-                    lo = check_pos("extractBetween", lo, 1,
-                                   len(s))
-                    hi = check_pos("extractBetween", hi, lo,
-                                   len(s))
-                    orow.append(s[lo - 1:hi] if inclusive
-                                else s[lo:hi - 1])
-                elif lo == "" or hi == "":
-                    raise EvalError(
-                        "extractBetween: مرزها باید رشتهٔ "
-                        "ناتهی باشند")
-                else:
-                    k = s.find(lo)
-                    m = s.find(hi, k + len(lo)) if k >= 0 \
-                        else -1
-                    if k < 0 or m < 0:
-                        orow.append("")
-                    elif inclusive:
-                        orow.append(s[k:m + len(hi)])
-                    else:
-                        orow.append(s[k + len(lo):m])
-            out.append(orow)
+            out.append([matches(s, starts[i][j], ends[i][j])[0]
+                        for j, s in enumerate(row)])
         return rebuild(out)
 
     def insert(after):
@@ -298,10 +334,12 @@ def register(H):
     return {
         "extractBetween": (extract_between,
                            "s = extractBetween(str, start, end)\n"
-                           "متن میان نخستین start و end پس از آن؛ مرزها "
-                           "رشته یا موقعیت عددی‌اند (اسکالر یا هم‌اندازهٔ "
-                           "str) و 'Boundaries','inclusive' مرزها را هم "
-                           "می‌آورد. اگر مرزی یافت نشود رشتهٔ تهی است."
+                           "همهٔ متن‌های میان جفت‌های start و end به‌صورت "
+                           "ستونی؛ مرزها رشته یا موقعیت عددی‌اند (اسکالر "
+                           "یا هم‌اندازهٔ str) و 'Boundaries','inclusive' "
+                           "مرزها را هم می‌آورد. خروجی برای ورودی رشته‌ای "
+                           "آرایهٔ رشته‌ای و وگرنه سلول‌آرایه است. اگر "
+                           "مرزی یافت نشود رشتهٔ تهی است."
                            + note + "\n"
                            "مثال: s = extractBetween('a[42]b', '[', ']')",
                            (-1, 1), cat),

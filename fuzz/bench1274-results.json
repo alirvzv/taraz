@@ -1,0 +1,207 @@
+{
+ "date": "2026-12-30",
+ "step": 1274,
+ "julia_path": "/home/hatch/.juliaup/bin/julia",
+ "julia_version": "julia version 1.13.6",
+ "octave_path": "/usr/bin/octave-cli",
+ "octave_version": "GNU Octave, version 8.4.0",
+ "python_version": "3.12.3",
+ "numpy_version": "1.26.4",
+ "scilab_present": false,
+ "matlab_present": false,
+ "kernel": "7.0.0-58-generic",
+ "machine": "x86_64",
+ "cpus": 4,
+ "struct_n2000": {
+  "scalar": {
+   "taraz_s_median": 9.146700000073338e-05,
+   "taraz_s_min": 8.476699999704351e-05,
+   "check_taraz": [
+    2000.0,
+    4000.0
+   ],
+   "julia_s_median": 5e-08,
+   "check_julia": "2000 4000",
+   "ratio_vs_julia": 1829.3400000146676,
+   "octave_s_median": 0.0153350830078125,
+   "check_octave": "2000 4000",
+   "ratio_vs_octave": 0.005964558519450809
+  },
+  "impure": {
+   "taraz_s_median": 0.00011124699999953691,
+   "taraz_s_min": 0.00010071200000183467,
+   "check_taraz": [
+    2000.0,
+    1.7165787094918277,
+    4002000.0
+   ],
+   "julia_s_median": 3.4552e-05,
+   "check_julia": "2000 1.7165787094918277 4002000",
+   "ratio_vs_julia": 3.219697846710376,
+   "octave_s_median": 0.18360400199890137,
+   "check_octave": "2000 1.7165787094918246 4002000",
+   "ratio_vs_octave": 0.000605907272109475
+  },
+  "structcall": {
+   "taraz_s_median": 6.439699999916115e-05,
+   "taraz_s_min": 5.617500000099085e-05,
+   "check_taraz": [
+    2000.0,
+    2001000.0,
+    4002000.0
+   ],
+   "julia_s_median": 1.9138e-05,
+   "check_julia": "2000 2001000 4002000",
+   "ratio_vs_julia": 3.3648761625645918,
+   "octave_s_median": 0.01807999610900879,
+   "check_octave": "2000 2001000 4002000",
+   "ratio_vs_octave": 0.003561781739934878
+  },
+  "fused": {
+   "taraz_s_median": 5.7286000000544846e-05,
+   "taraz_s_min": 5.1016000000458916e-05,
+   "check_taraz": [
+    2000.0,
+    2001000.0,
+    4002000.0
+   ],
+   "julia_s_median": 1.319e-05,
+   "check_julia": "2000 2001000 4002000",
+   "ratio_vs_julia": 4.343138741512118,
+   "octave_s_median": 0.1904609203338623,
+   "check_octave": "2000 2001000 4002000",
+   "ratio_vs_octave": 0.00030077561265653453
+  }
+ },
+ "struct_readall_n2000": {
+  "impure": {
+   "taraz_s_median": 0.0002301359999989927,
+   "taraz_s_min": 0.0001912570000008884,
+   "check_taraz": [
+    2000.0,
+    1.7165787094918277,
+    4002000.0
+   ],
+   "julia_s_median": 3.8358e-05,
+   "check_julia": "(2000, 1.7165787094918277, 4002000)",
+   "ratio_vs_julia": 5.999687157802614,
+   "octave_s_median": 0.12077188491821289,
+   "check_octave": "2000 1.7165787094918246 4002000",
+   "ratio_vs_octave": 0.0019055428351958037
+  },
+  "structcall": {
+   "taraz_s_median": 0.00015991100000078973,
+   "taraz_s_min": 0.0001475119999980734,
+   "check_taraz": [
+    2000.0,
+    2001000.0,
+    4002000.0
+   ],
+   "julia_s_median": 1.4953e-05,
+   "check_julia": "(2000, 2001000, 4002000)",
+   "ratio_vs_julia": 10.694241958188305,
+   "octave_s_median": 0.020088911056518555,
+   "check_octave": "2000 2001000 4002000",
+   "ratio_vs_octave": 0.007960162676358755
+  },
+  "fused": {
+   "taraz_s_median": 0.00017318100000096592,
+   "taraz_s_min": 0.0001405110000014531,
+   "check_taraz": [
+    2000.0,
+    2001000.0,
+    4002000.0
+   ],
+   "julia_s_median": 1.8778e-05,
+   "check_julia": "(2000, 2001000, 4002000)",
+   "ratio_vs_julia": 9.222547662209283,
+   "octave_s_median": 0.11572003364562988,
+   "check_octave": "2000 2001000 4002000",
+   "ratio_vs_octave": 0.0014965515870078217
+  }
+ },
+ "fft_n16": {
+  "n": 16,
+  "taraz_s_per_call_median": 1.094298299999963e-05,
+  "numpy_s_per_call_median": 2.0890970000007057e-06,
+  "ratio_vs_numpy": 5.238140210816411,
+  "check_taraz_real_y1": 1.6477841626804346,
+  "check_numpy_real_y1": 1.6477841626804346,
+  "julia_fftw_s_per_call_median": 5.177677e-06,
+  "ratio_vs_julia": 2.1134927883681485,
+  "check_julia_real_y1": 1.6477841626804346,
+  "octave_s_per_call_median": 3.850460052490234e-06,
+  "ratio_vs_octave": 2.8419936451288206,
+  "check_octave_real_y1": 1.6477841626804346
+ },
+ "startup": {
+  "taraz": {
+   "wall_median": 0.657933235168457,
+   "cpu_median": 0.44038399999999456,
+   "output": "2"
+  },
+  "python": {
+   "wall_median": 0.05208158493041992,
+   "cpu_median": 0.026890999999992005,
+   "output": "2"
+  },
+  "julia": {
+   "wall_median": 0.49675893783569336,
+   "cpu_median": 0.35400700000000995,
+   "output": "2"
+  },
+  "octave": {
+   "wall_median": 0.18932342529296875,
+   "cpu_median": 0.12536000000000058,
+   "output": "2"
+  },
+  "ratio_cpu_vs_julia": 1.2439980000394968,
+  "ratio_wall_vs_julia": 1.3244517311253154,
+  "ratio_cpu_vs_python": 16.376631586780913,
+  "ratio_wall_vs_python": 12.632742188000696,
+  "ratio_cpu_vs_octave": 3.512954690491325,
+  "ratio_wall_vs_octave": 3.475181341930284
+ },
+ "stamps": [
+  {
+   "label": "start",
+   "time": "2026-12-30T18:14:49+00:00",
+   "head": "27c4ac6",
+   "loadavg": [
+    "0.89",
+    "0.96",
+    "0.98"
+   ]
+  },
+  {
+   "label": "after-struct",
+   "time": "2026-12-30T18:16:42+00:00",
+   "head": "27c4ac6",
+   "loadavg": [
+    "2.52",
+    "1.63",
+    "1.22"
+   ]
+  },
+  {
+   "label": "after-fft",
+   "time": "2026-12-30T18:16:48+00:00",
+   "head": "27c4ac6",
+   "loadavg": [
+    "2.40",
+    "1.62",
+    "1.22"
+   ]
+  },
+  {
+   "label": "end",
+   "time": "2026-12-30T18:16:59+00:00",
+   "head": "27c4ac6",
+   "loadavg": [
+    "2.49",
+    "1.66",
+    "1.24"
+   ]
+  }
+ ]
+}

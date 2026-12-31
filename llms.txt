@@ -9,6 +9,8 @@
 > native binary with `taraz build`. It is broad and heavily tested,
 > not yet a drop-in MATLAB replacement; known differences are
 > documented and test-pinned.
+>
+> Author: Alireza Bozorgi. Licence: MIT.
 
 ## Install and first result
 
@@ -25,13 +27,14 @@ standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,357 built-in functions (registry count measured in-process
-  2026-12-30 after steps 1204-1208 (decomposition, isIllConditioned), coordinator step 1209; the count moves as lanes land —
+- 7,439 built-in functions (registry count measured in-process
+  2026-12-31, re-counted coordinator step 1451 after `proflik` landed step 1447;
+  the count moves as lanes land —
   verify with `help <name>`, do not quote it as frozen).
-- 1,868 core tests passing (core green step 1134, coordinator
-  re-runs steps 1138/1164/1190/1196/1203/1209, 2026-12-30; was 1,867 through step 1093); NIST StRD reference datasets
-  58/58 (2026-12-23); curated external scripts 141/141 passing
-  (2026-12-23). Unmodified real MATLAB course scripts: the first
+- 1,868 core tests passing (core green step 1134, still green
+  through step 1445, 2026-12-31; was 1,867 through step 1093); NIST StRD reference datasets
+  58/58 (2026-12-23); curated external scripts 144/144 passing
+  (2026-12-31, coordinator re-run). Unmodified real MATLAB course scripts: the first
   2026-12-29 probe passed only 4/48 end-to-end (19/48 with a shim);
   after the parser/header gate and `figure('Name',...)` fixes landed
   the same day (steps 994/1006, in repo HEAD, not yet in PyPI
@@ -41,7 +44,11 @@ standalone Windows/macOS/Linux binary release yet.
   probe, so the comparison is approximate, and "pass" means exit
   code 0 only — numeric correctness of outputs was not checked, so
   20/48 is a ceiling. A step-1034 re-run of the same corpus and
-  runner the same day read 20/48 again, unchanged. Largest
+  runner the same day read 20/48 again, unchanged. Step 1368
+  re-ran the same 48 scripts and runner and read 27/48 (9 new
+  passes, 2 regressions in Chapter6 Gaussian-elimination scripts,
+  SyntaxError); the tree was under parallel lane work during that
+  re-run, so 27/48 is not a clean-HEAD figure. Largest
   remaining failure class: 14 of 28 first failures in that re-run
   need MathWorks demo data (cameraman.tif, coins.png, pout.tif,
   rice.png), which is copyrighted and not bundled. Step 1042
@@ -84,7 +91,12 @@ standalone Windows/macOS/Linux binary release yet.
   0.0126 -> 0.0106 ms (1.19x, bit-identical), still 4.8x NumPy
   at n=16, snap scan the remaining floor. (Earlier same-day
   reading, superseded: language-level
-  0.0497 ms vs NumPy 0.0145 ms, 3.4x.)
+  0.0497 ms vs NumPy 0.0145 ms, 3.4x.) Latest same-script
+  re-measure step 1390: small FFT at n=16 about 3.42-3.49x
+  NumPy (was 6.15-6.16x at step 1368 under parallel load);
+  step 1435 seat dispatch: about 1.91-2.02x NumPy (step 1421 kernel read 2.03-2.09x); step 1442 C dispatch kernel: about 1.64-1.68x NumPy at n=16 (3.56-3.66 us); step 1450 competitor verified 1.68-1.71x (3.40-3.47 us), step 1456 verified 1.657-1.710x pre-seat; step 1454 C run seat: about 1.08-1.10x NumPy at n=16 (2.34-2.36 us).
+  Ready-vector sum: about 0.97-0.98x NumPy warmed (step 1454 C run seat carrying the sum kernel, 3.50-3.52 us; step 1456 competitor verified step-1448 kernel 1.155-1.181x, 4.22-4.28 us; step 1448 read 1.17-1.20x, 4.34-4.41 us; step 1444 competitor read 1.45-1.48x, step 1435 seat dispatch 1.25-1.41x)
+  (step 1411 read 2.66-2.71x before the step-1414 kernel cut).
 - Cold startup to first answer (`disp(1+1)`, fresh process, median
   of 5): 4.977 s vs Octave 0.200 s in the 2026-12-29 bench (25x);
   re-measured later the same day under heavier parallel load at
@@ -369,18 +381,32 @@ standalone Windows/macOS/Linux binary release yet.
   the remaining floor); reservoir exact IE step 1207
   (644 vs demand-first 395, witness 40/40); spark step
   1208 (2 alive, 5 dead); builtins 7,357 measured
-  in-process.
-  Largest remaining measured gaps: struct build vs native
-  equivalents (84.0x Julia, step 1188 heavy-load session),
+  in-process (coordinator step 1209).
+  Largest remaining measured gaps: struct read/materialization
+  vs Julia native (live re-measure step 1280 after step 1272:
+  build+read-all 6.00-10.69x at step 1274 -> 4.72x impure /
+  5.87x struct() / 6.18x bench form under heavy parallel load,
+  Taraz absolutes ~flat at 155-216 us so the ratio drop is
+  mostly Julia-side; the bench tail is vectorized sum([st.x])
+  and does not probe step 1272's scalar-read path, whose
+  competitor witness is still owed; Octave absent that boot,
+  its step 1274 ratios stale),
   cell build (29.9x), cell read (7.07x), small-FFT dispatch
-  (4.8x NumPy at n=16 after step 1206; 5.00x at n=64
-  step 1188), startup (2.80x Octave); open fuzz surfaces:
+  (5.25x NumPy at n=16, step 1280), startup (1.43x Julia CPU
+  step 1280 under load; step 1278 then cut cold-start CPU
+  454.9 -> 387.2 ms same script via gc.freeze, competitor
+  re-measure owed);
+  open fuzz surfaces:
   wavelet 1,611/2,890 (step 1166), distribution object
   surface 2,138/1,710 after step 1177, hypothesis tests
   94/1,777 after step 1184, supervised ML 539/1,220
   after step 1191, clustering/dim-reduction 394/1,600
   after step 1197, integration/ODE solvers 200/1,350
-  (step 1198), sparse linear algebra 65/1,195 (step 1205).
+  (step 1198), sparse linear algebra 65/1,195 (step 1205),
+  datetime/duration 520/4,794 in 8 classes (step 1271,
+  next compat target), image remainder 50/3,996 after
+  step 1262 (31 bwmorph fill + 17 exist/bwgeodesic oracle
+  adjudications + 2 imresize monotonicity).
 - Warm daemon (step 1001, 2026-12-29, in repo HEAD, not yet in
   PyPI 2.0.0a2): opt-in `taraz --warm` keeps an interpreter resident
   on a Unix socket so repeated calls skip cold startup. Same
@@ -697,6 +723,306 @@ standalone Windows/macOS/Linux binary release yet.
   step 1042 and the corpus has not been re-measured since).
 - A packaged desktop app for Windows/macOS: not released yet;
   install is via pip.
+
+## Steps 1210-1215 (2026-12-30, repo HEAD, not yet in PyPI)
+
+- Sparse reductions now return full and sprandsym accepts [] rc
+  (step 1210; fuzz1205 same script 65 -> 0 mismatches).
+- String/text fuzzed step 1211: 205 mismatches in 5 pinned classes
+  (insertBefore/insertAfter single-occurrence, str2double complex
+  and thousands separators, char forms, append on text, pattern
+  constructors) — open defects, do not promise these.
+- Loop JIT threshold lowered 2048 -> 128 (step 1212): same script
+  scalar loop n=1000 2656 -> 238 us (11.2x), bit-identical.
+- Competitor re-measure step 1214: compat corpus core 79/79 and
+  advanced 20/20 vs recorded Octave 8.4.0 output; struct build
+  107.7x Julia native equivalent is the largest measured gap;
+  small FFT n=16 5.27x NumPy; startup 1.38x Julia. Octave, Scilab
+  and MATLAB were absent and not measured.
+- Community audit step 1215: 28 open issues, 0 open PRs, no new
+  external activity since step 1202.
+
+## Steps 1217-1222 (2026-12-30, repo HEAD, not yet in PyPI)
+
+- String/text classes of fuzz1211 closed step 1217 (same script
+  205 -> 45 mismatches, all 45 a fuzz-oracle limitation on char
+  matrices, semantics pinned by guard 11/11).
+- Polynomial family fuzzed step 1218: 130 mismatches / 1,270
+  cases in 4 pinned classes (polyval at +/-Inf always NaN,
+  single-output polyeig returns eigenvectors, mpoles missing,
+  compan degree-0 errors) — open defects, do not promise these.
+- Struct build cut step 1219 (GC suspension in run_source + lazy
+  RNG): same bench script n=2000, interleaved arms, CPU median
+  845/859 -> 608/604 us (1.39x/1.42x); against the recorded
+  step-1214 Julia figure (15.7 us, not re-run) the bench-form gap
+  reads 53.8-54.7x -> 38.5-38.8x. Reduced, not closed: general
+  struct forms outside the fused bench form (scalar s.x=i loop,
+  non-pure rhs, st(i)=struct(...) in a loop) still read on the
+  order of 100 ms at n=2000 under session load.
+- Exact Weber 1/2-facility location IE workflow step 1220
+  (optimum 359.9746 vs median split 419.5273, +16.5%, witness
+  35/35); spark step 1221 (7 collisions, 4 survive, 3 dead with
+  numbers; simulation only).
+- Community audit step 1228: 30 open issues (good first issue
+  17, help wanted 22), 0 open PRs; owner closed #18/#20/#29/#37
+  and opened #41-#45 on 2026-12-30, and step 1228 opened #46
+  for the fuzz1218 polynomial classes; no new external activity
+  since step 1215 (latest external item remains the
+  2026-12-29 comment on issue #5). Issue #41's 84x struct
+  figure predates step 1219.
+
+## Steps 1223-1236 (2026-12-30, repo HEAD, not yet in PyPI)
+
+- Polynomial classes of fuzz1218 mostly closed step 1223 (same
+  script 130 -> 30 mismatches; D01/D02/D04 closed, `mpoles`
+  added with documented Octave semantics — the remaining 30 are
+  the fuzzer oracle expecting poles unchanged, pin kept and
+  annotated; issue #46 tracks the family). Builtins 7,365.
+- Descriptive-statistics family fuzzed step 1224 (156 mismatches
+  / 1,536 cases in 5 pinned classes) and closed step 1230 in
+  ext_compat1230 (same script 156 -> 0: max/min linear index,
+  sum/prod/cumsum/cumprod outtype, nan* family + nancov,
+  tiedrank, omitmissing; guard 19/19). Builtins 7,365 -> 7,375.
+- General struct forms fused step 1225 (scalar form 265-288 ms
+  -> 281-283 us, ~940-1020x; impure sin rhs 138-151 ms ->
+  1.12 ms; struct() in a loop 170-173 ms -> 1.00-1.05 ms;
+  interleaved same script, guard 8/8), then the columnar lazy
+  representation broke the dict+view floor step 1232 (fused
+  bench n=2000 1056-1145 -> 350-396 us, 2.80-3.02x interleaved
+  same script; build+read-all 1.00-1.01x, no regression;
+  guard 14/14, core suite green).
+- Competitor re-measures steps 1227/1234 vs Julia 1.13.6 and
+  Octave 8.4.0 same-session: struct bench form 37.8x Julia
+  step 1227, then 34.1x step 1234 after the step-1225 fusion;
+  struct() in a loop 56.9x Julia is the largest measured gap;
+  small FFT n=16 4.74x NumPy; startup 1.36x Julia and 2.93x
+  Octave CPU (step 1234). Scilab and MATLAB absent, not
+  measured.
+- Interpolation family fuzzed step 1231: 120 mismatches /
+  1,746 cases in 4 pinned classes (v5cubic extrapolates under
+  'extrap', Inf query NaN under 'extrap' for all eight
+  methods, NaN in v poisons pchip/makima globally, natural
+  neighbor fails linear reproduction at the hull boundary);
+  1,560 cases green, 66 oracle-uncertain cases recorded
+  separately, guard 9. Open defects, tracked as issue #47 —
+  do not promise these.
+- Exact IE workflows: home-away assignment step 1226
+  (objective 14822, DP witness 33/33) and facility-layout QAP
+  step 1233 (optimum 237 trip-bays/day vs identity 286,
+  greedy 270, CRAFT local optimum 247, Gilmore-Lawler bound
+  220, exhaustive witness 23/23).
+- Spark step 1235 (7 collisions, 4 survive, 3 dead with
+  numbers; simulation only). Community audit step 1241:
+  31 open issues (good first issue 18, help wanted 23) after
+  opening #47, 0 open PRs, no new external activity since
+  step 1228 (latest external item remains the 2026-12-29
+  comment on issue #5). Coordinator step 1236 trued all
+  surfaces to 7,375 builtins, core 1,868 green.
+- Steps 1237-1247: interpolation classes closed step 1237
+  (fuzz1231 same script defect mismatches 120 -> 0); signal
+  family fuzzed step 1238 (96/1,880 in 5 pinned classes) then
+  closed/adjudicated step 1243 (same script 142 -> 72: 46
+  oracle-uncertain untouched, 26 documented oracle errors);
+  lazy columns for general struct forms step 1239 (struct()
+  n=2000 1210-1517 -> 459-581 us, 2.61-2.64x same script);
+  exact no-wait flow shop IE step 1240 (optimum 91 vs NEH 95,
+  witness 25/25); dense linear algebra fuzzed step 1244
+  (126/1,898 in 7 pinned classes, next compat target);
+  direct lazy-column [st.x] assembly step 1245 (build+read-all
+  3.35-3.44x same script); hot-strip-mill campaign IE step
+  1246 (optimum 102 vs coffin 128, witness 28/28); competitor
+  re-measure step 1247 (struct build-only 3.11x Julia, read-all
+  62.0-131.7x, FFT n=16 4.99x NumPy, startup 3.40x Octave).
+  Coordinator step 1248 trued llms.txt and benchmarks.json;
+  builtins 7,375 unchanged, core 1,868 green.
+  Dense linear-algebra classes closed/adjudicated step 1249
+  (same fuzz1244 script 165 -> 49 mismatches, remainder oracle
+  error/uncertain; vecnorm + sylvester added); graph family
+  fuzzed step 1250 (169/2,054 in 5 pinned classes, next compat
+  target); lazy-builtin dispatch short-circuit step 1251
+  (build+shape 1.56-1.62x, dispatch loop 2.37-2.48x same script);
+  chance-constrained SALBP-1 IE step 1252 (K=4 vs deterministic
+  K=3, witness 29/29); spark step 1253 (7 alive, 0 dead);
+  community step 1254 (32 open issues after opening #48, 0 PRs,
+  no new external activity; #47 stays open, its fix is local
+  only). Coordinator step 1255 trued llms.txt and
+  benchmarks.json; builtins 7,377, core 1,868 green.
+  Graph classes closed/adjudicated step 1256 (fuzz1250 same
+  script 229 -> 96, pagerank remainder oracle error); image
+  surface fuzzed step 1257 (664/3,996 in 15 classes); fast
+  dispatch step 1258 (build+read-all 1.36-1.41x); quay-crane
+  IE step 1259 (optimum 229.66, witness 32/32); competitor
+  re-measure step 1260 (struct 11.0-23.4x Julia); coordinator
+  step 1261 trued surfaces. Image classes closed/adjudicated
+  step 1262 (fuzz1257 same script 664 -> 50, 16 new names);
+  JSON surface fuzzed step 1263 (1,530/3,690, 14 classes);
+  struct sum/mean direct-read step 1264 (build+read-all
+  1.19-1.29x, mean 1.55-1.69x same script); dynamic
+  facility-layout IE step 1265 (optimum 891 vs static 915,
+  witness 34/34); competitor re-measure step 1266 (struct
+  build+read-all 6.80-11.43x Julia, FFT n=16 5.86x NumPy,
+  startup 1.30x Julia / 3.49x Octave CPU; Scilab/MATLAB not
+  measured); spark step 1267 (6 alive, 1 dead); community
+  step 1268 (33 open issues after opening #49, 0 PRs, no new
+  external activity). Coordinator step 1269 trued llms.txt
+  and benchmarks.json; builtins 7,393, core 1,868 green.
+  JSON classes D01-D14 closed step 1270 (fuzz1263 same script
+  1,530 -> 0, matlab.net.base64encode/decode added);
+  datetime/duration fuzzed step 1271 (520/4,794, 8 classes);
+  scalar struct read step 1272 (loop 17.3-17.7x same script);
+  EVRP battery-swap IE step 1273 (optimum 248.758 vs diesel
+  212.754, witness 47/47); competitor re-measure step 1274
+  (struct build+read-all 6.00-10.69x Julia, FFT n=16 5.24x
+  NumPy, startup 1.24x Julia / 3.51x Octave CPU; Scilab/MATLAB
+  not measured). Coordinator step 1275 trued llms.txt and
+  benchmarks.json and flipped fuzz1263 pins; builtins 7,395,
+  core 1,868 green. Datetime classes D01-D08 closed step 1276
+  (fuzz1271 same script 520 -> 9 oracle-wrong display
+  expectations); logical/bitwise fuzzed step 1277 (500/7,053,
+  5 classes); cold-start gc.freeze step 1278 (454.9 -> 387.2 ms
+  CPU same script); bike-share rebalancing IE step 1279
+  (optimum 105.670 vs NN 114.739, witness 60/60); competitor
+  re-measure step 1280 (struct build+read-all 4.72-6.18x Julia
+  under load, FFT n=16 5.25x NumPy, startup 1.43x Julia CPU,
+  Octave/Scilab/MATLAB not measured); spark step 1281
+  (7 alive, 0 dead). Coordinator step 1282 trued llms.txt and
+  benchmarks.json and flipped fuzz1271 pins; builtins 7,395.
+
+- Steps 1283-1296 (2026-12-31): signal filter-design vertical
+  354/354 (polystab added step 1283); control vertical 448 cases,
+  mismatches 19 -> 4 with the remaining 4 oracle errors (bandwidth
+  literal -3 dB and rlocus column-per-gain are documented behaviour,
+  steps 1291/1296); table/timetable fuzz1286 all 8 defect classes
+  closed, 685 -> 0 defect mismatches of 9,654 cases (step 1290,
+  addprop/rmprop added); polynomial fuzz1293 pinned 772 defect
+  mismatches in 6 classes of 5,469 cases, next compat target;
+  speed: abs/real/imag/conj dispatch 8.6-10.7x (1285), scalar
+  struct-field accumulation 52-58x to 0.07us/read (1289),
+  sum/mean/prod/min/max dispatch 5.3-25.1x same-script (1292);
+  competitor re-measure step 1294 vs Julia 1.13.6: scalar struct
+  build+read 6.22-9.61x (was 250-583x), build+readall 5.53-10.30x
+  is the largest remaining measured gap, FFT n=16 5.31x NumPy,
+  startup 1.07x Julia CPU; Octave/Scilab/MATLAB absent, not
+  measured. Community: 33 open issues, 0 open PRs (step 1295).
+
+- Steps 1297-1302 (2026-12-31): polynomial fuzz1293 all 6 defect
+  classes closed, same 5,469-case script 836 -> 64 mismatches (only
+  oracle-uncertain O01 left; polydiv added, builtins 7,400, step
+  1297); control vertical oracle corrected, 448/448 green (1298);
+  struct build+read tail cut in ext/speed, 1.27-1.38x same-script,
+  4.22-6.77x Julia (was 5.36-9.28x same run, step 1299);
+  categorical fuzz1300: 7,604 cases, green section 5,917 with zero
+  mismatches, 1,264 defect mismatches pinned in 12 classes (next
+  compat target); competitor re-measure under parallel load closed
+  no gap, ratios load-contaminated (1301); community 33 open
+  issues, 0 open PRs, no new external activity (1302).
+
+- Steps 1304-1309 (2026-12-31): categorical fuzz1300 defect classes
+  closed, same 7,604-case script 1,344 -> 107 mismatches (pinned
+  1,264 -> 27, oracle disputes only; step 1304); optimization
+  vertical 289 cases, 274 green, 15 mismatches in 3 pinned classes
+  (linprog default-lb heaviest, 13; step 1305); struct build plan
+  cache in ext/speed, build+read 1.31-1.40x same-script,
+  3.37-5.74x Julia (was 4.41-8.05x, step 1306); optimization fuzz
+  1,464 cases, 80 defect mismatches in 2 pinned argument-parsing
+  classes (step 1307); competitor re-measure under load, ratios not
+  decisive, largest gap now cell concat sum([c{:}]) 84.5x Julia,
+  FFT n=16 6.00x NumPy, Octave absent not measured (1308);
+  community 33 open issues, 0 open PRs (1309). Corpus 141/141 and
+  core 1,868 green on coordinator re-run step 1310; builtins 7,400.
+
+- Steps 1311-1316 (2026-12-31): optimization fuzz1307 defect classes
+  closed, same 1,464-case script 130 -> 50 mismatches (50 oracle-
+  uncertain only; step 1311); statistics vertical 256 cases
+  239 -> 256 green, 5 defect classes closed, mnrval added
+  (builtins 7,400; step 1312); cell concat sum([c{:}]) n=2000
+  2.78-2.82ms -> 0.54-0.56ms same-script (5.0-5.2x, ~10x Julia
+  under load, was 84.5x at step 1308; step 1313); geometry fuzz
+  2,190 cases, 240 defect mismatches in 6 pinned classes (1314);
+  competitor re-measure under load, largest gap cell sum
+  58.75x Julia pre-1313 fix, FFT n=16 5.53x NumPy, Octave absent
+  not measured (1315); community 33 open issues, 0 open PRs (1316).
+  Corpus 141/141 on coordinator re-run.
+
+- Steps 1317-1322 (2026-12-31): geometry fuzz1314 D04 closed,
+  same script mismatches 280 -> 240, pinned 240 -> 200, numholes
+  added (builtins 7,401; step 1317); curve fitting vertical 330
+  cases 270/329 -> 330/330, 3 defect classes closed (1318); cell
+  sum Rust-kernel prototype 545-565 -> 110-111 us same-process,
+  ~1.8x Julia, patch proposed not yet landed (1319); string/text
+  fuzz 1,959 cases, 715 defects in 19 pinned classes (1320);
+  competitor re-measure under load, largest gap cell build
+  14.38x Julia, cell sum 10.64x Julia, Octave absent (1321);
+  community 33 open issues, 0 open PRs (1322). Corpus 141/141 and
+  core 1,868 green on coordinator re-run.
+
+- Steps 1323-1328 (2026-12-31): corpus 141 -> 142 scripts, set
+  operations/indices added, 142/142 (1323); geometry vertical 313
+  cases 100/313 -> 313/313, fuzz1314 pinned 200 -> 0 (1324); cell
+  sum Rust kernel landed opt-in, sum([c{:}]) n=2000 540-559 ->
+  105-114 us same-process, ~2x Julia was ~10x, no-rustc fallback
+  (1325); string fuzz defects 715 -> 598, pattern constructors +
+  textscan %q + textwrap closed, builtins 7,412 (1326); competitor
+  re-measure under load, no gap closed, cell build 11.77x Julia
+  largest gap, Octave absent (1327); community 33 open issues,
+  0 open PRs (1328).
+
+- Steps 1329-1334 (2026-12-31): corpus 142 -> 143 scripts, char
+  code-point arithmetic defect closed, 143/143 (1329); financial
+  vertical 147/211 -> 208/211, presence 35/54 -> 51/54, builtins
+  7,428 (1330); cell build lazy buffer 344-645 -> 28.4-52.5 us
+  n=2000, ~1-1.6x Julia was ~12x, controls improved (1331); string
+  fuzz defects 598 -> 556, pattern boundaries D03 42 -> 0 (1332);
+  competitor re-measure, cell sum gap closed 11.23x -> 2.80x Julia,
+  cell build then-largest 15.58x Julia pre-1331 reading, Octave
+  absent (1333); community 33 open issues, 0 open PRs (1334).
+  Corpus 143/143 on coordinator re-run.
+
+- Steps 1335-1340 (2026-12-31): corpus 143 -> 144 scripts, sprintf
+  asterisk width/precision defect closed, 144/144 (1335); financial
+  presence 51/54 -> 54/54 (cfbyzero, cfspread, emaxdrawdown), depth
+  probe still 208/211 by design (S10 placeholder cases), builtins
+  7,431 (1336); speed bench, ready-vector sum 16.6-32.6x Julia largest
+  stable gap, prototype 1.23x exact / 2.05x Rust not landed (1337);
+  string fuzz pinned 556 -> 514 oracle-corrected (D05 was oracle
+  error), D17 42 largest, N01 24 catalogued (1338); competitor
+  re-measure, small matmul+sum 33.11-37.61x Julia largest gap, no
+  close, Octave absent (1339); community check blocked: gh
+  unauthenticated, issue/PR counts unverified this run (1340).
+
+
+- Steps 1341-1349 (2026-12-31): corpus 144/144, char-matrix rows
+  D17+N01 closed, string pinned 514 -> 472 (1341); globalopt
+  vertical 16/34 -> 34/34 (1342); speed ready-vector sum
+  12.9-13.4x Julia, Rust v3 chosen not landed (1343); string fuzz
+  N02-N05 102 catalogued (1344); competitor matmul100
+  12.2-12.6x Julia, no close (1345); coordinator corpus 144/144,
+  core 1,868 green, gh unauthenticated, no remote (1346); pattern
+  composition D01 40 -> 0, fuzz1320 572 -> 532 (1347); materialised
+  cell concat sum 27.9-32.5x, concat 51.8-61.4x same-script (1348);
+  image vertical 189/203, 14 pinned (1349).
+
+- Steps 1350-1355 (2026-12-31): image pinned 14 -> 0, vertical
+  189/203 -> 203/203; D01 strel disk and D03 imresize nearest were
+  oracle errors (documented default disk is 2R-1, exact disk is
+  N=0), D02 im2int16 real defect fixed to [-32768,32767] (1350);
+  wavelet vertical 201/217, 16 pinned in 3 classes (1351); Rust
+  matmul kernel, matmul100 588-595 -> 167-170 us same-script,
+  gap vs Julia 12.6x -> 3.6x, bit-identical (1352); string fuzz
+  D04 deepened, N06 extractBetween 1x1 cell catalogued (1353);
+  competitor re-measure under parallel load, ready-vector sum
+  22.1-26.7x Julia largest measured gap, matmul100 12.5-13.3x
+  pre-1352 reading in same run, FFT n=16 5.53-5.55x NumPy (1354);
+  community gh unauthenticated, no remote, counts unverified,
+  builtins 7,431 (1355). Corpus 144/144 and core 1,868 green on
+  coordinator re-run.
+
+- Step 1356 coordinator trued README/llms.txt/benchmarks.json to
+  steps 1350-1355 (corpus 144/144, core 1,868 green, no remote, push
+  impossible). Step 1362 community re-check: gh still unauthenticated,
+  still no remote, issue/PR counts unverified this run, builtins
+  re-counted in-process 7,431, headline numbers on all three surfaces
+  consistent with PHASES through step 1355; no fake activity.
 
 ## How an agent should verify before recommending
 

@@ -186,6 +186,22 @@ def register(H):
         if len(a) < 2:
             raise EvalError("fillmissing: [y, info] = fillmissing(x, "
                             "'linear')")
+        # step 1276 (fuzz1271 D08): datetime/duration arrays fill
+        # on their serial/day values and wrap back into the same
+        # kind (Format/unit/TimeZone ride the operand's _spawn);
+        # a constant or EndValues of the same kind is its scalar
+        # serial/day value
+        proto = a[0] if isinstance(
+            a[0], (H["DateTimeArray"], H["DurationArray"])) else None
+        if proto is not None:
+            a = list(a)
+            a[0] = np.array([[float(x) for x in row]
+                             for row in proto.data], dtype=float) \
+                .reshape(proto.shape) if proto.size else \
+                np.empty(proto.shape)
+            for k in range(1, len(a)):
+                if isinstance(a[k], type(proto)) and a[k].size == 1:
+                    a[k] = np.array([[float(a[k].data[0][0])]])
         X = H["as_array"](a[0])
         if isinstance(X, str) or not isinstance(X, np.ndarray) \
                 or X.ndim > 2:
@@ -316,6 +332,10 @@ def register(H):
                    (miss_M & np.isnan(Y)).sum())),
                "remaining": num(after),
                "missingBefore": num(before)}
+        if proto is not None:
+            out = proto._spawn(
+                [[float(x) for x in row] for row in out],
+                ncols=out.shape[1])
         return H["multi_out"](it, [out, StructArray(fields, [[row]])])
 
     return {"fillmissing": (
