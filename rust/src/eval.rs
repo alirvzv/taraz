@@ -187,7 +187,9 @@ impl<'a> Ctx<'a> {
 
     fn truthy(&self, v: &Value) -> Result<bool, String> {
         match v {
-            Value::Matrix(m) => Ok(m.numel() > 0 && m.data.iter().all(|&x| x != 0.0)),
+            Value::Matrix(m) | Value::Logical(m) => {
+                Ok(m.numel() > 0 && m.data.iter().all(|&x| x != 0.0))
+            }
             Value::Empty => Ok(false),
             Value::Str(_) => Err("string used as condition".into()),
             _ => Err("non-numeric condition".into()),
@@ -264,6 +266,14 @@ impl<'a> Ctx<'a> {
         if braces {
             return self.assign_cell(name, base, args, value);
         }
+        // Logical arrays being assigned keep their class when the
+        // assigned value is logical (`left(j) = false`); the
+        // working copy is a plain double matrix either way.
+        let was_logical = matches!(base, Value::Logical(_));
+        let base = match base {
+            Value::Logical(m) => Value::Matrix(m),
+            other => other,
+        };
         match base {
             Value::Matrix(mut m) => {
                 let rows = m.rows;
@@ -289,7 +299,12 @@ impl<'a> Ctx<'a> {
                         args.len()
                     ));
                 }
-                self.vars.insert(name.to_string(), Value::Matrix(m));
+                let store = if was_logical && matches!(value, Value::Logical(_)) {
+                    Value::Logical(m)
+                } else {
+                    Value::Matrix(m)
+                };
+                self.vars.insert(name.to_string(), store);
                 Ok(())
             }
             Value::Str(_) => Err("string indexed assignment not supported yet".into()),
@@ -305,7 +320,7 @@ impl<'a> Ctx<'a> {
         _rows: usize,
     ) -> Result<(), String> {
         match value {
-            Value::Matrix(vm) => {
+            Value::Matrix(vm) | Value::Logical(vm) => {
                 if vm.numel() == 1 {
                     let x = vm.as_scalar();
                     for &p in positions {
@@ -563,25 +578,37 @@ impl<'a> Ctx<'a> {
                 match name.as_str() {
                     "pi" => Ok(Value::scalar(std::f64::consts::PI)),
                     "eps" => Ok(Value::scalar(f64::EPSILON)),
-                    "true" => Ok(Value::scalar(1.0)),
-                    "false" => Ok(Value::scalar(0.0)),
-                    "inf" => Ok(Value::scalar(f64::INFINITY)),
-                    "nan" => Ok(Value::scalar(f64::NAN)),
+                    "true" => Ok(Value::Logical(Matrix::scalar(1.0))),
+                    "false" => Ok(Value::Logical(Matrix::scalar(0.0))),
+                    "inf" | "Inf" | "INF" => Ok(Value::scalar(f64::INFINITY)),
+                    "nan" | "NaN" | "NAN" => Ok(Value::scalar(f64::NAN)),
                     _ => Err(format!("undefined variable '{}'", name)),
                 }
             }
             Expr::Unary(op, inner) => {
                 let v = self.eval(inner)?;
+                let was_logical = matches!(v, Value::Logical(_));
                 let m = to_num_matrix(&v)?;
-                Ok(Value::Matrix(match op {
-                    UnOp::Neg => Matrix::new(m.rows, m.cols, m.data.iter().map(|x| -x).collect()),
+                let out = match op {
+                    UnOp::Neg => {
+                        return Ok(Value::Matrix(Matrix::new(
+                            m.rows,
+                            m.cols,
+                            m.data.iter().map(|x| -x).collect(),
+                        )))
+                    }
                     UnOp::Pos => m,
                     UnOp::Not => Matrix::new(
                         m.rows,
                         m.cols,
                         m.data.iter().map(|&x| if x == 0.0 { 1.0 } else { 0.0 }).collect(),
                     ),
-                }))
+                };
+                if *op == UnOp::Not && was_logical {
+                    Ok(Value::Logical(out))
+                } else {
+                    Ok(Value::Matrix(out))
+                }
             }
             Expr::Binary(op, l, r) => self.eval_binary(*op, l, r),
             Expr::Range(lo, step, hi) => self.eval_range(lo, step.as_deref(), hi),
@@ -591,6 +618,7 @@ impl<'a> Ctx<'a> {
                 let v = self.eval(inner)?;
                 match v {
                     Value::Matrix(m) => Ok(Value::Matrix(m.transpose())),
+                    Value::Logical(m) => Ok(Value::Logical(m.transpose())),
                     Value::Str(_) => Ok(v),
                     Value::Cell(c) => {
                         let mut items = vec![Value::Empty; c.numel()];
@@ -646,6 +674,11 @@ impl<'a> Ctx<'a> {
         let scalar_bin = |f: &dyn Fn(f64, f64) -> f64| -> Result<Value, String> {
             Ok(Value::Matrix(broadcast(&a, &b, f)?))
         };
+        let scalar_bin_logical = |f: &dyn Fn(f64, f64) -> f64| -> Result<Value, String> {
+            Ok(Value::Logical(broadcast(&a, &b, f)?))
+        };
+        let either_logical =
+            matches!(lv, Value::Logical(_)) || matches!(rv, Value::Logical(_));
         match op {
             BinOp::Add => scalar_bin(&|x, y| x + y),
             BinOp::Sub => scalar_bin(&|x, y| x - y),
@@ -653,14 +686,26 @@ impl<'a> Ctx<'a> {
             BinOp::EDiv => scalar_bin(&|x, y| x / y),
             BinOp::EMlDiv => scalar_bin(&|x, y| y / x),
             BinOp::EPow => scalar_bin(&|x, y| x.powf(y)),
-            BinOp::Eq => scalar_bin(&|x, y| if x == y { 1.0 } else { 0.0 }),
-            BinOp::Ne => scalar_bin(&|x, y| if x != y { 1.0 } else { 0.0 }),
-            BinOp::Lt => scalar_bin(&|x, y| if x < y { 1.0 } else { 0.0 }),
-            BinOp::Le => scalar_bin(&|x, y| if x <= y { 1.0 } else { 0.0 }),
-            BinOp::Gt => scalar_bin(&|x, y| if x > y { 1.0 } else { 0.0 }),
-            BinOp::Ge => scalar_bin(&|x, y| if x >= y { 1.0 } else { 0.0 }),
-            BinOp::And => scalar_bin(&|x, y| if x != 0.0 && y != 0.0 { 1.0 } else { 0.0 }),
-            BinOp::Or => scalar_bin(&|x, y| if x != 0.0 || y != 0.0 { 1.0 } else { 0.0 }),
+            BinOp::Eq => scalar_bin_logical(&|x, y| if x == y { 1.0 } else { 0.0 }),
+            BinOp::Ne => scalar_bin_logical(&|x, y| if x != y { 1.0 } else { 0.0 }),
+            BinOp::Lt => scalar_bin_logical(&|x, y| if x < y { 1.0 } else { 0.0 }),
+            BinOp::Le => scalar_bin_logical(&|x, y| if x <= y { 1.0 } else { 0.0 }),
+            BinOp::Gt => scalar_bin_logical(&|x, y| if x > y { 1.0 } else { 0.0 }),
+            BinOp::Ge => scalar_bin_logical(&|x, y| if x >= y { 1.0 } else { 0.0 }),
+            BinOp::And => {
+                if either_logical {
+                    scalar_bin_logical(&|x, y| if x != 0.0 && y != 0.0 { 1.0 } else { 0.0 })
+                } else {
+                    scalar_bin(&|x, y| if x != 0.0 && y != 0.0 { 1.0 } else { 0.0 })
+                }
+            }
+            BinOp::Or => {
+                if either_logical {
+                    scalar_bin_logical(&|x, y| if x != 0.0 || y != 0.0 { 1.0 } else { 0.0 })
+                } else {
+                    scalar_bin(&|x, y| if x != 0.0 || y != 0.0 { 1.0 } else { 0.0 })
+                }
+            }
             BinOp::Mul => {
                 if a.numel() == 1 || b.numel() == 1 {
                     return scalar_bin(&|x, y| x * y);
@@ -782,7 +827,7 @@ impl<'a> Ctx<'a> {
             for e in row {
                 let v = self.eval(e)?;
                 match v {
-                    Value::Matrix(m) => elems.push(m),
+                    Value::Matrix(m) | Value::Logical(m) => elems.push(m),
                     Value::Empty => elems.push(Matrix::empty()),
                     _ => return Err("string/cell in numeric matrix literal".into()),
                 }
@@ -943,6 +988,14 @@ impl<'a> Ctx<'a> {
             return Err("cell indexing with >2 indices not supported yet".into());
         }
         match base {
+            Value::Logical(m) => {
+                // Indexing a logical array yields a logical array.
+                let r = self.index_value(Value::Matrix(m), args, false)?;
+                match r {
+                    Value::Matrix(x) => Ok(Value::Logical(x)),
+                    other => Ok(other),
+                }
+            }
             Value::Matrix(m) => {
                 if args.len() == 1 {
                     if matches!(args[0], IndexArg::All) {
@@ -1011,6 +1064,27 @@ impl<'a> Ctx<'a> {
                 let v = self.eval(&sub)?;
                 let m = match &v {
                     Value::Matrix(m) => m.clone(),
+                    Value::Logical(m) => {
+                        // Logical mask: must match the dimension
+                        // exactly; selects the true positions.
+                        if m.numel() != size {
+                            return Err(
+                                "logical index must match the indexed dimension".into()
+                            );
+                        }
+                        let idx: Vec<usize> = m
+                            .data
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, &x)| x != 0.0)
+                            .map(|(i, _)| i)
+                            .collect();
+                        return Ok(Sel {
+                            idx,
+                            row_vec: m.rows == 1,
+                            scalar: false,
+                        });
+                    }
                     Value::Empty => Matrix::empty(),
                     _ => return Err("index must be numeric".into()),
                 };
@@ -1104,7 +1178,7 @@ fn subst_end(e: &Expr, size: f64) -> Expr {
 
 fn to_num_matrix(v: &Value) -> Result<Matrix, String> {
     match v {
-        Value::Matrix(m) => Ok(m.clone()),
+        Value::Matrix(m) | Value::Logical(m) => Ok(m.clone()),
         Value::Empty => Ok(Matrix::empty()),
         _ => Err("numeric operands required".into()),
     }

@@ -176,6 +176,11 @@ impl Cell {
 #[derive(Clone, Debug)]
 pub enum Value {
     Matrix(Matrix),
+    /// Logical array (0/1 underlying); produced by comparisons,
+    /// `true`/`false`, `&`/`|`/`~` on logicals. Kept distinct
+    /// from double because logical indexing (`A(A>2)`) depends
+    /// on provenance, exactly as in MATLAB and the reference.
+    Logical(Matrix),
     Str(String),
     Cell(Cell),
     /// Single struct (scalar): ordered fields.
@@ -204,7 +209,7 @@ impl Value {
     /// evaluator allows it, matching MATLAB-ish leniency).
     pub fn as_f64(&self) -> Result<f64, String> {
         match self {
-            Value::Matrix(m) if m.is_scalar() => Ok(m.as_scalar()),
+            Value::Matrix(m) | Value::Logical(m) if m.is_scalar() => Ok(m.as_scalar()),
             Value::Empty => Ok(0.0),
             _ => Err("scalar numeric value expected".into()),
         }
@@ -213,6 +218,7 @@ impl Value {
     pub fn class_name(&self) -> &'static str {
         match self {
             Value::Matrix(_) => "double",
+            Value::Logical(_) => "logical",
             Value::Str(_) => "char",
             Value::Cell(_) => "cell",
             Value::Struct(_) => "struct",
@@ -254,6 +260,8 @@ pub fn fmt_num(x: f64) -> String {
 /// captured in the golden corpus.
 pub fn disp_value(v: &Value) -> String {
     match v {
+        // Logical arrays display as 0/1, like MATLAB.
+        Value::Logical(m) => return disp_value(&Value::Matrix(m.clone())),
         Value::Matrix(m) => {
             if m.rows == 0 && m.cols == 0 {
                 return "[]".into();

@@ -17,13 +17,14 @@ pub fn is_builtin(name: &str) -> bool {
             | "isempty" | "ischar" | "iscell" | "isstruct" | "isnan" | "isinf"
             | "num2str" | "str2double" | "fprintf" | "error" | "rand" | "randn"
             | "strcmp" | "strcat" | "upper" | "lower" | "cumsum" | "diff"
-            | "repmat" | "double" | "full" | "clc" | "eoq"
+            | "repmat" | "double" | "full" | "clc" | "eoq" | "any" | "true"
+            | "false"
     )
 }
 
 fn to_matrix(v: &Value) -> Result<Matrix, String> {
     match v {
-        Value::Matrix(m) => Ok(m.clone()),
+        Value::Matrix(m) | Value::Logical(m) => Ok(m.clone()),
         Value::Empty => Ok(Matrix::empty()),
         _ => Err("numeric matrix expected".into()),
     }
@@ -163,7 +164,7 @@ fn reduce(
 
 fn shape_of(v: &Value) -> (usize, usize) {
     match v {
-        Value::Matrix(m) => (m.rows, m.cols),
+        Value::Matrix(m) | Value::Logical(m) => (m.rows, m.cols),
         Value::Cell(c) => (c.rows, c.cols),
         Value::Str(s) => (1, s.chars().count()),
         Value::Struct(_) => (1, 1),
@@ -173,7 +174,7 @@ fn shape_of(v: &Value) -> (usize, usize) {
 
 fn numel_of(v: &Value) -> usize {
     match v {
-        Value::Matrix(m) => m.numel(),
+        Value::Matrix(m) | Value::Logical(m) => m.numel(),
         Value::Cell(c) => c.numel(),
         Value::Str(s) => s.chars().count(),
         Value::Struct(_) => 1,
@@ -461,6 +462,55 @@ pub fn call(
         "inv" => {
             let m = to_matrix(args.first().ok_or("inv: missing argument")?)?;
             Ok(out1(Value::Matrix(m.inverse()?), nout))
+        }
+        "any" => {
+            let m = to_matrix(args.first().ok_or("any: missing argument")?)?;
+            if m.numel() == 0 {
+                return Ok(out1(Value::Matrix(Matrix::empty()), nout));
+            }
+            let dim = match args.get(1) {
+                Some(v) => scalar(v, "any")? as usize,
+                None => {
+                    if m.rows == 1 && m.cols != 1 {
+                        2
+                    } else {
+                        1
+                    }
+                }
+            };
+            if dim == 2 {
+                let mut out_m = Matrix::zeros(m.rows, 1);
+                for r in 0..m.rows {
+                    let mut a = 0.0;
+                    for c in 0..m.cols {
+                        if m.get(r, c) != 0.0 {
+                            a = 1.0;
+                        }
+                    }
+                    out_m.set(r, 0, a);
+                }
+                Ok(out1(Value::Matrix(out_m), nout))
+            } else {
+                let mut out_m = Matrix::zeros(1, m.cols);
+                for c in 0..m.cols {
+                    let mut a = 0.0;
+                    for r in 0..m.rows {
+                        if m.get(r, c) != 0.0 {
+                            a = 1.0;
+                        }
+                    }
+                    out_m.set(0, c, a);
+                }
+                Ok(out1(Value::Matrix(out_m), nout))
+            }
+        }
+        "true" | "false" => {
+            let (r, c) = dims2(&args, name)?;
+            let fill = if name == "true" { 1.0 } else { 0.0 };
+            Ok(out1(
+                Value::Logical(Matrix::new(r, c, vec![fill; r * c])),
+                nout,
+            ))
         }
         "eoq" => {
             // Economic order quantity Q* = sqrt(2DS/H), matching
