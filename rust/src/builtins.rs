@@ -17,7 +17,7 @@ pub fn is_builtin(name: &str) -> bool {
             | "isempty" | "ischar" | "iscell" | "isstruct" | "isnan" | "isinf"
             | "num2str" | "str2double" | "fprintf" | "error" | "rand" | "randn"
             | "strcmp" | "strcat" | "upper" | "lower" | "cumsum" | "diff"
-            | "repmat" | "double" | "full" | "clc"
+            | "repmat" | "double" | "full" | "clc" | "eoq"
     )
 }
 
@@ -461,6 +461,33 @@ pub fn call(
         "inv" => {
             let m = to_matrix(args.first().ok_or("inv: missing argument")?)?;
             Ok(out1(Value::Matrix(m.inverse()?), nout))
+        }
+        "eoq" => {
+            // Economic order quantity Q* = sqrt(2DS/H), matching
+            // the reference implementation's semantics and domain
+            // validation (D, S >= 0, H > 0, all finite scalars).
+            if args.len() != 3 {
+                return Err(format!(
+                    "eoq سه ورودی می‌خواهد، {} داده شد: Q = eoq(D, S, H) — تقاضای سالانه، هزینهٔ هر سفارش، هزینهٔ نگهداری هر واحد در سال",
+                    args.len()
+                ));
+            }
+            let mut v = [0.0f64; 3];
+            for (i, a) in args.iter().enumerate() {
+                let x = scalar(a, "eoq")?;
+                if !x.is_finite() {
+                    return Err("eoq: ورودی‌ها باید عدد متناهی باشند".into());
+                }
+                v[i] = x;
+            }
+            let (d, s, h) = (v[0], v[1], v[2]);
+            if d < 0.0 || s < 0.0 || h <= 0.0 {
+                return Err(
+                    "eoq: تقاضا و هزینهٔ سفارش نامنفی و هزینهٔ نگهداری مثبت است: Q = eoq(D, S, H)"
+                        .into(),
+                );
+            }
+            Ok(out1(Value::scalar((2.0 * d * s / h).sqrt()), nout))
         }
         "linspace" => {
             if args.len() < 2 {

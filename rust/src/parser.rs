@@ -61,12 +61,6 @@ impl Parser {
             Err(self.err(&format!("expected {}", what)))
         }
     }
-    fn ident_name(&self) -> Option<String> {
-        match self.peek() {
-            Tok::Ident(s) => Some(s.clone()),
-            _ => None,
-        }
-    }
     fn at_kw(&self, kw: &str) -> bool {
         matches!(self.peek(), Tok::Ident(s) if s == kw)
     }
