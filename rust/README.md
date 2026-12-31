@@ -1,0 +1,34 @@
+# Taraz — Rust core (in progress)
+
+A free, fast, MATLAB-syntax numerical language with a built-in
+Industrial Engineering / Operations Research toolbox, written in
+Rust. This directory is the new core; the Python implementation
+in the repository root remains the reference and keeps working
+as the teaching build while the port proceeds milestone by
+milestone (see `PLAN-fa.md` for the roadmap and the honest
+definition of "beating" MATLAB / Octave / NumPy / Julia).
+
+## Status
+
+- **M0 scaffold (current):** Cargo workspace, CLI stub
+  (`--version`, `-e` plumbing), golden-test corpus generated
+  from the Python reference, CI build.
+- Next: M1 interpreter core (parser + evaluator + REPL).
+
+## Build
+
+```bash
+cargo build --release
+cargo test
+./target/release/taraz --version
+```
+
+Requires Rust ≥ 1.74. No external crates yet (Milestone 0);
+the numeric backend is chosen at M2 with benchmarks.
+
+## Golden corpus
+
+`tests/golden/*.m` inputs with `*.expected` outputs captured
+from the Python reference implementation. Every feature that
+lands in Rust must turn its golden cases green; the corpus is
+the contract, not the builtin count.

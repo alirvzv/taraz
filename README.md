@@ -22,7 +22,7 @@
 
 MATLAB gives industrial engineers the right syntax, then sells the toolboxes separately. Octave is free, but the IE toolbox is not in it. Python is free, but matrix code reads nothing like the course script.
 
-Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,451 builtins, help text for every one.
+Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,441 builtins, help text for every one.
 
 ```bash
 pip install taraz-ie
@@ -52,7 +52,7 @@ Wins and losses in the same table. Where Taraz loses, it says so.
 | MATLAB syntax, 1-based matrices | Yes | Yes | Yes | No |
 | IE / OR toolbox included | Yes, free | Paid add-ons | No | Assemble it yourself |
 | Native binary from your script | Yes, `taraz build` | Paid Compiler add-on | No | Not built in |
-| Help per function | All 7,451 builtins | Partial | Partial | Varies |
+| Help per function | All 7,441 builtins | Partial | Partial | Varies |
 | Scalar loop speed | 0.52x Octave interpreted, 417x compiled | Not measured here | Baseline | Not measured here |
 | Drop-in MATLAB replacement | Not yet, differences documented | Reference | Partial | No |
 | Maturity and ecosystem | Young, growing by witnessed steps | Large | Mature | Large |
@@ -67,7 +67,7 @@ python verify.py
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,451** | Help text for every one, an example line for most |
+| Built-in functions | **7,441** | Help text for every one, an example line for most |
 | Core test suite | **1,869 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
 | External real-world scripts | **144 / 144 passing** | `samples/external/` |
@@ -117,7 +117,7 @@ disp(x')                        % LP optimum: 2  6
 A = [1 2; 3 4];
 disp(inv(A))                    % -2  1 / 1.5  -0.5
 
-help eoq                        % help for all 7,451 builtins
+help eoq                        % help for all 7,441 builtins
 ```
 
 ```bash
@@ -153,7 +153,7 @@ Documentation: [DOCS-fa.md](DOCS-fa.md) (Persian docs, runnable IE examples), [O
 
 Goal, stated plainly: the most complete free numerical language for industrial engineering. Done so far, and the measured gaps still open:
 
-- [x] Language and IE toolbox, 7,451 builtins, NIST-validated
+- [x] Language and IE toolbox, 7,441 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head to head against GNU Octave, losses included
 - [x] PyPI releases via Trusted Publishing, gated by CI and a wheel smoke test
