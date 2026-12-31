@@ -10,10 +10,17 @@ definition of "beating" MATLAB / Octave / NumPy / Julia).
 
 ## Status
 
-- **M0 scaffold (current):** Cargo workspace, CLI stub
-  (`--version`, `-e` plumbing), golden-test corpus generated
-  from the Python reference, CI build.
-- Next: M1 interpreter core (parser + evaluator + REPL).
+- **M0 scaffold:** Cargo workspace, CLI stub, golden-test
+  corpus generated from the Python reference, CI build.
+- **M1 interpreter core (current):** lexer, recursive-descent
+  parser and tree-walking evaluator for the MATLAB subset —
+  dense f64 matrices (column-major), char/cell/scalar structs,
+  functions incl. multi-output, `if`/`for`/`while`, indexing
+  incl. `end` and `A(:)`, ~60 core builtins, REPL / `-e` /
+  script execution. Golden corpus: 18 cases whose expected
+  output was captured from the Python reference (its `disp`
+  and echo formats were probed directly). Still open for M1
+  acceptance: running `samples/ie-course` under Rust.
 
 ## Build
 
