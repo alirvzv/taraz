@@ -74,9 +74,9 @@ class TestSizeCtor1098(unittest.TestCase):
             "T=table('Size',[2 4],'VariableTypes',"
             "{'double','string','logical','datetime'});"
             " y=[height(T) width(T)];"), [2, 4])
-        self.assertTrue(bool(np.asarray(val(
+        self.assertEqual(col(
             "T=table('Size',[2 1],'VariableTypes',{'double'});"
-            " y=isnan(T.Var1(1));")).ravel()[0]))
+            " y=T.Var1(1);"), [0])
         self.assertEqual(col(
             "T=table('Size',[2 2],'VariableTypes',"
             "{'cell','categorical'}); y=[height(T) width(T)];"),
@@ -94,7 +94,7 @@ class TestSizeCtor1098(unittest.TestCase):
         self.assertEqual(col(
             "TT=timetable('Size',[2 1],'VariableTypes',{'double'},"
             "'RowTimes',seconds([5;15]));"
-            " y=[height(TT) isnan(TT.Var1(1))];"), [2, 1])
+            " y=[height(TT) TT.Var1(1)];"), [2, 0])
 
 
 class TestTimetableOrder1098(unittest.TestCase):

@@ -150,8 +150,7 @@ class TestHypDefects1178(unittest.TestCase):
                                   "'display','off','varnames',{'A','B'}); y=p;"),
                               [0.00132, 0.01613, 1.0], tol=1e-4))
 
-    @unittest.expectedFailure
-    def test_d14_kruskal_placeholder(self):
+    def test_d14_kruskal_placeholder(self):  # closed step 1312
         self.assertTrue(close(val("[p,tbl,st]=kruskalwallis([1 2 3;4 5 6;7 8 9],[],'off'); y=p;"),
                               [0.6703], tol=1e-3))
 

@@ -125,7 +125,7 @@ class TestBitwiseDefects1026(unittest.TestCase):
         with self.assertRaises(Exception):
             val("x=bitand(single(13),single(11))")
 
-    @unittest.expectedFailure
+    # Gholam: closed step1426, pin removed
     def test_d5_char_matrix_rows(self):
         assert_arr(self, "x=bin2dec(['101';'010'])", [[5.0], [2.0]])
 

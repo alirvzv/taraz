@@ -146,12 +146,12 @@ class TestWaveletDefects1166(unittest.TestCase):
             "x=sin(2*pi*10*(0:63)/1000); [wt,f,coi]=cwt(x,1000,'amor');"
             " y=double(length(coi)==64);"))
 
-    @unittest.expectedFailure
+    # closed in step 1358 (wavelet vertical pins)
     def test_d03_wmaxlev_forms(self):
         self.assertTrue(close(val("y=wmaxlev([16 16],'db2');"), [[2.0]]))
         self.assertTrue(close(val("y=wmaxlev(100,'db3');"), [[4.0]]))
 
-    @unittest.expectedFailure
+    # closed in step 1358 (wavelet vertical pins)
     def test_d04_family_dwt(self):
         self.assertTrue(flag(
             "x=sin(1:32); [cA,cD]=dwt(x,'sym2');"
@@ -180,7 +180,7 @@ class TestWaveletDefects1166(unittest.TestCase):
         self.assertTrue(close(val("y=dyadup([1 2],1);"),
                               [[0.0, 1.0, 0.0, 2.0]]))
 
-    @unittest.expectedFailure
+    # closed in step 1358 (wavelet vertical pins)
     def test_d08_wextend_12(self):
         self.assertTrue(close(val("y=wextend('1','sym',[1 2 3],2);"),
                               [[2.0, 1.0, 1.0, 2.0, 3.0, 3.0, 2.0]]))

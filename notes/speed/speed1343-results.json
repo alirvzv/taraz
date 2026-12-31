@@ -1,0 +1,311 @@
+{
+ "head": "6cc168a",
+ "loadavg_start": [
+  1.53,
+  1.52,
+  0.83
+ ],
+ "julia": "/home/hatch/.juliaup/bin/julia",
+ "octave": null,
+ "numpy_version": "1.26.4",
+ "taraz": {
+  "cell_build": {
+   "us_median": 60.8509999999729,
+   "us_min": 47.55099999997903,
+   "check": 2001000.0
+  },
+  "cell_sum": {
+   "us_median": 98.05699999998474,
+   "us_min": 77.27599999995948,
+   "check": 2001000.0
+  },
+  "sum_vec": {
+   "us_median": 44.966999999951355,
+   "us_min": 39.40899999999026,
+   "check": 2001000.0
+  },
+  "scalar_loop": {
+   "us_median": 40.44999999996968,
+   "us_min": 34.72199999998704,
+   "check": 200010000.0
+  },
+  "matmul100": {
+   "us_median": 1164.1070000000252,
+   "us_min": 1151.077999999972,
+   "check": 7987.038831004096
+  }
+ },
+ "loadavg_mid": [
+  1.53,
+  1.52,
+  0.83
+ ],
+ "julia_bench": {
+  "cell_build": {
+   "us_median": 36.104,
+   "us_runs": [
+    27.962,
+    36.104,
+    44.046
+   ],
+   "check": 2001000.0
+  },
+  "cell_sum": {
+   "us_median": 75.454,
+   "us_runs": [
+    75.454,
+    76.44500000000001,
+    74.221
+   ],
+   "check": 2001000.0
+  },
+  "sum_vec": {
+   "us_median": 3.475,
+   "us_runs": [
+    2.894,
+    3.506,
+    3.475
+   ],
+   "check": 2001000.0
+  },
+  "scalar_loop": {
+   "us_median": 31.778,
+   "us_runs": [
+    31.717999999999996,
+    31.778,
+    31.878000000000004
+   ],
+   "check": 200010000.0
+  },
+  "matmul100": {
+   "us_median": 95.794,
+   "us_runs": [
+    95.794,
+    97.61699999999999,
+    86.24
+   ],
+   "check": 7987.038831004094
+  },
+  "sum_n2000": {
+   "us_median": 1.9130000000000003,
+   "us_runs": [
+    1.973,
+    1.6929999999999998,
+    1.9130000000000003
+   ],
+   "check": 2001000.0
+  },
+  "sum_n20000": {
+   "us_median": 8.023,
+   "us_runs": [
+    7.361000000000001,
+    8.023,
+    10.596
+   ],
+   "check": 200010000.0
+  },
+  "sum_n200000": {
+   "us_median": 79.819,
+   "us_runs": [
+    65.17800000000001,
+    93.981,
+    79.819
+   ],
+   "check": 20000100000.0
+  }
+ },
+ "numpy": {
+  "cell_build": {
+   "us_median": 115.14300000003973,
+   "us_min": 112.97900000006855
+  },
+  "cell_sum": {
+   "us_median": 28.342000000014522,
+   "us_min": 27.47199999997285
+  },
+  "sum_vec_f64": {
+   "us_median": 11.197000000073842,
+   "us_min": 8.822999999935632
+  },
+  "sum_vec_longdouble": {
+   "us_median": 21.001999999992194,
+   "us_min": 19.378999999930535
+  },
+  "matmul100": {
+   "us_median": 1118.0579999999773,
+   "us_min": 1101.654000000063
+  }
+ },
+ "rust": {
+  "lib": "/tmp/speed1343-wg8wdhb8/libsum_kernels.so",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "flags": "-O opt-level=3 target-cpu=native codegen-units=1"
+ },
+ "prototype_sum_vec": {
+  "scaling": {
+   "2000": {
+    "current": {
+     "us_median": 34.94749999999325,
+     "us_min": 33.02999999998946
+    },
+    "longdouble": {
+     "us_median": 27.92699999998316,
+     "us_min": 26.940000000030828
+    },
+    "rust_v1": {
+     "us_median": 17.992000000022212,
+     "us_min": 17.045999999965034
+    },
+    "rust_v2": {
+     "us_median": 18.492499999966938,
+     "us_min": 17.627000000075554
+    },
+    "rust_v3": {
+     "us_median": 17.241000000001172,
+     "us_min": 16.704999999950232
+    },
+    "numpy_f64": {
+     "us_median": 6.790000000034269,
+     "us_min": 6.519000000038133
+    },
+    "numpy_longdouble": {
+     "us_median": 18.593000000011184,
+     "us_min": 18.347000000029645
+    }
+   },
+   "20000": {
+    "current": {
+     "us_median": 159.94000000002507,
+     "us_min": 145.1080000000049
+    },
+    "longdouble": {
+     "us_median": 143.11450000004112,
+     "us_min": 138.23699999993
+    },
+    "rust_v1": {
+     "us_median": 52.14300000000449,
+     "us_min": 47.21099999993594
+    },
+    "rust_v2": {
+     "us_median": 60.991499999996094,
+     "us_min": 58.68799999997343
+    },
+    "rust_v3": {
+     "us_median": 48.61800000000027,
+     "us_min": 46.749999999984304
+    },
+    "numpy_f64": {
+     "us_median": 12.528999999983359,
+     "us_min": 12.358999999961817
+    },
+    "numpy_longdouble": {
+     "us_median": 128.333000000036,
+     "us_min": 127.52100000001931
+    }
+   },
+   "200000": {
+    "current": {
+     "us_median": 1307.861999999993,
+     "us_min": 1279.59100000008
+    },
+    "longdouble": {
+     "us_median": 1279.7099999999339,
+     "us_min": 1262.0839999999412
+    },
+    "rust_v1": {
+     "us_median": 345.33900000000006,
+     "us_min": 337.50700000001467
+    },
+    "rust_v2": {
+     "us_median": 474.1110000000548,
+     "us_min": 456.06499999995
+    },
+    "rust_v3": {
+     "us_median": 356.36500000002513,
+     "us_min": 350.74599999995735
+    },
+    "numpy_f64": {
+     "us_median": 76.30499999999873,
+     "us_min": 75.01300000001265
+    },
+    "numpy_longdouble": {
+     "us_median": 1262.8250000000785,
+     "us_min": 1245.9089999999894
+    }
+   }
+  },
+  "floor_n2000": {
+   "ctypes_noop": {
+    "us_median": 1.0938399999993464,
+    "us_min": 1.0840300000003467
+   },
+   "kernel_v1_only": {
+    "us_median": 4.280329999999388,
+    "us_min": 4.2519799999996
+   },
+   "kernel_v2_only": {
+    "us_median": 5.614929999999685,
+    "us_min": 5.301149999999977
+   },
+   "kernel_v3_only": {
+    "us_median": 4.557739999999644,
+    "us_min": 4.387879999999678
+   }
+  },
+  "differential": {
+   "rust_v1": {
+    "cases": 1004,
+    "bit_exact_vs_longdouble": 1003,
+    "max_ulp_diff": 1,
+    "worst": [
+     15300086.751121677,
+     15300086.75112168
+    ],
+    "nonfinite_flags": [
+     1,
+     1,
+     1
+    ],
+    "step27_witness_got": 99998.0,
+    "step27_exact": 99998.0
+   },
+   "rust_v2": {
+    "cases": 1004,
+    "bit_exact_vs_longdouble": 1003,
+    "max_ulp_diff": 1,
+    "worst": [
+     15300086.751121677,
+     15300086.75112168
+    ],
+    "nonfinite_flags": [
+     1,
+     1,
+     1
+    ],
+    "step27_witness_got": 99998.0,
+    "step27_exact": 99998.0
+   },
+   "rust_v3": {
+    "cases": 1004,
+    "bit_exact_vs_longdouble": 1003,
+    "max_ulp_diff": 1,
+    "worst": [
+     15300086.751121677,
+     15300086.75112168
+    ],
+    "nonfinite_flags": [
+     1,
+     1,
+     1
+    ],
+    "step27_witness_got": 99998.0,
+    "step27_exact": 99998.0
+   }
+  }
+ },
+ "loadavg_end": [
+  1.01,
+  1.39,
+  0.81
+ ]
+}

@@ -130,7 +130,9 @@ class TestNtscInd(unittest.TestCase):
         e = env("RGB = cat(3, [1 0; 0 1], zeros(2),"
                 " [0 1; 1 0]);"
                 "[X, map] = rgb2ind(RGB, 2, 'nodither');"
-                "B = ind2rgb(X + 1, map);")
+                # X is uint8 and zero-based per the docs, so
+                # ind2rgb takes X itself, not X + 1
+                "B = ind2rgb(X, map);")
         self.assertEqual(arr(e, "map").shape[0], 2)
         np.testing.assert_allclose(arr(e, "B"),
                                    arr(e, "RGB"), atol=1e-9)
@@ -144,7 +146,7 @@ class TestClassConvert(unittest.TestCase):
         np.testing.assert_allclose(arr(e, "a"),
                                    [[0, 32768, 65535]])
         np.testing.assert_allclose(arr(e, "b"),
-                                   [[0, 16384, 32767]])
+                                   [[-32768, 0, 32767]])
         np.testing.assert_allclose(arr(e, "c"),
                                    [[0, 65535]])
 

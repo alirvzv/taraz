@@ -82,7 +82,9 @@ class TestCompat581(unittest.TestCase):
                                 f"{wname} moment {p}")
             cases += 1
         # coiflet centred moments and centre of mass
-        for n, c in [(1, 3), (2, 4), (3, 6)]:
+        # غلام (گام ۱۳۹۵): مرکز مستند Lo_D ‏4N-1 است؛ مقادیر
+        # قبلی (2N برای coif2/3) جهت برعکس را پین کرده بودند.
+        for n, c in [(1, 3), (2, 7), (3, 11)]:
             e = env(f"[a,b,cc,d]=wfilters('coif{n}');")
             lod = e["a"].ravel()
             k = np.arange(len(lod), dtype=float)
@@ -352,7 +354,7 @@ class TestCompat581(unittest.TestCase):
             "[a,b,c,d]=wfilters('fk18');",
             "[a,b,c,d]=wfilters('dmey');",
             "[a,b,c,d]=wfilters('sym11');",
-            "[a,b,c,d]=wfilters('db21');",
+            "[a,b,c,d]=wfilters('db25');",
             "[a,b,c,d]=wfilters('coif4');",
             "[a,b,c,d]=wfilters('nosuch9');",
             "[w,l]=dwpt(sin(1:64),'fk18');",

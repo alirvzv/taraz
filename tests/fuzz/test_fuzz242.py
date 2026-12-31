@@ -103,7 +103,8 @@ class TestCoreDefects242(unittest.TestCase):
         e = 10 * stats.norm.cdf(5, mu, sd)
         np.testing.assert_allclose(
             val("[h,p,st]=chi2gof([1 2 3 4 5 6 7 8 9 10],"
-                "'Edges',[-inf 5 inf]);x=st.E;"),
+                # Gholam step1439: EMin=0 keeps both bins; default EMin=5 pools the E~4.34 tail (documented, step1434)
+                "'Edges',[-inf 5 inf],'EMin',0);x=st.E;"),
             [[e, 10 - e]], atol=1e-9)
         # documented options exist
         val("[h,p,st]=chi2gof([1 2 3 4 5 6 7 8],'CDF',"

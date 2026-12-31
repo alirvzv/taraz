@@ -72,7 +72,6 @@ class TestTextGreen286(unittest.TestCase):
 
 
 class TestCoreDefects286(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d1_append_name_collision(self):
         # String append; Taraz append is the signals append.
         self.assertEqual(val('x=append("a  ","b");').data, [["a  b"]])
@@ -98,7 +97,6 @@ class TestCoreDefects286(unittest.TestCase):
         self.assertTrue(bool(num(
             'x=ismissing(extractBetween("abc","[","]"));')[0, 0]))
 
-    @unittest.expectedFailure
     def test_d5_insert_pattern_every_occurrence(self):
         self.assertEqual(val("x=insertBefore('foo-bar-baz','-','X');"),
                          "fooX-barX-baz")
@@ -114,7 +112,6 @@ class TestCoreDefects286(unittest.TestCase):
     def test_d7_num2str_precision(self):
         self.assertEqual(val("x=num2str(pi,10);"), "3.141592654")
 
-    @unittest.expectedFailure
     def test_d8_str2double_complex(self):
         got = np.asarray(val("x=str2double('3+4i');"), dtype=complex)
         self.assertEqual(got[0, 0], 3 + 4j)
@@ -146,7 +143,6 @@ class TestCoreDefects286(unittest.TestCase):
         with self.assertRaises(Exception):
             val("x=strip('hi','middle');")
 
-    @unittest.expectedFailure
     def test_d13_regexprep_ampersand_token(self):
         self.assertEqual(val("x=regexprep('a1b2','[0-9]','<$&>');"),
                          "a<1>b<2>")

@@ -97,9 +97,9 @@ class TestVarTestN(unittest.TestCase):
                 " [1 1 1 2 2 2], 'Display', 'off');")
         self.assertAlmostEqual(e["p"][0, 0], 1.0, places=12)
         st = e["st"].data[0][0]
-        self.assertAlmostEqual(st["fstat"][0, 0], 0.0, places=12)
-        self.assertEqual(st["df1"][0, 0], 1.0)
-        self.assertEqual(st["df2"][0, 0], 4.0)
+        # default test is Bartlett (step 313): chisqstat/df
+        self.assertAlmostEqual(st["chisqstat"][0, 0], 0.0, places=12)
+        self.assertEqual(st["df"][0, 0], 1.0)
         # matrix form: columns are groups
         self.assertAlmostEqual(
             val("y = vartestn([1 10; 2 11; 3 12]);"), 1.0,
@@ -109,7 +109,8 @@ class TestVarTestN(unittest.TestCase):
         # z=|x-mean|: [1 0 1] vs [5 0 5]; SSB=32/3, SSW=52/3,
         # F=(32/3)/((52/3)/4)=32/13
         e = env("[p, st] = vartestn([4 5 6 0 5 10],"
-                " [1 1 1 2 2 2], 'Display', 'off');")
+                " [1 1 1 2 2 2], 'TestType', 'LeveneAbsolute',"
+                " 'Display', 'off');")
         st = e["st"].data[0][0]
         self.assertAlmostEqual(st["fstat"][0, 0], 32 / 13,
                                places=12)
@@ -155,7 +156,7 @@ class TestSignTest(unittest.TestCase):
 
 class TestRunsTest(unittest.TestCase):
     def test_hand_values(self):
-        # alternating about median 5.5: R=6, n1=n2=3, mu=4,
+        # Gholam: step1427 documented mean centre, exact p; R=6, n1=n0=3, mu=4,
         # var=1.2, z=2/sqrt(1.2)
         e = env("[h, p, st] = runstest([1 10 2 9 3 8]);")
         st = e["st"].data[0][0]
@@ -164,7 +165,7 @@ class TestRunsTest(unittest.TestCase):
         self.assertEqual(st["n2"][0, 0], 3.0)
         self.assertAlmostEqual(st["z"][0, 0], 2 / math.sqrt(1.2),
                                places=12)
-        self.assertAlmostEqual(e["p"][0, 0], 0.0679, delta=1e-3)
+        self.assertAlmostEqual(e["p"][0, 0], 0.2, places=12)  # Gholam: exact, was approx 0.0679
         # clustered: R=2, z negated, same two-sided p
         e2 = env("[h, p, st] = runstest([1 2 3 8 9 10]);")
         self.assertEqual(e2["st"].data[0][0]["nruns"][0, 0], 2.0)

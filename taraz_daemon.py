@@ -72,7 +72,27 @@ def serve(sock_path=None, idle_timeout=DEFAULT_IDLE_TIMEOUT):
         os.chmod(parent, 0o700)
     except OSError:
         pass
-    import mr  # the one expensive import, paid once
+    # The one expensive import, paid once. Step 1278: suspend
+    # the cyclic gc across it and freeze the import heap, as
+    # taraz_cli does, so collections between evals scan only
+    # eval-created objects, never the interpreter tables.
+    # TARAZ_NO_GC_FREEZE=1 opts out.
+    if "mr" in sys.modules or \
+            os.environ.get("TARAZ_NO_GC_FREEZE") == "1":
+        import mr
+    else:
+        import gc
+        _was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            import mr
+        except BaseException:
+            if _was_enabled:
+                gc.enable()
+            raise
+        gc.freeze()
+        if _was_enabled:
+            gc.enable()
 
     if os.path.exists(sock_path):
         os.unlink(sock_path)

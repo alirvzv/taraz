@@ -241,23 +241,25 @@ try:
 except EvalError as e:
     check("too many outputs requested error", "خروجی دارد" in str(e))
 
-# --- strings: concatenation with +, sprintf/fprintf, string builtins
-check("string concat 'a'+'b' and ['ab' 'cd']",
-      val("s='a'+'b';", "s") == "ab"
+# --- strings: char arithmetic by code point (step 1329), string
+# (double quotes) concatenation with +, sprintf/fprintf, builtins
+check("char arithmetic 'a'+'b' is 195 and ['ab' 'cd'] concatenates",
+      val("s='a'+'b';", "s")[0, 0] == 195
       and val("s=['ab' 'cd' 'e'];", "s") == "abcde")
-check("string + scalar number formats it in",
-      val("s='n='+3;", "s") == "n=3"
-      and val("s=3+' items';", "s") == "3 items")
+check("string + scalar number formats it in, char + number is codes",
+      val('s="n="+3;', "s").data == [["n=3"]]
+      and val('s=3+" items";', "s").data == [["3 items"]]
+      and np.allclose(val("s='n='+3;", "s"), [[113, 64]]))
 check("escaped quotes '' and \"\" (double quotes are string)",
       val("s='it''s';", "s") == "it's"
       and val('s=char("say ""hi""");', "s") == 'say "hi"')
 check("transpose then string on one line B=A'; s='hi'",
       np.allclose(val("A=[1 2;3 4]; B=A'; s='hi';", "B"), [[1, 3], [2, 4]])
       and val("A=[1 2;3 4]; B=A'; s='hi';", "s") == "hi")
-check("string comparison == and ~=",
-      val("x=('abc'=='abc');", "x")[0, 0] == 1
-      and val("x=('abc'~='abd');", "x")[0, 0] == 1
-      and val("x=('abc'=='abd');", "x")[0, 0] == 0)
+check("char comparison == and ~= is element-wise (step 1329)",
+      np.allclose(val("x=('abc'=='abc');", "x"), [[1, 1, 1]])
+      and np.allclose(val("x=('abc'~='abd');", "x"), [[0, 0, 1]])
+      and np.allclose(val("x=('abc'=='abd');", "x"), [[1, 1, 0]]))
 check("length/size/isempty/ischar of string",
       val("n=length('hello');", "n")[0, 0] == 5
       and np.allclose(val("z=size('hello');", "z"), [[1, 5]])
@@ -290,14 +292,11 @@ check("indexed string assignment s(2)='a', s(end+1)='!'",
       val("s='hello'; s(2)='a';", "s") == "hallo"
       and val("s='hi'; s(end+1)='!';", "s") == "hi!")
 check("for over a string iterates characters",
-      val("s=''; for c='ab'\n s=s+c;\nend", "s") == "ab")
+      val("s=''; for c='ab'\n s=[s c];\nend", "s") == "ab")
 check("nargin(@sprintf) is -1 (variadic)",
       val("n=nargin(@sprintf);", "n")[0, 0] == -1)
-try:
-    run_source("s='a'-'b';")
-    check("string minus rejected in Persian", False)
-except EvalError as e:
-    check("string minus rejected in Persian", "روی رشته" in str(e))
+check("char minus is code-point difference (step 1329)",
+      val("s='a'-'b';", "s")[0, 0] == -1)
 try:
     run_source("s=sprintf('%d');")
     check("sprintf missing argument error", False)
@@ -1102,7 +1101,7 @@ check("short-circuit never touches the other side",
       and val("x=1 || undefined_var;", "x")[0, 0] == 1)
 check("matrix and string assignment bypass the scalar fast path",
       np.allclose(val("A=[1 2;3 4]; B=A+A;", "B"), [[2, 4], [6, 8]])
-      and val("s='ab'; t=s+'c';", "t") == "abc"
+      and np.allclose(val("s='ab'; t=s+'c';", "t"), [[196, 197]])
       and np.allclose(val("A=[1 2;3 4]; B=A^2;", "B"),
                       [[7, 10], [15, 22]]))
 check("indexed read in a loop, column-major scalar index",
@@ -3987,14 +3986,17 @@ for _bad32 in (
         "[h, p] = ttest([1 2 3], 'Tail', 'up');",
         "[h, p] = ttest([1 2 3], 'Foo', 1);",
         "[h, p] = ttest2([1 2], [3 4], 'Vartype', 'mixed');",
-        "[h, p] = chi2gof([1 2 3]);",
-        "[h, p] = chi2gof(1:20, 'Expected', [10 10]);",
         "[tbl, c, p] = crosstab([1 2], [1]);"):
     try:
         run_source(_bad32)
         check(f"bad hypothesis call rejected: {_bad32}", False)
     except (EvalError, ParseError):
         check(f"bad hypothesis call rejected: {_bad32}", True)
+# Gholam step1439: chi2gof tiny sample is documented pooling to df=0, p=NaN (step1434), not an error
+check("chi2gof Expected alone sets bin count",
+      val("[h, p, st] = chi2gof(1:20, 'Expected', [10 10], 'EMin', 0);", "st") is not None)
+check("chi2gof tiny sample pools to p NaN",
+      np.isnan(val("[h, p] = chi2gof([1 2 3]);", "p")[0, 0]))
 for _nan32 in ("y = tpdf(0, -1);", "x = tinv(1.5, 10);",
                "y = chi2pdf(1, 0);"):
     check(f"invalid dist param is NaN: {_nan32}",
@@ -4733,24 +4735,24 @@ _e46 = _env33("s = jsonencode(struct('a', [1 2], 'b', 'x'));"
               " p = jsonencode(struct('a', 1), 'PrettyPrint', true);"
               " n = jsonencode([1 nan inf]);")
 check("jsonencode struct/column/cell/pretty/NaN-null",
-      _e46["s"] == '{"a":[1.0,2.0],"b":"x"}'
-      and _e46["t"] == "[[1.0],[2.0]]"
-      and _e46["u"] == '[1.0,"a"]'
+      _e46["s"] == '{"a":[1,2],"b":"x"}'
+      and _e46["t"] == "[1,2]"
+      and _e46["u"] == '[1,"a"]'
       and "\n" in _e46["p"]
-      and _e46["n"] == "[1.0,null,null]")
+      and _e46["n"] == "[1,null,null]")
 _e46 = _env33("v = jsondecode('[1, null, 3]');"
               " m = jsondecode('[[1,2],[3,4]]');"
               " s = jsondecode('{\"a\": 1, \"b-c\": [true, false]}');"
               " c = jsondecode('[1, \"x\"]');"
               " a = jsondecode('[{\"x\":1},{\"x\":2}]');")
 check("jsondecode matrix/struct/cell/struct-array shapes",
-      np.isnan(_e46["v"][0, 1]) and _e46["v"][0, 2] == 3
+      np.isnan(_e46["v"][1, 0]) and _e46["v"][2, 0] == 3
       and np.array_equal(_e46["m"], [[1, 2], [3, 4]])
       and _e46["s"].fields == ["a", "b_c"]
       and _e46["s"].data[0][0]["b_c"].dtype == bool
-      and _e46["c"].data[0][1] == "x"
-      and _e46["a"].shape == (1, 2)
-      and _e46["a"].data[0][1]["x"][0, 0] == 2)
+      and _e46["c"].data[1][0] == "x"
+      and _e46["a"].shape == (2, 1)
+      and _e46["a"].data[1][0]["x"][0, 0] == 2)
 check("json roundtrip and arity/help",
       val("s = jsonencode([1 2;3 4]); v = jsondecode(s);", "v")
       .tolist() == [[1.0, 2.0], [3.0, 4.0]]
@@ -8640,7 +8642,7 @@ check("sparse: build/ops/index/grow/delete, svds, sparse qr",
       and np.allclose(_env103["afterDel"], [[0, 0], [9, 0], [0, 5]])
       and bool(_env103["gtSparse"][0, 0])
       and not bool(_env103["plusScalarDense"][0, 0])
-      and np.allclose(_env103["colSum"].full(), [[1, 2]])
+      and np.allclose(_env103["colSum"], [[1, 2]])  # sum(sparse) is full (step 1210)
       and np.allclose(_env103["dg"], [[1], [2]])
       and np.allclose(_env103["catSize"], [[4, 4]])
       and bool(_env103["catSparse"][0, 0])
@@ -12446,10 +12448,10 @@ check("xmlread DOM and struct round-trip xml/yaml/json",
           [[1, 2], [3, 4]])
       and _e171["v"].data[0][0]["cfg"].data[0][0]["n"][0, 0]
       == 3
-      and _e171["y"].data[0][0]["list"].data[0][1]["name"]
+      and _e171["y"].data[0][0]["list"].data[1][0]["name"]  # column struct array, cf. jsondecode step 1270
       == "b"
       and np.array_equal(_e171["y"].data[0][0]["flow"]
-                         .data[0][0]["x"], [[1, 2]])
+                         .data[0][0]["x"], [[1], [2]])  # column, cf. step 1270
       and _e171["y"].data[0][0]["note"] == "line1\nline2\n")
 _errs171 = 0
 for _bad171 in ("d = xmlread('<a><b></a>');",

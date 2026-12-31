@@ -351,8 +351,10 @@ def resize_ref(a, out_shape, method, aa=True):
                 out[j] = m2[ii]
             else:
                 idx, w = kernel_weights(u, scale, method, aa)
-                ii = np.array([mirror_idx(int(k), in_n)
-                               for k in idx])
+                # documented imresize boundary: out-of-edge
+                # indices clip to the edge pixel (replicate),
+                # they do not mirror/reflect
+                ii = np.clip(idx, 0, in_n - 1)
                 out[j] = w @ m2[ii]
         return np.moveaxis(out.reshape((out_n,) + rest), 0, ax)
 
@@ -363,7 +365,7 @@ class TestD5Imresize(unittest.TestCase):
     def test_antialiasing_default_on_when_shrinking(self):
         np.testing.assert_allclose(
             fval("x=imresize([1 2 3 4 5 6],0.5,'bilinear');"),
-            [[1.75, 3.5, 5.25]], atol=1e-12)
+            [[1.625, 3.5, 5.375]], atol=1e-12)
         rng = np.random.default_rng(329)
         for shape in ((6, 7), (8, 9)):
             a = rng.random(shape)
@@ -398,11 +400,17 @@ class TestD5Imresize(unittest.TestCase):
                 atol=1e-9, err_msg=method + " down")
 
     def test_upscale_and_nearest_preserved(self):
+        # documented default method is bicubic, not bilinear
         np.testing.assert_allclose(
             fval("x=imresize([1 2;3 4],2);"),
-            [[1, 1.25, 1.75, 2], [1.5, 1.75, 2.25, 2.5],
-             [2.5, 2.75, 3.25, 3.5], [3, 3.25, 3.75, 4]],
-            atol=1e-12)
+            resize_ref(np.array([[1., 2.], [3., 4.]]), (4, 4),
+                       "bicubic"),
+            atol=1e-9)
+        np.testing.assert_allclose(
+            fval("x=imresize([1 2;3 4],2,'bilinear');"),
+            resize_ref(np.array([[1., 2.], [3., 4.]]), (4, 4),
+                       "bilinear"),
+            atol=1e-9)
         np.testing.assert_array_equal(
             fval("x=imresize([1 2 3 4],0.5,'nearest');"),
             [[1, 3]])

@@ -5,8 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "taraz-ie"  # "taraz" on PyPI belongs to an unrelated accounting engine (checked 2026-12-22); console script stays `taraz`
 version = "2.0.0-alpha.3"
-description = "Free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox — 7,357 builtins"
+description = "Free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox — 7,439 builtins"
 readme = "README-public.md"
+authors = [{name = "Alireza Bozorgi"}]  # Gholam: PyPI author surface, step 1392 audit
 requires-python = ">=3.10"
 license = {text = "MIT"}
 keywords = ["matlab", "numerical-computing", "operations-research",
@@ -18,6 +19,10 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
 ]
 dependencies = ["numpy", "scipy"]
+
+[project.urls]  # Gholam: agent/human discoverability on PyPI, step 1392
+Homepage = "https://github.com/alirvzv/taraz"
+Repository = "https://github.com/alirvzv/taraz"
 
 [project.scripts]
 taraz = "taraz_cli:console_main"

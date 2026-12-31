@@ -83,18 +83,18 @@ class TestWavelet506(unittest.TestCase):
                                    arr(env("M=magic(8);"), "M"),
                                    atol=1e-9)
 
-    def test_centfrq_scal2frq_analytic(self):
+    def test_centfrq_scal2frq_documented_grid(self):
         e = env("a=centfrq('morl');b=centfrq('mexh');"
                 "c=centfrq('gaus1');"
                 "f=scal2frq([1 2 4],'morl',0.01);"
                 "s=waveinfo('db');")
+        # step 1358: documented iter-grid values
         self.assertAlmostEqual(float(arr(e, "a")[0, 0]),
-                               5 / (2 * math.pi), delta=0.01)
+                               0.8125, places=12)
         self.assertAlmostEqual(float(arr(e, "b")[0, 0]),
-                               math.sqrt(2) / (2 * math.pi),
-                               delta=0.01)
+                               0.25, places=12)
         self.assertAlmostEqual(float(arr(e, "c")[0, 0]),
-                               1 / (2 * math.pi), delta=0.01)
+                               0.1875, places=12)
         fc = float(arr(e, "a")[0, 0])
         np.testing.assert_allclose(
             arr(e, "f").ravel(),
@@ -177,9 +177,8 @@ class TestWavelet506(unittest.TestCase):
         np.testing.assert_allclose(arr(e, "xr").ravel(),
                                    np.arange(1, 9, dtype=float))
 
-    # D2: centfrq uses a fine FFT grid here; MATLAB's iter
-    # grid value is unverified (pinned as 0.8125 for morl)
-    @unittest.expectedFailure
+    # D2 closed in step 1358: centfrq is the documented
+    # iter-grid value (0.8125 for morl)
     def test_d2_centfrq_grid(self):
         e = env("fc=centfrq('morl');")
         self.assertAlmostEqual(float(arr(e, "fc")[0, 0]),

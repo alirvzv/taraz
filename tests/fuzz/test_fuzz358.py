@@ -112,7 +112,7 @@ class TestTableCatDefects358(unittest.TestCase):
         self.assertEqual(val("x=height([1 2;3 4]);")[0, 0], 2)
         self.assertEqual(val("x=width('abc');")[0, 0], 3)
         e = env("T=table([1;2]);x=T.Properties.VariableUnits;")
-        self.assertEqual(e["x"].data, [[""]])
+        self.assertEqual(e["x"].data, [])
 
     def test_d3_summary(self):
         self.assertEqual(

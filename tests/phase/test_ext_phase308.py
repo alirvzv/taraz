@@ -39,6 +39,8 @@ assert num(src) < -260
 
 # rlocus 1/(s(s+1)): char s^2+s+k; k=0 roots {0,-1},
 # k=0.25 double root -0.5, k=1 roots -0.5 +- i*sqrt(3)/2.
+# Documented orientation: r has length(k) columns, column j
+# lists roots for k(j); k a column (step 1296 correction).
 r = val("[r, k] = rlocus(tf(1, [1 1 0]), [0 0.25 1]); x = r;")
 assert r.shape == (2, 3)
 assert np.allclose(sorted(r[:, 0].real), [-1, 0], atol=1e-10)
@@ -47,6 +49,8 @@ assert np.allclose(sorted(r[:, 2].imag),
                    [-math.sqrt(3) / 2, math.sqrt(3) / 2],
                    atol=1e-10)
 assert np.allclose(r[:, 2].real, [-0.5, -0.5], atol=1e-10)
+assert val("[r, k] = rlocus(tf(1, [1 1 0]), [0 0.25 1]);"
+           " x = size(k);").tolist() == [[3.0, 1.0]]
 # Breakaway/asymptote sanity: large k poles go to +-i inf,
 # real part stays -0.5 (centroid (0-1)/2).
 r = val("[r, k] = rlocus(tf(1, [1 1 0]), 100); x = r;")

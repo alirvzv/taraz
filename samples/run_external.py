@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the external-sample suite against Taraz.
 
-141 samples in external/<domain>/, each with expected.json
+144 samples in external/<domain>/, each with expected.json
 (source + independently computed expected values). Default
 engine is this repo's mr.py; set TARAZ to an installed binary
 to measure that instead. Exit 0 only when every sample passes.
@@ -21,6 +21,13 @@ Step 119 added numeric/19_ldl_condest_ordqz (documented
 ldl/condest/normest/cdf2rdf/ordqz/spaugment family).
 Step 120 added doe/15_doptimal_design (documented D-optimal
 design family x2fx/candgen/cordexch/rowexch/candexch/dcovary).
+Step 1323 added numeric/20_set_operations_indices (documented
+unique/ismember/intersect/union/setdiff/setxor index contracts).
+Step 1329 added ie/bin_grade_code_arithmetic (documented char
+code-point arithmetic/comparison; string + still concatenates).
+Step 1335 added ie/production_report_dynamic_format (documented
+sprintf asterisk width/precision %*d/%.*f/%*.*f, pairs/triplets
+when recycling; %.f is zero decimals).
 """
 import glob
 import json

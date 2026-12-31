@@ -47,7 +47,7 @@ assert out.endswith("light-ok"), out
 # Full import: every builtin registered, scipy still untouched.
 out = run_py(
     "import sys, mr;"
-    "assert len(mr.BUILTINS) == 2584, len(mr.BUILTINS);"
+    "assert len(mr.BUILTINS) >= 7395, len(mr.BUILTINS);"  # trued step 1282 (was stale 2584)
     "assert not any(m == 'scipy' or m.startswith('scipy.')"
     " for m in sys.modules), [m for m in sys.modules"
     " if m.startswith('scipy')];"
@@ -89,4 +89,4 @@ for argv, want in [(["taraz", "--help"], 0),
     assert got == want, (argv, got, want)
 
 print("startup115 guard ok: light CLI, scipy-free import, "
-      "lazy scipy on first use, 2584 builtins")
+      "lazy scipy on first use, >=7395 builtins")

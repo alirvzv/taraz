@@ -1,0 +1,145 @@
+{
+ "head": "de84d3d",
+ "loadavg_start": [
+  2.45,
+  1.83,
+  1.38
+ ],
+ "julia": "/home/hatch/.juliaup/bin/julia",
+ "octave": null,
+ "numpy_version": "1.26.4",
+ "taraz": {
+  "cell_build": {
+   "us_median": 73.03000000002946,
+   "us_min": 37.826999999990285,
+   "check": 2001000.0
+  },
+  "cell_sum": {
+   "us_median": 129.113000000014,
+   "us_min": 65.78899999998278,
+   "check": 2001000.0
+  },
+  "sum_vec": {
+   "us_median": 57.76699999998635,
+   "us_min": 34.191000000016736,
+   "check": 2001000.0
+  },
+  "scalar_loop": {
+   "us_median": 54.03099999995442,
+   "us_min": 31.386999999993836,
+   "check": 200010000.0
+  },
+  "matmul100": {
+   "us_median": 1473.64099999997,
+   "us_min": 585.2789999999941,
+   "check": 7987.038831004096
+  }
+ },
+ "loadavg_mid": [
+  2.45,
+  1.83,
+  1.38
+ ],
+ "julia_bench": {
+  "cell_build": {
+   "us_median": 28.022000000000002,
+   "us_runs": [
+    30.616,
+    28.022000000000002,
+    27.191000000000003
+   ],
+   "check": 2001000.0
+  },
+  "cell_sum": {
+   "us_median": 71.487,
+   "us_runs": [
+    71.487,
+    96.746,
+    60.260000000000005
+   ],
+   "check": 2001000.0
+  },
+  "sum_vec": {
+   "us_median": 1.772,
+   "us_runs": [
+    1.772,
+    1.472,
+    1.9829999999999999
+   ],
+   "check": 2001000.0
+  },
+  "scalar_loop": {
+   "us_median": 28.973,
+   "us_runs": [
+    29.003999999999998,
+    28.973,
+    28.873
+   ],
+   "check": 200010000.0
+  },
+  "matmul100": {
+   "us_median": 44.586999999999996,
+   "us_runs": [
+    47.961999999999996,
+    43.085,
+    44.586999999999996
+   ],
+   "check": 7987.038831004094
+  }
+ },
+ "numpy": {
+  "cell_build": {
+   "us_median": 86.94100000000704,
+   "us_min": 86.08899999995589
+  },
+  "cell_sum": {
+   "us_median": 23.044000000027598,
+   "us_min": 22.80399999998739
+  },
+  "sum_vec_f64": {
+   "us_median": 5.909000000026143,
+   "us_min": 4.96700000002237
+  },
+  "sum_vec_longdouble": {
+   "us_median": 16.85600000000953,
+   "us_min": 16.56499999996841
+  },
+  "matmul100": {
+   "us_median": 565.4290000000062,
+   "us_min": 549.7649999999799
+  }
+ },
+ "rust_lib": "/tmp/speed1337-gm8wtlw4/libsum_comp.so",
+ "prototype_sum_vec": {
+  "timing": {
+   "current": {
+    "us_median": 27.5664999999925,
+    "us_min": 26.399999999981993
+   },
+   "longdouble": {
+    "us_median": 22.338499999996486,
+    "us_min": 21.833000000026637
+   },
+   "rust": {
+    "us_median": 13.660499999984532,
+    "us_min": 12.928999999994861
+   }
+  },
+  "differential_rust": {
+   "cases": 1001,
+   "bit_exact_vs_longdouble": 1000,
+   "max_ulp_diff": 1,
+   "worst": [
+    15300086.751121677,
+    15300086.75112168
+   ],
+   "step27_witness_got": 99998.0,
+   "step27_exact": 99998.0
+  }
+ },
+ "loadavg_end": [
+  2.32,
+  1.84,
+  1.39
+ ]
+}

@@ -16,10 +16,12 @@ def expect_error(src):
         return
     raise AssertionError(f"expected EvalError: {src}")
 
-assert val("x = extractBetween('a[42]b', '[', ']');") == "42"
-assert val("x = extractBetween('x=1;y=2', '=', ';');") == "1"
-assert val("x = extractBetween('abc', '[', ']');") == ""
-assert val("x = extractBetween('[abc', '[', ']');") == ""
+# step 1357 (D04+N06): char input returns a cell column,
+# every match, single match a 1x1 cell
+assert val("x = extractBetween('a[42]b', '[', ']');").data == [["42"]]
+assert val("x = extractBetween('x=1;y=2', '=', ';');").data == [["1"]]
+assert val("x = extractBetween('abc', '[', ']');").data == [[""]]
+assert val("x = extractBetween('[abc', '[', ']');").data == [[""]]
 assert val("x = extractAfter('key=value=2', '=');") == "value=2"
 assert val("x = extractBefore('key=value', '=');") == "key"
 assert val("x = extractAfter('abc', 'z');") == ""

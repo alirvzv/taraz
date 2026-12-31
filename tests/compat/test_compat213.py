@@ -327,9 +327,12 @@ class TestConvertvars213(unittest.TestCase):
                          "DateTimeArray")
         self.assertEqual(e["U"].cols[0].data[1][0]
                          - e["U"].cols[0].data[0][0], 2.0)
-        with self.assertRaises(EvalError):  # unrepresented
-            env("T = table([1;2]);"
+        # Gholam: step 1452 (fuzz1449 X21) -- 'int32' is a
+        # documented convertvars name and now converts; it
+        # used to reject as unrepresented here.
+        e = env("T = table([1;2]);"
                 "U = convertvars(T,1,'int32');")
+        self.assertEqual(e["U"].cols[0].dtype.name, "int32")
         with self.assertRaises(EvalError):  # unknown type
             env("T = table([1;2]);"
                 "U = convertvars(T,1,'bogus');")

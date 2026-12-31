@@ -7,10 +7,19 @@ modules) or numpy/scipy, so they return in milliseconds instead
 of ~0.9 s. Every real command delegates to mr.main unchanged;
 exit codes and output text match mr.main exactly (guarded by
 test_startup115.py, which also keeps VERSION/USAGE in sync).
+
+Step 1278 (startup): the delegation imports mr with the cyclic
+gc suspended and gc.freeze()s the import heap before handing
+over, so later collections (and interpreter shutdown) never
+rescan the ~million import-time objects. Measured same-script
+A/B on disp(1+1): 454.9 ms CPU median before, 387.2 ms after.
+TARAZ_NO_GC_FREEZE=1 restores the plain import (guarded by
+tests/aot/test_aot1278.py).
 """
+import os
 import sys
 
-VERSION = "2.0.0-alpha.2"
+VERSION = "2.0.0-alpha.3"
 
 USAGE = """usage: taraz [<file.m> | build <file.m> [-o <prog>] | --repl | -e <code> | --warm -e <code> | serve | --help | --version]
 
@@ -100,8 +109,47 @@ def main(argv):
             print(f"خطا: {err}", file=sys.stderr)
             return 1
         return 0
-    from mr import main as _mr_main
-    return _mr_main(argv)
+    return _import_mr_main()(argv)
+
+
+def _import_mr_main():
+    """Import mr.main, freezing the import heap (step 1278).
+
+    Importing mr builds the interpreter tables, the lazy ext
+    registry (6,412 names) and preloads the side-effect ext
+    modules; that heap lives for the whole process, yet the
+    cyclic gc rescans it on every full collection triggered
+    after import and again at shutdown. Suspending gc during
+    the import and gc.freeze()ing right after moves those
+    objects to the permanent generation: collections during
+    the run then scan only objects the run itself created.
+    Refcounting is untouched, so ordinary lifetimes do not
+    change; import-time garbage cycles, if any, stay for the
+    process life instead of being collected (bounded, and
+    they are process-lifetime tables in practice).
+
+    Only a fresh import is frozen: when mr is already loaded
+    (in-process callers, tests) the host heap is left alone.
+    The host's prior gc enabled/disabled state is restored.
+    TARAZ_NO_GC_FREEZE=1 opts out entirely.
+    """
+    if "mr" in sys.modules or \
+            os.environ.get("TARAZ_NO_GC_FREEZE") == "1":
+        from mr import main as _mr_main
+        return _mr_main
+    import gc
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        from mr import main as _mr_main
+    except BaseException:
+        if was_enabled:
+            gc.enable()
+        raise
+    gc.freeze()
+    if was_enabled:
+        gc.enable()
+    return _mr_main
 
 
 def console_main():

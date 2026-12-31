@@ -296,7 +296,9 @@ class TestMissingNames1146(unittest.TestCase):
             "[1 2;2 2;1 3],'affine'); y=t.T(3,1:2);"),
             [[1, 2]]))
         self.assertTrue(close(val(
-            "y=graydist([0 1 2],[1 0 0]);"), [[0, 1, 2]]))
+            # geodesic gray-weighted (Soille): step cost is the
+            # mean intensity of its ends, so [0 0.5 2]
+            "y=graydist([0 1 2],[1 0 0]);"), [[0, 0.5, 2]]))
 
 
 if __name__ == "__main__":

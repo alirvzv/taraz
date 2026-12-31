@@ -206,7 +206,7 @@ class TestTextIoDefects1083(unittest.TestCase):
         self.assertEqual(val(r"C=textscan('1.5','%f32'); y=class(C{1});"),
                          "single")
 
-    @unittest.expectedFailure
+    # غلام گام ۱۴۱۲: پین برداشته شد، اصلاح X12 این دو را هم بست
     def test_d11_textscan_emptyvalue(self):
         np.testing.assert_array_equal(
             arr(r"C=textscan('1,,3','%f','Delimiter',',',"
@@ -245,7 +245,7 @@ class TestTextIoDefects1083(unittest.TestCase):
     def test_d17_ferror_missing(self):
         self.assertEqual(arr(r"y=exist('ferror');")[0, 0], 5)
 
-    @unittest.expectedFailure
+    # غلام گام ۱۴۱۲: پین برداشته شد، اصلاح X12 این دو را هم بست
     def test_d18_textscan_delimiter_repeat(self):
         np.testing.assert_array_equal(
             arr(r"C=textscan('1,2,3','%f','Delimiter',','); y=C{1};"),

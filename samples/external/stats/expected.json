@@ -79,12 +79,12 @@
   },
   {
     "file": "07_chi2gof.m",
-    "source": "MathWorks chi2gof via normcdf/Working with Probability Distributions (explicit bins rewritten) https://www.mathworks.com/help/releases/R2023a/stats/working-with-probability-distributions.html",
+    "source": "MathWorks chi2gof via normcdf/Working with Probability Distributions (explicit bins rewritten) https://www.mathworks.com/help/releases/R2023a/stats/working-with-probability-distributions.html; EMin default 5 pools tail bins with Expected<5 even when Expected is given (documented chi2gof pooling), so 5 bins pool to 3, df=2 (corrected step 1282)",
     "expected": [
       0.0,
-      0.9123125825491247,
-      0.9833333333333332,
-      4.0
+      0.8500160902,
+      0.325,
+      2.0
     ],
     "tol": 1e-06
   },

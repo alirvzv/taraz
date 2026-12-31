@@ -253,10 +253,13 @@ class TestD11Missing(unittest.TestCase):
             lst("G=graph([1 2],[2 3]);"
                 " y=full(adjacency(G,[7 8]));"),
             [[0, 7, 0], [7, 0, 8], [0, 8, 0]])
+        # Step 1256 (fuzz1250 D04): nearest is sorted nearest
+        # to furthest, so node 3 (distance 1) precedes node 2
+        # (distance 2); the old [[2], [3]] pinned node order.
         self.assertEqual(
             lst("G=digraph([1 2 3],[2 3 4]);"
                 " y=nearest(G,4,2,'Direction','incoming');"),
-            [[2], [3]])
+            [[3], [2]])
         self.assertEqual(
             lst("G=graph([1 2 3],[2 3 4],[5 1 1]);"
                 " y=nearest(G,1,2,'Method','unweighted');"),

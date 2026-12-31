@@ -97,9 +97,8 @@ class TestD2HeightWidthProperties(unittest.TestCase):
                 "p=T.Properties;")
         p = e["p"].data[0][0]
         self.assertEqual(p["Description"], "")
-        self.assertEqual(p["VariableDescriptions"].data,
-                         [["", ""]])
-        self.assertEqual(p["VariableUnits"].data, [["", ""]])
+        self.assertEqual(p["VariableDescriptions"].data, [])
+        self.assertEqual(p["VariableUnits"].data, [])
         self.assertEqual(p["RowNames"].data, [["a"], ["b"]])
         self.assertEqual(p["DimensionNames"].data,
                          [["Row", "Variables"]])

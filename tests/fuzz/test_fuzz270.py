@@ -156,7 +156,9 @@ class TestOptimizationGreen(unittest.TestCase):
         np.testing.assert_allclose(
             val("[x,f,ef]=surrogateopt(@(x)(x(1)-1)^2+(x(2)+2)^2,"
                 "[-5 -5],[5 5]);x=[x f ef];"),
-            [[1, -2, 0, 1]], atol=1e-6)
+            # step 1342: documented exitflag at the default
+            # MaxFunctionEvaluations limit is 0, not 1
+            [[1, -2, 0, 0]], atol=1e-6)
 
     def test_solver_objects(self):
         np.testing.assert_allclose(

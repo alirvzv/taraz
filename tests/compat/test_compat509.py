@@ -100,9 +100,9 @@ class TestCompat509(unittest.TestCase):
                                places=12)
         self.assertAlmostEqual(e["rf2"][0, 0], 2.0 / 3.0,
                                places=12)
-        self.assertAlmostEqual(e["f"][0, 0],
-                               5.0 / (2.0 * math.pi),
-                               places=10)
+        # step 1358: documented grid FREQ, not analytic peak
+        self.assertAlmostEqual(e["f"][0, 0], 0.8125,
+                               places=12)
 
     def test_d3_wthcoef_percent_zeroed(self):
         e = env("[C,L]=wavedec([1 3 2 5 4 9 7 8 6 10],1,"
