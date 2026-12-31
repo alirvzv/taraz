@@ -21,7 +21,7 @@ steps — and your first contribution can be one of them, in minutes.
 4. **Prove it.** Run the core suite; it must stay green:
 
    ```bash
-   python3 test_mr.py        # 1,867 tests
+   python3 test_mr.py        # 1,868 tests
    ```
 5. **Open a pull request** describing what changed and how you verified
    it. Small and verified beats large and hopeful, every time.
