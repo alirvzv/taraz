@@ -1,0 +1,24 @@
+[package]
+name = "taraz"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Taraz: free MATLAB-syntax numerical language with a built-in Industrial Engineering toolbox (Rust core, in progress)"
+license = "MIT"
+homepage = "https://github.com/alirvzv/taraz"
+repository = "https://github.com/alirvzv/taraz"
+keywords = ["matlab", "interpreter", "numerical", "matrix"]
+categories = ["development-tools", "science"]
+
+# Milestone 0 (scaffold): no external dependencies yet on purpose.
+# The numeric backend decision (ndarray + lapack bindings vs.
+# hand-rolled kernels over a column-major buffer) is taken at
+# Milestone 2 with benchmarks in hand (see PLAN-fa.md). Keeping
+# the dependency tree empty until then also keeps CI green
+# while the design settles.
+
+[dependencies]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

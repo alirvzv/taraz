@@ -1,0 +1,68 @@
+name: Rust core
+
+on:
+  push:
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  build-and-test:
+    name: cargo build + test (rust/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build (debug + release)
+        run: |
+          # Surface compiler errors as step annotations too: the
+          # sandbox this branch is developed in cannot download
+          # job logs, but can read check-run annotations via the API.
+          cargo build --manifest-path rust/Cargo.toml 2>/tmp/build.log || {
+            grep -E '^(error| *\|| *-->)' /tmp/build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            cat /tmp/build.log
+            exit 1
+          }
+          cargo build --release --manifest-path rust/Cargo.toml 2>/tmp/build-rel.log || {
+            grep -E '^(error| *\|| *-->)' /tmp/build-rel.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            cat /tmp/build-rel.log
+            exit 1
+          }
+      - name: Test
+        run: |
+          cargo test --manifest-path rust/Cargo.toml 2>&1 | tee /tmp/test.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E 'FAILED|panicked|assertion|left:|right:| mismatch|golden case|^error' /tmp/test.log | head -30 | while IFS= read -r l; do echo "::error::$l"; done
+            exit "$rc"
+          fi
+      - name: Smoke the CLI stub
+        run: |
+          rust/target/release/taraz --version
+          rust/target/release/taraz --help
+      - name: Report failure output on the PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "Rust CI failure output for commit ${{ github.sha }} (job logs are not reachable from the dev sandbox; this comment is the error channel):"
+            echo '```text'
+            echo "=== build (debug) ==="
+            tail -c 12000 /tmp/build.log 2>/dev/null || echo "(none)"
+            echo "=== build (release) ==="
+            tail -c 12000 /tmp/build-rel.log 2>/dev/null || echo "(none)"
+            echo "=== test ==="
+            tail -c 12000 /tmp/test.log 2>/dev/null || echo "(none)"
+            echo '```'
+          } > /tmp/prcomment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body-file /tmp/prcomment.md

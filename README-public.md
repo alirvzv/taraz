@@ -65,7 +65,7 @@ because none of them gives you all of this in one install:
 | IE / OR toolbox included | ✅ free | 💲 paid add-ons | ❌ | ❌ assemble it yourself |
 | Native binary from your script | ✅ `taraz build` | 💲 Compiler add-on | ❌ | ❌ |
 | Free and open source | ✅ MIT | ❌ | ✅ | ✅ |
-| Help with a runnable example per function | ✅ 7,451 builtins | partial | partial | varies |
+| Help with a runnable example per function | ✅ 7,441 builtins | partial | partial | varies |
 
 ## Proof, not promises
 
@@ -73,7 +73,7 @@ Every number below is measured, and the evidence lives in this repository.
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,451** | every one ships help text with a runnable example |
+| Built-in functions | **7,441** | every one ships help text with a runnable example |
 | Core test suite | **1,869 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
 | External real-world scripts | **144 / 144 passing** | `samples/external/` |
@@ -117,7 +117,7 @@ r = mm1(8, 10);                 % M/M/1 queue → [0.8  4  3.2  0.5  0.4]
 x = linprog([-3;-5], [1 0; 0 2; 3 2], [4; 12; 18]);
 disp(x')                        % LP optimum → 2  6
 
-help eoq                        % help with a runnable example, for all 7,451 builtins
+help eoq                        % help with a runnable example, for all 7,441 builtins
 ```
 
 ```bash
@@ -151,7 +151,7 @@ The goal is stated plainly: **the most complete free numerical language for
 industrial engineering** — MATLAB's syntax, the toolboxes MATLAB sells,
 and speed that does not ask you to leave. The plan, in order:
 
-- [x] Language + IE toolbox, 7,451 builtins, NIST-validated
+- [x] Language + IE toolbox, 7,441 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head-to-head against GNU Octave
 - [x] **PyPI release `taraz-ie`** — published via Trusted Publishing; `pip install taraz-ie`

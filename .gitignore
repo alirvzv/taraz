@@ -29,3 +29,6 @@ ext/_lazy_index.json
 ext/_lazy_help.json
 taraz_ext/_lazy_index.json
 taraz_ext/_lazy_help.json
+
+# Rust core
+rust/target/
