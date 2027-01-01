@@ -33,7 +33,7 @@ NEW = ("setGroups addGroups setGroupRatio addGroupRatio getGroups "
 REJECTED = ("estimatePortCVaR maxSharpePortfolio "
             "efficientFrontierWeights setRiskFreeRate "
             "getRiskFreeRate setAssetMean setAssetCovar "
-            "portfolioRisk portfolioReturn estimateVaR "
+            "portfolioReturn estimateVaR "  # Gholam step1508: portfolioRisk built by a later step, stale REJECTED entry removed
             "estimateCVaR frontierPortfolios getConditionalBudget "
             "getInitPort getAssetList getProbabilityLevel "
             "getTurnover getMinMaxNumAssets").split()
@@ -443,7 +443,6 @@ class TestCompat589(unittest.TestCase):
                 env(src)
 
     # ---------- remainders ----------
-    @unittest.expectedFailure
     def test_pin_no_paren_construction(self):
         e = env("p=Portfolio;s=class(p);")
         self.assertEqual(e["s"], "Portfolio")

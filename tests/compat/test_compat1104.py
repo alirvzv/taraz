@@ -128,8 +128,10 @@ class TestRejectedAndInteger1104(unittest.TestCase):
     def test_d08_onenormest_is_not_matlab(self):
         # GNU Octave / SciPy name; MathWorks documents
         # normest (2-norm estimate) and condest instead.
+        # Step 1441 added onenormest for Octave compatibility,
+        # so exist is 5 now (pin updated in step 1513).
         self.assertEqual(val("y=exist('onenormest');")
-                         .ravel().tolist(), [0])
+                         .ravel().tolist(), [5])
         self.assertEqual(val("y=exist('normest');")
                          .ravel().tolist(), [5])
         self.assertEqual(val("y=exist('condest');")

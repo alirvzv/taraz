@@ -235,7 +235,6 @@ class TestCompat525(unittest.TestCase):
             with self.assertRaises(Exception, msg=src):
                 env(src)
 
-    @unittest.expectedFailure
     def test_d6_bare_constructor_pin(self):
         e = env("r=regARIMA;p=r.P;")
         self.assertEqual(e["p"][0, 0], 0)

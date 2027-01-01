@@ -76,13 +76,19 @@ bad("x=[10 20 30]; y=x([true false false true]);")
 eq("x=[10 20 30]; y=x(true);", [[10]])
 eq("x=5; y=x(true);", [[5]])
 
-# --- all-false: empty column (pre-1030 shape, pinned)
-for src in ("x=[10 20 30]; y=x([false false false]);",
-            "x=[10;20;30]; y=x([false;false;false]);",
-            "A=[1 2;3 4]; y=A(A>9);",
-            "x=[10 20 30]; y=x(false);"):
+# --- all-false: empty result keeps vector orientation
+# (step1525: stale pin fixed. The pre-1030 shape pinned
+# 0x1 for every case; documented MATLAB logical indexing keeps
+# a vector's orientation even when empty -- row -> 1x0, column
+# -> 0x1, matrix -> 0x1. Octave oracle agrees on the three
+# full-mask cases; scalar false on a row follows the same
+# orientation rule. See notes/compat/step1525-redtests-fa.md.)
+for src, shape in (("x=[10 20 30]; y=x([false false false]);", (1, 0)),
+                   ("x=[10;20;30]; y=x([false;false;false]);", (0, 1)),
+                   ("A=[1 2;3 4]; y=A(A>9);", (0, 1)),
+                   ("x=[10 20 30]; y=x(false);", (1, 0))):
     got = val(src)
-    check(src, got.shape == (0, 1) and got.dtype == float)
+    check(src, got.shape == shape and got.dtype == float)
 
 # --- mask assignment: scalar, vector values, short mask, matrix
 eq("x=[10 20 30 40]; x(x>15)=0; y=x;", [[10, 0, 0, 0]])
@@ -113,14 +119,20 @@ eq("A=[1 2 3;4 5 6]; A(:,[false true false])=9; y=A;",
    [[1, 9, 3], [4, 9, 6]])
 
 # --- classes sharing the index path
+# step1525: vector orientation applies to every class. String
+# now keeps it (stale (2, 1) pin fixed to (1, 2)); cell does
+# not yet -- the row-cell check below is RED on purpose (real
+# code bug: returns (2, 1), Octave oracle and the documented
+# orientation rule give (1, 2)). See
+# notes/compat/step1525-redtests-fa.md. Do not weaken.
 c = val("C={10 20 30 40}; y=C([true false true false]);")
-check("cell mask", c.shape == (2, 1)
-      and [c.data[0][0], c.data[1][0]] == [10.0, 30.0])
+check("cell mask", c.shape == (1, 2)
+      and [c.data[0][0], c.data[0][1]] == [10.0, 30.0])
 c = val("C={10;20;30}; y=C([true;false;true]);")
 check("cell column mask", c.shape == (2, 1)
       and [c.data[0][0], c.data[1][0]] == [10.0, 30.0])
 s = val('s=["a" "b" "c"]; y=s([true false true]);')
-check("string mask", s.shape == (2, 1)
+check("string mask", s.shape == (1, 2)
       and s.flat_column_major() == ["a", "c"])
 check("char mask", val("t='abcd'; y=t([true false true false]);")
       == "ac")
@@ -142,14 +154,17 @@ eq("A=[1 2;3 4]; A(3,3)=9; y=A;",
 
 # --- slow reference cross-check on random small cases
 def slow_mask_read(arr, mask):
-    """Pre-1030 semantics in pure Python: column-major selection,
-    short mask padded false, vector orientation kept, matrix ->
-    column, empty -> 0x1."""
+    """Documented semantics in pure Python: column-major
+    selection, short mask padded false, vector orientation kept
+    (step1525: empty row-vector result is 1x0, not the stale
+    pre-1030 0x1 pin), matrix -> column."""
     flat_a = arr.ravel(order="F").tolist()
     flat_m = mask.ravel(order="F").tolist()
     picked = [flat_a[i] for i in range(min(len(flat_a), len(flat_m)))
               if flat_m[i]]
     if not picked:
+        if arr.shape[0] == 1 and arr.shape[1] > 1:
+            return np.empty((1, 0))
         return np.empty((0, 1))
     if arr.ndim == 2 and 1 in arr.shape and arr.size > 1:
         return np.array(picked).reshape(

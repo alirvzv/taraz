@@ -308,7 +308,6 @@ class TestCompat553(unittest.TestCase):
                                     [1, 2]))
         self.assertEqual(e["sc"].shape, (2, 2))
 
-    @unittest.expectedFailure
     def test_d2_bare_constructors(self):
         e = env("filt=insEKF;n=numel(filt.State);")
         self.assertEqual(e["n"][0, 0], 13)

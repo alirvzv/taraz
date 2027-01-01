@@ -38,7 +38,8 @@ NAMES = ("mf2mf probor fuzarith newfis genfis1 genfis2 "
          "setTunable fistree convertToStruct convertfis "
          "plotfis fuzzy mfedit ruleedit ruleview surfview "
          "anfisedit findcluster").split()
-REJECTED = ("removeRule getRule addTreeNode fuzzyVariable "
+# Gholam step1522: dropped from REJECTED (later built for documented use): removeRule
+REJECTED = ("getRule addTreeNode fuzzyVariable "
             "evalfis2 chkfis fcmOptions subclustOptions "
             "setTunableSettings convertToMamdani mamfis2 "
             "sugfis2").split()
@@ -107,7 +108,7 @@ class TestFuzz654(unittest.TestCase):
             self.assertIn(n, mr.BUILTINS)
 
     def test_rejected_absent(self):
-        self.assertEqual(len(REJECTED), 12)
+        self.assertEqual(len(REJECTED), 11)
         for n in REJECTED:
             self.assertNotIn(n, mr.BUILTINS)
 

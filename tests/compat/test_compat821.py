@@ -24,9 +24,10 @@ mathworks.com/help/fininst for argument contracts; and
 (se.mathworks.com/help/fininst/
 modeling-the-interest-rate-term-structure.html) for
 intenvset as RateSpec constructor and intenvget as its
-accessor.  Thirteen documented names stay in the
-labelled remainder, unbuilt: instoptbnd, instcompound,
-instoptstock, instaddfield, instdisp, asianbycrr,
+accessor.  Twelve documented names stay in the
+labelled remainder, unbuilt (instoptstock was built
+later, step 1158; Gholam step1525 stale-pin sweep):
+instoptbnd, instcompound, instaddfield, instdisp, asianbycrr,
 barrierbybls, instoptembnd, instoptfloat,
 instrangefloat, bondbyzero, swapbyzero, intenvprice.
 The step-818 fuzz basket is preserved exactly and only
@@ -51,7 +52,7 @@ hedging (pinned).  D7 half: real NumCashFlows/
 TotalAmount and compat store; no discounting (pinned).
 D8 half: eight plain documented names built and
 storing/reading the compat and environment registries,
-thirteen documented names still absent; nothing priced
+twelve documented names still absent; nothing priced
 or hedged (pinned).
 Labelled guesses are in the ext_compat821.py docstring.
 """
@@ -66,7 +67,7 @@ NEW = ("instasian instbarrier instswaption instadd "
        "instfind instselect intenvset intenvget").split()
 OVERRIDES = ("instbond instcbond instcap instfloor "
              "instfixed instfloat instswap instcf").split()
-REMAINING = ("instoptbnd instcompound instoptstock "
+REMAINING = ("instoptbnd instcompound "
              "instaddfield instdisp asianbycrr "
              "barrierbybls instoptembnd instoptfloat "
              "instrangefloat bondbyzero swapbyzero "
@@ -195,9 +196,16 @@ class TestCompat821(unittest.TestCase):
             rtol=1e-12, atol=1e-12)
 
     def test_d8_plain_names_work(self):
-        self.assertEqual(len(REMAINING), 13)
+        self.assertEqual(len(REMAINING), 12)
         for n in REMAINING:
             self.assertNotIn(n, mr.BUILTINS)
+        # Gholam step1525: instoptstock built later (step 1158),
+        # so it left REMAINING; verify it really works, not just exists
+        self.assertIn("instoptstock", mr.BUILTINS)
+        eo = env("y=instoptstock('call',100,'european');"
+                 " s=[y.Strike y.Stored];")
+        np.testing.assert_allclose(val(eo), [100, 1],
+                                   rtol=1e-12, atol=1e-12)
         e = env(
             "a=instasian('call',100,760828,761828);"
             " b=instbarrier('put',112,760828,761828,0,"

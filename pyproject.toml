@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "taraz-ie"  # "taraz" on PyPI belongs to an unrelated accounting engine (checked 2026-12-22); console script stays `taraz`
 dynamic = ["version"]
-description = "Free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox — 7,436 builtins"
+description = "Free, open-source numerical language with MATLAB-like syntax and a built-in Industrial Engineering / Operations Research toolbox — 7,530 builtins"
 readme = "README-public.md"
 authors = [{name = "Alireza Bozorgi"}]  # Gholam: PyPI author surface, step 1392 audit
 requires-python = ">=3.10"

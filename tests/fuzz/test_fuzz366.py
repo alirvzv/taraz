@@ -33,12 +33,30 @@ class TestNewNames366(unittest.TestCase):
                 val("x=exist('%s');" % name)[0, 0], 5, name)
 
     def test_strvcat_pads_and_ignores_empty(self):
-        # newline-joined rows: the documented char matrix is not
-        # modelled in Taraz (D8), padding itself is exact
-        self.assertEqual(env("x=strvcat('ab','c');")["x"], "ab\nc ")
-        self.assertEqual(env("x=strvcat('','ab');")["x"], "ab")
+        # Gholam: strvcat now returns a real CharArray matrix (D8
+        # closed), not the old newline-joined string, so pin
+        # .data/shape plus the double/cellstr views of the matrix.
+        x = env("x=strvcat('ab','c');")["x"]
+        self.assertIsInstance(x, mr.CharArray)
+        self.assertEqual(x.data, [["ab"], ["c "]])
+        self.assertEqual(x.shape, (2, 2))
         self.assertEqual(
-            env("x=strvcat({'a','bcd'});")["x"], "a  \nbcd")
+            val("x=double(strvcat('ab','c'));").tolist(),
+            [[97, 98], [99, 32]])
+        self.assertEqual(
+            env("x=cellstr(strvcat('ab','c'));")["x"].data,
+            [["ab"], ["c"]])
+        # Empty rows are ignored: '' contributes no row at all.
+        # Gholam: a single remaining row is a plain char row
+        # (1x2 'ab'), the same representation as a char literal.
+        x = env("x=strvcat('','ab');")["x"]
+        self.assertEqual(x, "ab")
+        self.assertEqual(
+            val("x=size(strvcat('','ab'));").tolist(), [[1, 2]])
+        x = env("x=strvcat({'a','bcd'});")["x"]
+        self.assertIsInstance(x, mr.CharArray)
+        self.assertEqual(x.data, [["a  "], ["bcd"]])
+        self.assertEqual(x.shape, (2, 3))
         with self.assertRaises(mr.EvalError):
             env("x=strvcat();")
 
@@ -88,8 +106,11 @@ class TestCatalogued366(unittest.TestCase):
     def test_d3_sprintf_conversions(self):
         self.assertEqual(env("x=sprintf('%d','a');")["x"], "97")
         self.assertEqual(env("x=sprintf('%s',65);")["x"], "A")
+        # Gholam: step 1088's guarded decision (compat1088) --
+        # a negative value under %u prints in %e form, not as a
+        # wrapped uint32; the old 4294967295 pin is superseded.
         self.assertEqual(env("x=sprintf('%u',-1);")["x"],
-                         "4294967295")
+                         "-1.000000e+00")
         self.assertEqual(
             env("x=sprintf('%2$s %1$s','a','b');")["x"], "b a")
         self.assertEqual(env(r"x=sprintf('a\nb');")["x"], "a\nb")
@@ -118,7 +139,8 @@ class TestCatalogued366(unittest.TestCase):
         self.assertEqual(val("x=size(isletter(''));")
                          .ravel().tolist(), [0, 0])
 
-    @unittest.expectedFailure  # D8: strvcat char matrix unmodelled
+    # D8 closed: strvcat returns a real char matrix now, so the
+    # expectedFailure pin is stale (Gholam).
     def test_d8_strvcat_matrix(self):
         self.assertEqual(val("x=size(strvcat('ab','c'));")
                          .ravel().tolist(), [2, 2])

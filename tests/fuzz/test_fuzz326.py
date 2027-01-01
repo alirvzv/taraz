@@ -210,7 +210,13 @@ class TestImageDefects326(unittest.TestCase):
 
     def test_d5_imresize_kernels_aa(self):
         x = val("x=imresize([1 2 3 4 5 6],0.5,'bilinear');")
-        np.testing.assert_allclose(x, [[1.75, 3.5, 5.25]],
+        # غلام step1521: stale assert fixed. MATLAB AA-on-downscale
+        # contributions: centres 1.5/3.5/5.5, triangle kernel scaled
+        # by 1/scale, weights [.25 .75 .75 .25]/2 over symmetric
+        # (edge-repeating) padding, e.g. first output uses padded
+        # values [1 1 2 3] -> 1.625. The old 1.75 assumed half-sample
+        # reflect padding ([2 1 2 3]), which is not MATLAB symmetric.
+        np.testing.assert_allclose(x, [[1.625, 3.5, 5.375]],
                                    atol=1e-9)
         x = val("x=imresize([1 2;3 4],2,'lanczos3');")
         self.assertEqual(x.shape, (4, 4))

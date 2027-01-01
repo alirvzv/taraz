@@ -15,7 +15,9 @@ remainders verified against mr.BUILTINS before
 building, total 6772 at the check (moving with
 parallel lanes; this file adds exactly 8) and four
 step-891 remainder names (setPILTimeout, modbus,
-codegen, drive) honestly stay absent and unbuilt --
+drive) honestly stay absent and unbuilt (codegen was
+built later, step 938; Gholam step1526 stale-pin
+sweep) --
 plus 8 overrides of the step-891 names.  The step-891
 fuzz basket is preserved exactly, including argument
 counts, and only real measurable behaviour and honest
@@ -55,7 +57,7 @@ D7 half: honest zero NumNameValuePairs and compat
 store; documented hardware-address/peripheral syntax
 not taken (pinned).  D8 half: eight documented
 remainder names built and storing in the compat
-registry and computing on data, four remainder names
+registry and computing on data, three remainder names
 honestly absent; nothing launched, connected or run
 on hardware (pinned).  Labelled guesses are in the
 ext_compat894.py docstring.
@@ -74,7 +76,7 @@ OVERRIDES = ("jetson audiocapture audioplayer "
              "imageDisplay velodynelidar getCameraList "
              "listAudioDevices "
              "updatePeripheralInfo").split()
-REMAINING = "setPILTimeout modbus codegen drive".split()
+REMAINING = "setPILTimeout modbus drive".split()
 REJECTED = ("plays images getL4TVersions "
             "getPdkorSdkVersions "
             "getDisplayEnvironments "
@@ -245,9 +247,15 @@ class TestCompat894(unittest.TestCase):
             rtol=1e-12, atol=1e-12)
 
     def test_d8_plain_names_work(self):
-        self.assertEqual(len(REMAINING), 4)
+        self.assertEqual(len(REMAINING), 3)
         for n in REMAINING:
             self.assertNotIn(n, mr.BUILTINS)
+        # Gholam step1526: codegen built later (step 938),
+        # so it left REMAINING; verify it really works
+        self.assertIn("codegen", mr.BUILTINS)
+        eo = env("y=codegen(2,4); s=y.Stored;")
+        np.testing.assert_allclose(val(eo), [1],
+                                   rtol=1e-12, atol=1e-12)
         e = env(
             "a=play('tgt894a',894201);"
             "b=image('tgt894bb',894202);"

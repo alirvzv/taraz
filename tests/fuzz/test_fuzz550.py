@@ -44,11 +44,18 @@ written separately here (SciPy Rotation kinematics, ECEF
 geodesy, analytic complementary-filter response, stationary
 IMU/GPS EKF convergence to known truth): all elements tied
 to the new names, so mismatches go from the element count
-(absence) to 0.  Twelve undocumented candidate names were
-rejected.  Deviations D1-D8 are catalogued in
+(absence) to 0.  Eleven undocumented candidate names remain
+rejected (twelve originally; see step 1521 note).
+Deviations D1-D8 are catalogued in
 fuzz550-fa.md; D1-D7 pinned as expectedFailure, D8 honest
 without a pin. Step 553 lifted the D1 and D3-D7 pins
 (ext_compat553.py); only D2 stays pinned.
+Step 1521 lifted the D2 pin too (bare insEKF now
+constructs, State numel 13: unexpected success verified)
+and dropped getState from REJECTED: that name was later
+built for its documented Simulink/Stateflow use
+(ext_fuzz802), so exist('getState')==5 is now correct
+and it is no longer an undocumented candidate.
 """
 import math
 import unittest
@@ -65,7 +72,7 @@ NAMES = ("insEKF insAccelerometer insGyroscope "
          "complementaryFilter step550").split()
 REJECTED = ("gyrocal insFilterEKF gpsModel imuModel "
             "insGNSS complementaryFusion insState fuseGPS "
-            "fuseIMU statePart getState predictState").split()
+            "fuseIMU statePart predictState").split()
 G = 9.81
 
 
@@ -483,7 +490,7 @@ class TestFusion550(unittest.TestCase):
                 "[0 0 0]);")
         self.assertTrue(np.allclose(e["a"], [[0, 0, G]]))
 
-    @unittest.expectedFailure
+    # غلام step1521: pin lifted, bare insEKF now constructs (State numel 13)
     def test_d2_bare_constructors(self):
         e = env("filt=insEKF;n=numel(filt.State);")
         self.assertEqual(e["n"][0, 0], 13)

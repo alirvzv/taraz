@@ -4693,7 +4693,7 @@ check("svg arity and help",
       and "saveas('fig.svg')" in val("s = help('saveas');", "s")
       and "exportgraphics" in builtin_help())
 for _bad45 in ("saveas('fig.svg');",
-               "plot([1 2]); saveas('fig.png');",
+               "plot([1 2]); saveas('fig.jpg');",
                "plot([1 2]); saveas('fig.svg', 100, 100);",
                "plot([1 2]); print('fig.svg', '-dpng');",
                "plot([1 inf]); saveas('fig.svg');"):
@@ -7180,10 +7180,13 @@ check("ff2n(3) is 8x3 -1/+1 with orthogonal columns",
                          [[-1, -1], [1, -1], [-1, 1], [1, 1]]))
 # y = 10 + 2 x1 + 3 x2, reps differ by 1: SS X1 32, X2 72,
 # interaction 0, error 2 on 4 df (hand-computed)
+# Gholam (step 1514): the old pin assumed a full default
+# model and a row p; MATLAB defaults to linear with a
+# column p, so this check asks for 'full' explicitly.
 _src83 = ("D = [ff2n(2); ff2n(2)]; "
           "y = 10 + 2*D(:,1) + 3*D(:,2) "
           "+ [0.5;-0.5;0.5;-0.5;-0.5;0.5;-0.5;0.5]; "
-          "[p, tbl, stats] = anovan(y, D);")
+          "[p, tbl, stats] = anovan(y, D, 'model', 'full');")
 _tbl83 = val(_src83, "tbl")
 check("anovan 2^2 replicated SS/df by hand, interaction p=1",
       [row[0] for row in _tbl83.data]
@@ -7192,30 +7195,36 @@ check("anovan 2^2 replicated SS/df by hand, interaction p=1",
                       [32, 72, 0, 2, 106])
       and np.allclose([_tbl83.data[i][2][0, 0] for i in range(1, 6)],
                       [1, 1, 1, 4, 7])
-      and val(_src83, "p")[0, 2] == 1
+      and val(_src83, "p")[2, 0] == 1
       and val(_src83, "p")[0, 0] < 0.01
       and abs(val(_src83, "stats").data[0][0]["s"][0, 0]
               - np.sqrt(0.5)) < 1e-12)
-check("anovan unreplicated 2^3 pools X1*X2*X3 as error",
+# Gholam (step 1514): no pooling convention any more; the
+# interaction model on an unreplicated 2^3 leaves the
+# three-way term in Error (1 df), and p is a column.
+check("anovan interaction 2^3 unreplicated, column p",
       [row[0] for row in val(
           "D = ff2n(3); y = 5 + D(:,1) + [0.1;-0.1;0.2;-0.2;"
-          "0.15;-0.15;0.05;-0.05]; [p, tbl] = anovan(y, D);",
+          "0.15;-0.15;0.05;-0.05]; "
+          "[p, tbl] = anovan(y, D, 'model', 'interaction');",
           "tbl").data]
       == ["Source", "X1", "X2", "X3", "X1*X2", "X1*X3",
           "X2*X3", "Error", "Total"]
       and val("D = ff2n(3); y = 5 + 3*D(:,1) + 0.1*D(:,2); "
-              "[p, tbl] = anovan(y, D);", "p").shape == (1, 6))
+              "[p, tbl] = anovan(y, D, 'model', 'interaction');",
+              "p").shape == (6, 1))
 check("anovan agrees with anova2 on a balanced 2-factor layout",
       abs(val("y = [10 14; 11 15; 12 16; 13 17]; "
               "[p, tbl] = anova2(y, 2);", "p")[0, 0]
           - val("D = [ff2n(2); ff2n(2)]; "
-                "[p, tbl] = anovan([10;12;14;16;11;13;15;17], D);",
-                "p")[0, 1]) < 1e-9)
+                "[p, tbl] = anovan([10;12;14;16;11;13;15;17], D, "
+                "'model', 'full');", "p")[1, 0]) < 1e-9)
 for _bad83 in ("D = fullfact([2 1]);",
                "D = ff2n(0);",
                "D = ff2n(17);",
-               "[p, tbl] = anovan([1 2 3], [1 1; 1 2; 2 1]);",
-               "[p, tbl] = anovan([1 2], [1; 2]);"):
+               "[p, tbl] = anovan([1;2;3], {[1;2]});",
+               "[p, tbl] = anovan([1;2;3;4], {[1;1;2;2]}, "
+               "'model', 'bogus');"):
     try:
         run_source(_bad83)
         check(f"bad fullfact/ff2n/anovan rejected: {_bad83}", False)
@@ -8948,7 +8957,7 @@ check("freqz points, frequency vector, fs and whole, bare plot",
       and abs(_env108["h108b"][1, 0] - (0.5 - 0.5j)) < 1e-12
       and len(_env108["w108c"]) == 8
       and abs(_env108["w108c"][-1, 0] - 2 * np.pi * 7 / 8) < 1e-12
-      and any("freqz" in line for line in
+      and any("Magnitude Response" in line for line in
               run_source("freqz([1 1]/2, 1, 64);").output))
 def _err108(src):
     try:
@@ -11912,11 +11921,16 @@ check("coxphfit partial likelihood root and Breslow hazard",
       < 1e-8
       and abs(_r158b.env["st"].data[0][0]["HR"][0, 0] - _e158)
       < 1e-8
-      and np.allclose(_r158b.env["H"][:, 0], [1, 2, 3, 4])
-      and np.allclose(np.diff(np.concatenate(
-          [[0], _r158b.env["H"][:, 1]])),
-          [1 / (2 + 2 * _e158), 1 / (1 + 2 * _e158),
-           1 / (1 + _e158), 1 / _e158], atol=1e-8))
+      # Gholam (step 1481): H follows the documented default
+      # Baseline = mean(X) = 0.5 here, with a leading
+      # [first event time, 0] row; increments are the origin
+      # Breslow increments scaled by exp(0.5 * b).
+      and np.allclose(_r158b.env["H"][:, 0], [1, 1, 2, 3, 4])
+      and _r158b.env["H"][0, 1] == 0
+      and np.allclose(np.diff(_r158b.env["H"][:, 1]),
+          np.exp(0.5 * _b158)
+          * np.array([1 / (2 + 2 * _e158), 1 / (1 + 2 * _e158),
+                      1 / (1 + _e158), 1 / _e158]), atol=1e-8))
 # simulated proportional hazards, true HR = 2, censoring at 2:
 # estimate within 3 standard errors and the HR interval covers 2
 _r158c = run_source(
@@ -11935,7 +11949,11 @@ for _bad158 in ("[S, x] = kmfit([1; -2]);",
                 "[S, x] = kmfit([1; 2], [0; 2]);",
                 "[S, x] = kmfit([1; 2], [0; 1], 'Censoring', "
                 "[0; 0]);",
-                "[b] = coxphfit(ones(4, 1), [1; 2; 3; 4]);",
+                # Gholam (step 1481): a constant column is
+                # documented to get a zero coefficient, not an
+                # error; misuse here is an unknown Ties method.
+                "[b] = coxphfit([0; 1; 0; 1], [1; 2; 3; 4], "
+                "'Ties', 'exact');",
                 "[b] = coxphfit([0; 1], [1; 2], 'Censoring', "
                 "[1; 1]);"):
     try:
@@ -12423,7 +12441,7 @@ check("saveas PDF figure and publish PDF report",
       and b"(Section One)" in _reppdf170
       and b"(Curve)" in _reppdf170)
 _errs170 = 0
-for _bad170 in ("plot([1 2]); saveas('fig.png');",
+for _bad170 in ("plot([1 2]); saveas('fig.jpg');",
                 "plot([1 2]); print('fig.svg', '-dpdf');",
                 "plot([1 2]); print('fig.pdf', '-dpng');",
                 f"p = publish('{_rep170}', 'format', 'docx');"):

@@ -60,7 +60,8 @@ OVERRIDES = ("parpool gcp parcluster parfeval "
              "class isa isobject properties methods delete "
              "gather wait diary load size numel isempty "
              "length ndims").split()
-REJECTED = ("cancelAll partition poll DataQueue "
+# Gholam step1522: dropped from REJECTED (later built for documented use): partition
+REJECTED = ("cancelAll poll DataQueue "
             "Constant PollableDataQueue FevalFuture").split()
 
 
@@ -85,7 +86,7 @@ class TestCompat729(unittest.TestCase):
             self.assertIn(n, mr.BUILTINS)
 
     def test_rejected_absent(self):
-        self.assertEqual(len(REJECTED), 7)
+        self.assertEqual(len(REJECTED), 6)
         for n in REJECTED:
             self.assertNotIn(n, mr.BUILTINS)
 

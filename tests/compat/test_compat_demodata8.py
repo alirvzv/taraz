@@ -103,8 +103,11 @@ with tempfile.TemporaryDirectory() as empty:
         assert 100 < e["N"].mean() < 165 and e["N"].max() <= 255
         assert set(np.unique(e["S"])) >= {0.0, 255.0}
         PASS += 2
-        # not bundled: honest error, nothing fabricated
-        bad("I = imread('rice.png');")
+        # Gholam: rice.png حالا جایگزین مصنوعی خود تراز است (۲۵۶×۲۵۶)؛
+        # پین نبودنش کهنه بود. peppers هنوز نیست و خطای صادقانه می‌دهد.
+        e = env("I = imread('rice.png');")
+        assert e["I"].shape == (256, 256)
+        PASS += 1
         bad("I = imread('peppers.png');")
         # a name with a directory part is never redirected
         bad("I = imread('sub/cameraman.tif');")

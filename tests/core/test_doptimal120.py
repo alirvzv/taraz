@@ -73,7 +73,7 @@ class TestDoptimal120(unittest.TestCase):
         self.assertEqual(scal(e, "mx"), 1)
 
     def test_cordexch_linear_attains_hadamard_bound(self):
-        e = env("[d, X] = cordexch(4, 2, 'linear'); "
+        e = env("[d, X] = cordexch(2, 4, 'linear'); "
                 "dt = det(X'*X); orth = norm(X'*X - 4*eye(3)); "
                 "fx = norm(X - x2fx(d, 'linear'));")
         self.assertAlmostEqual(scal(e, "dt"), 64.0, places=6)
@@ -82,14 +82,14 @@ class TestDoptimal120(unittest.TestCase):
         self.assertTrue(np.all(np.abs(arr(e, "d")) <= 1 + 1e-12))
 
     def test_rowexch_interaction_optimum(self):
-        e = env("[d, X] = rowexch(4, 2, 'interaction'); "
+        e = env("[d, X] = rowexch(2, 4, 'interaction'); "
                 "dt = det(X'*X);")
         self.assertAlmostEqual(scal(e, "dt"), 256.0, places=6)
 
     def test_candexch_matches_exhaustive(self):
-        e = env("C = candgen(2, 'quadratic'); "
-                "[d, X, idx] = candexch(C, 6, 'quadratic'); "
-                "dt = det(X'*X);")
+        e = env("[C, FX] = candgen(2, 'quadratic'); "
+                "idx = candexch(FX, 6); "
+                "d = C(idx,:); X = FX(idx,:); dt = det(X'*X);")
         cand = arr(e, "C")
         best = -1.0
         for subset in itertools.combinations(range(len(cand)), 6):
@@ -99,14 +99,20 @@ class TestDoptimal120(unittest.TestCase):
         idx = arr(e, "idx").ravel().astype(int) - 1
         np.testing.assert_allclose(arr(e, "d"), cand[idx])
 
-    def test_dcovary_factorial(self):
-        e = env("d = [-1 -1; -1 1; 1 -1; 1 1]; "
-                "cv = dcovary(d, 'linear');")
-        np.testing.assert_allclose(arr(e, "cv"), np.eye(3) / 4,
-                                   atol=1e-12)
+    def test_dcovary_fixed_covariate(self):
+        # documented dcovary(nfactors,fixed,model): 8 runs, drift
+        e = env("t = linspace(-1,1,8)'; "
+                "[d, X] = dcovary(3, t, 'linear'); "
+                "dt = det(X'*X);")
+        d = arr(e, "d"); x = arr(e, "X")
+        self.assertEqual(d.shape, (8, 4))
+        np.testing.assert_allclose(d[:, 3], np.linspace(-1, 1, 8))
+        self.assertEqual(x.shape, (8, 5))
+        np.testing.assert_allclose(x[:, 4], np.linspace(-1, 1, 8))
+        self.assertGreater(scal(e, "dt"), 0)
 
     def test_cordexch_quadratic_beats_grid(self):
-        e = env("[d, X] = cordexch(9, 2, 'quadratic'); "
+        e = env("[d, X] = cordexch(2, 9, 'quadratic'); "
                 "dt = det(X'*X);")
         grid = np.array([[a, b] for a in (-1, 0, 1)
                          for b in (-1, 0, 1)], dtype=float)
@@ -117,7 +123,7 @@ class TestDoptimal120(unittest.TestCase):
     def test_errors(self):
         for src in ("x2fx([1 2], 'cubic');",
                     "cordexch(2, 2, 'quadratic');",
-                    "candexch([0 0; 1 1], 5, 'linear');",
+                    "candexch([1 0; 1 1], 2, 'linear');",
                     "candgen(0, 'linear');"):
             with self.assertRaises(Exception, msg=src):
                 env(src)

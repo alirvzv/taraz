@@ -12,8 +12,11 @@ overflowed, addPackageableElement, getClassName;
 absence of all thirty-one remainders verified against
 mr.BUILTINS before building, total 6788 at the check
 (moving with parallel lanes; this file adds exactly 8)
-and twenty-three step-895 remainder names honestly stay
-absent and unbuilt -- plus 8 overrides of the step-895
+and twenty step-895 remainder names honestly stay
+absent and unbuilt (addComponent, addPort and
+linkToModel were built later, step 902; Gholam
+step1526 stale-pin sweep) -- plus 8 overrides of the
+step-895
 names.  The step-895 fuzz basket is preserved exactly,
 including argument counts, and only real measurable
 behaviour and honest fields were added.  No success is
@@ -45,7 +48,7 @@ D7 half: honest zero NumNameValuePairs and compat
 store; documented ARXML-file/model-name syntax not
 taken (pinned).  D8 half: eight documented remainder
 names built and storing in the compat registry and
-computing on data, twenty-three remainder names
+computing on data, twenty remainder names
 honestly absent; nothing launched or connected
 (pinned).  Labelled guesses are in the
 ext_compat898.py docstring.
@@ -71,10 +74,10 @@ REMAINING = ("getClassNamespace "
              "mapDataStore mapDataTransfer mapFunction "
              "mapInport mapOutport mapParameter "
              "setInternalDataPackaging addBSWService "
-             "addComponent addComposition addPort "
+             "addComposition "
              "createModel getXmlOptions validate "
              "destroy exportDictionary linkDictionary "
-             "linkToModel setPlatform "
+             "setPlatform "
              "setXmlOptions").split()
 REJECTED = ("updateArchitecturalDatas getDataDefaultsX "
             "getDataTransfers getFunctionCallers "
@@ -196,9 +199,21 @@ class TestCompat898(unittest.TestCase):
         self._pair([0, 2], 898108, 2)
 
     def test_d8_plain_names_work(self):
-        self.assertEqual(len(REMAINING), 23)
+        self.assertEqual(len(REMAINING), 20)
         for n in REMAINING:
             self.assertNotIn(n, mr.BUILTINS)
+        # Gholam step1526: addComponent/addPort/linkToModel
+        # built later (step 902), so they left REMAINING;
+        # verify they really work, not just exist
+        for n in ("addComponent", "addPort", "linkToModel"):
+            self.assertIn(n, mr.BUILTINS)
+        eo = env("a=addComponent('tgt902bb',2);"
+                 " b=addPort('tgt902dddd',2);"
+                 " c=linkToModel('tgt902a',2);"
+                 " s=[a.NumAddedComponents"
+                 " b.NumAddedPorts c.NumModelLinks];")
+        np.testing.assert_allclose(val(eo), [2, 2, 2],
+                                   rtol=1e-12, atol=1e-12)
         targets = ["tgt898a", "tgt898bb", "tgt898ccc",
                    "tgt898dddd", "tgt898eeeee",
                    "tgt898ffffff", "tgt898ggggggg",

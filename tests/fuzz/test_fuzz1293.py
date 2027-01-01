@@ -84,35 +84,30 @@ class TestPolyGreen1293(unittest.TestCase):
 
 
 class TestPolyDefects1293(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d01_polydiv(self):
         np.testing.assert_allclose(
             num("[q,r]=polydiv([2 7 4 9],[1 0 1]); y=[q r];"),
             [[2, 7, 0, 0, 2, 2]])
         np.testing.assert_allclose(num("y=exist('polydiv');"), [[5]])
 
-    @unittest.expectedFailure
     def test_d02_rsquared(self):
         # y = [1 2 3 5] on x = 0..3, degree 1: R^2 = 1 - 0.3/8.75
         np.testing.assert_allclose(
             num("[p,S]=polyfit([0 1 2 3],[1 2 3 5],1); y=S.rsquared;"),
             [[1 - 0.3 / 8.75]])
 
-    @unittest.expectedFailure
     def test_d03_normalize(self):
         np.testing.assert_allclose(
             num("[p,S,mu]=polyfit([0 1 2 3],[1 2 3 5],1,"
                 "Normalize=false); y=[p mu.'];"),
             [[1.3, 0.8, 0, 1]])
 
-    @unittest.expectedFailure
     def test_d04_conv_integer_double(self):
         np.testing.assert_allclose(
             num("y=conv(uint8([200]),uint8([200]));"), [[40000]])
         self.assertEqual(cls("y=class(conv(int8([1 2]),int8([1 1])));"),
                          "double")
 
-    @unittest.expectedFailure
     def test_d05_single_dropped(self):
         for expr in ["polyder(single([1 2 3]))",
                      "polyint(single([1 2]))",
@@ -121,7 +116,6 @@ class TestPolyDefects1293(unittest.TestCase):
                      "convn(single([1 2]),[1 1])"]:
             self.assertEqual(cls(f"y=class({expr});"), "single", expr)
 
-    @unittest.expectedFailure
     def test_d06_cplxpair_empty(self):
         np.testing.assert_allclose(num("y=isempty(cplxpair([]));"), [[1]])
 

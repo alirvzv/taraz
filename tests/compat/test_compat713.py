@@ -221,6 +221,11 @@ class TestCompat713(unittest.TestCase):
                 " o=delay2z(sys); s=o.D;")
         self.assertTrue(np.all(np.isfinite(get(e))))
 
+    # step1525: RED on purpose -- real code bug, not a stale pin.
+    # Documented genmat example sets M.Blocks.a.Value = -3; the
+    # assignment currently errors as opc.ua.QualityID read-only
+    # Value (dispatch collision). See
+    # notes/compat/step1525-redtests-fa.md. Do not weaken.
     def test_d5_blocks(self):
         # documented genmat example via horzcat/vertcat
         e = env("a=realp('a',-1); b=realp('b',3);"

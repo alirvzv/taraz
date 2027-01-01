@@ -45,6 +45,8 @@ names, so mismatches go from the element count (absence)
 to 0.  Twelve undocumented candidate names were rejected.
 Deviations D1-D8 are catalogued in fuzz542-fa.md; D1-D7
 pinned as expectedFailure, D8 honest without a pin.
+Step 1521 lifted the last pin (D6 bare constructor now
+works: unexpected success verified), so no pin remains.
 """
 import math
 import unittest
@@ -587,7 +589,7 @@ class TestRobotics542(unittest.TestCase):
             "n=r.NumBodies;")
         self.assertEqual(e["n"][0, 0], 1.0)
 
-    @unittest.expectedFailure
+    # غلام step1521: pin lifted, bare rigidBodyTree now constructs (NumBodies 0)
     def test_d6_bare_constructors(self):
         e = env("robot=rigidBodyTree;n=robot.NumBodies;")
         self.assertEqual(e["n"][0, 0], 0.0)

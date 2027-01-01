@@ -413,7 +413,6 @@ class TestCompat549(unittest.TestCase):
             example = text.split("مثال:", 1)[1].strip()
             env(example)
 
-    @unittest.expectedFailure
     def test_d2_bare_constructors(self):
         e = env("pg=poseGraph;n=pg.NumNodes;"
                 "slamObj=lidarSLAM;"

@@ -184,6 +184,12 @@ class TestCompat733(unittest.TestCase):
         np.testing.assert_allclose(get(e, "s3").ravel(), [0])
         np.testing.assert_allclose(get(e, "s4").ravel(), [12])
 
+    # step1525: RED on purpose -- real code bug, not a stale pin.
+    # resample on opc.hda.Data is documented Industrial
+    # Communication Toolbox behaviour; it currently errors
+    # "resample: x ..." (numeric-only) and also breaks
+    # test_fuzz_three_seeds. See
+    # notes/compat/step1525-redtests-fa.md. Do not weaken.
     def test_d5_quality_resample_double(self):
         e = env("opcreset; ua=opcua('localhost',53530);"
                 " connect(ua);"

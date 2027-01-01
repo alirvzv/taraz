@@ -14,16 +14,17 @@ documented MATLAB semantics (MathWorks reference pages for
 min/max/bounds/mink/maxk) computed independently in Python/NumPy.
 Octave is not available to this lane, so no Octave oracle.
 
-TestExtremaGreen pins correct behaviour.  TestExtremaDefects1041
-pins D1-D2 as expectedFailure; lane 2 may not patch mr.py:
-  D1 vecdim order changes tie-breaking: with vecdim [2 1] the
-     returned linear index is the first maximum in row-major
+TestExtremaGreen pins correct behaviour.  Step 1510 closed
+D1 and corrected D2 (see notes/compat/compat1510-fa.md):
+  D1 vecdim order changed tie-breaking: with vecdim [2 1] the
+     returned linear index was the first maximum in row-major
      traversal instead of the smallest linear index (MATLAB).
-     Value is correct; only I is wrong.  14/1,548 fuzz cases,
-     all of them vecdim=[2 1] ties ('all' and [1 2] are correct).
-  D2 mink/maxk with k larger than the slice length silently
-     returns the whole sorted slice instead of erroring.
-     2/2 such fuzz cases.
+     14/1,548 fuzz cases; fixed in core by canonicalising the
+     operating axes, now pinned green below.
+  D2 was an oracle error: MathWorks documents that mink/maxk
+     with k >= the slice length sort the input along that
+     dimension, so returning the whole sorted slice is
+     correct MATLAB behaviour, not a defect.
 """
 import math
 import unittest
@@ -122,26 +123,23 @@ class TestExtremaGreen(unittest.TestCase):
 
 
 class TestExtremaDefects1041(unittest.TestCase):
-    @unittest.expectedFailure
+    # Step 1510: D1 fixed in core, D2 oracle corrected.
     def test_d1_vecdim_order_tie_index(self):
-        # MATLAB: smallest linear index (2); Taraz with [2 1]: 3.
+        # MATLAB: smallest linear index (2).
         assert_arr(self, "[y,ii] = max([0 5; 5 0], [], [2 1])",
                    [[2]], "ii")
 
-    @unittest.expectedFailure
     def test_d1_vecdim_order_tie_index_min(self):
         assert_arr(self, "[y,ii] = min([5 0; 0 5], [], [2 1])",
                    [[2]], "ii")
 
-    @unittest.expectedFailure
-    def test_d2_mink_k_too_large(self):
-        with self.assertRaises(Exception):
-            mr.run_source("y = mink([3 1 2], 4)")
+    def test_d2_mink_k_past_extent_sorts(self):
+        # Documented: k >= extent sorts the slice.
+        assert_arr(self, "y = mink([3 1 2], 4)", [[1, 2, 3]])
 
-    @unittest.expectedFailure
-    def test_d2_maxk_k_too_large_dim(self):
-        with self.assertRaises(Exception):
-            mr.run_source("y = maxk([3 1; 2 4], 3, 1)")
+    def test_d2_maxk_k_past_extent_sorts_dim(self):
+        assert_arr(self, "y = maxk([3 1; 2 4], 3, 1)",
+                   [[3, 4], [2, 1]])
 
 
 if __name__ == "__main__":

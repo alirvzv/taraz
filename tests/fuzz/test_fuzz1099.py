@@ -138,8 +138,9 @@ class TestSparseDefects1099(unittest.TestCase):
         for expr in ["F./S", "S.^0", "2.^S", "S|F", "S.^-1", "S.^S"]:
             self.assertFalse(sparse_flag(base + f"y=issparse({expr});"), expr)
 
-    # D08: exist('onenormest') is 0; documented function.
-    @unittest.expectedFailure
+    # D08: exist('onenormest') was 0; added in step 1441
+    # (Octave/SciPy name kept for compatibility), pin paid
+    # in step 1513.
     def test_d08_onenormest_undefined(self):
         self.assertEqual(val("y=exist('onenormest');").ravel().tolist(), [5])
         self.assertEqual(

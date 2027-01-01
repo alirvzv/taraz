@@ -19,9 +19,10 @@ releases/r2022b/pdf_doc/supportpkg/raspberrypiio/
 rn.pdf); spidev page (ch.mathworks.com/help/matlab/
 supportpkg/spidev.html); package overview
 (mathworks.com/help/releases/R2023a/supportpkg/
-raspberrypiio/index.html).  Seven documented names
-stay in the labelled remainder, unbuilt: enableCAN,
-disableCAN, snapshot, readJoystick, displayImage,
+raspberrypiio/index.html).  Six documented names
+stay in the labelled remainder, unbuilt (snapshot was
+built later, step 866; Gholam step1526 stale-pin sweep):
+enableCAN, disableCAN, readJoystick, displayImage,
 writePixel, clearLEDMatrix.  The step-855 fuzz basket
 is preserved exactly, including argument counts, and
 only real measurable behaviour and honest fields were
@@ -53,7 +54,7 @@ honest zero NumNameValuePairs and compat store;
 documented address/credentials or raspi-object-plus-
 channel syntax not taken (pinned).  D8 half: eight
 plain documented names built and storing in the
-compat registry and computing on data, seven
+compat registry and computing on data, six
 documented names still absent; nothing launched,
 connected or run on hardware (pinned).  Labelled
 guesses are in the ext_compat858.py docstring.
@@ -70,7 +71,7 @@ NEW = ("showPins writeLED showLEDs system openShell "
 OVERRIDES = ("raspi i2cdev spidev serialdev "
              "cameraboard webcam sensehat "
              "raspilist").split()
-REMAINING = ("enableCAN disableCAN snapshot "
+REMAINING = ("enableCAN disableCAN "
              "readJoystick displayImage writePixel "
              "clearLEDMatrix").split()
 REJECTED = ("showPinss writeLEDs showLEDss systems "
@@ -209,9 +210,16 @@ class TestCompat858(unittest.TestCase):
             rtol=1e-12, atol=1e-12)
 
     def test_d8_plain_names_work(self):
-        self.assertEqual(len(REMAINING), 7)
+        self.assertEqual(len(REMAINING), 6)
         for n in REMAINING:
             self.assertNotIn(n, mr.BUILTINS)
+        # Gholam step1526: snapshot built later (step 866),
+        # so it left REMAINING; verify it really works
+        self.assertIn("snapshot", mr.BUILTINS)
+        eo = env("y=snapshot('drone866f',2);"
+                 " s=y.NumSnapshots;")
+        np.testing.assert_allclose(val(eo), [2],
+                                   rtol=1e-12, atol=1e-12)
         e = env(
             "a=showPins('board858a',858201);"
             " b=writeLED('board858b',0.25);"

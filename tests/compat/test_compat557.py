@@ -315,7 +315,6 @@ class TestCompat557(unittest.TestCase):
             example = text.split("مثال:", 1)[1].strip()
             env(example)
 
-    @unittest.expectedFailure
     def test_d2_bare_constructors(self):
         e = env("scene=uavScenario;t=scene.CurrentTime;")
         self.assertEqual(e["t"][0, 0], 0)

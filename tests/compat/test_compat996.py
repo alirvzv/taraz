@@ -13,8 +13,8 @@ Gauss-Jordan below; semilog/imshow assert axes state readback
 (XScale/YScale, axis limits) and the ASCII render surface.
 Negative pins: bad input is EvalError, never a crash; missing
 demo data beyond the bundled synthetic substitutes
-(cameraman.tif / coins.png / pout.tif, issue #8) errors
-honestly, nothing fabricated.
+(cameraman.tif / coins.png / pout.tif / rice.png, issue #8)
+errors honestly, nothing fabricated.
 """
 from fractions import Fraction
 
@@ -139,7 +139,11 @@ ok("ax = gca; imshow([0 1; 1 0], 'Parent', ax);")
 ok("imwrite(uint8([0 128; 255 64]), '/tmp/taraz996.png');"
    "h = imshow('/tmp/taraz996.png'); lim = axis();")
 ok("h = imshow('cameraman.tif');")  # synthetic substitute (issue #8)
-bad("imshow('rice.png');")          # not bundled: honest absence
+# غلام (گام ۱۵۲۷، سویپ پین): rice.png حالا جایگزین مصنوعی همراه تراز است
+# (ext/data، ۲۵۶×۲۵۶)؛ پین «نبود صادقانه» کهنه بود و به peppers.png رفت.
+res = ok("h = imshow('rice.png'); lim = axis();")
+assert np.array_equal(res.env["lim"], [[0.5, 256.5, 0.5, 256.5]])
+bad("imshow('peppers.png');")       # not bundled: honest absence
 bad("imshow([]);")
 bad("imshow([0 1], [1 0]);")        # low >= high
 bad("imshow([0 1], 'NoSuchKey', 1);")

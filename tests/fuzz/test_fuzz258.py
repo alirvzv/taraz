@@ -137,25 +137,25 @@ class TestCoreDefects258(unittest.TestCase):
             val("[B,L,N,A]=bwboundaries([1 1 0 1;1 0 0 0;"
                 "0 0 1 1]>0);x=size(B{3},1);"), [[2]])
 
-    @unittest.expectedFailure  # D3 bwlabel row-major order
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d3_bwlabel_order(self):
         np.testing.assert_allclose(
             val("x=bwlabel([0 0 1;1 0 0]);"), [[0, 0, 2], [1, 0, 0]])
 
-    @unittest.expectedFailure  # D4 imhist min-max bins
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d4_imhist_bins(self):
         x = val("[c,loc]=imhist(reshape(0.1:0.1:0.9,3,3));"
                 "x=[loc(1) loc(end)];")
         self.assertLess(x[0, 0], 0.01)
         self.assertGreater(x[0, 1], 0.99)
 
-    @unittest.expectedFailure  # D5 fspecial disk/motion
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d5_fspecial_disk_motion(self):
         h = val("x=fspecial('disk',2);")
         self.assertTrue(np.any((h > 0) & (h < h.max() * 0.999)))
         val("x=fspecial('motion',9,0);")
 
-    @unittest.expectedFailure  # D6 histeq range preserved
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d6_histeq_range(self):
         J = val("x=histeq(reshape(0.1:0.1:0.9,3,3));")
         self.assertGreater(J.max(), 0.95)
@@ -166,14 +166,14 @@ class TestCoreDefects258(unittest.TestCase):
             val("x=imadjust(reshape(0.1:0.1:0.9,3,3));"),
             np.linspace(0, 1, 9).reshape(3, 3), atol=1e-12)
 
-    @unittest.expectedFailure  # D8 documented forms missing
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d8_missing_forms(self):
         val("x=imbinarize(rand(8),'adaptive');")
         val("x=imgradient(ones(3),'intermediate');")
         val("x=imgaussfilt(ones(5));")
         val("x=imresize(ones(4),2,'bicubic');")
 
-    @unittest.expectedFailure  # D9 imdivide by zero
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d9_imdivide_zero(self):
         x = val("x=imdivide([1 -1 0],[0 0 0]);")
         self.assertTrue(np.isinf(x[0, 0]) and x[0, 0] > 0)
@@ -186,7 +186,7 @@ class TestCoreDefects258(unittest.TestCase):
             val("x=imfilter(reshape(0:24,5,5)',ones(3)/9,"
                 "'symmetric');x=x(1,1);"), [[4]])
 
-    @unittest.expectedFailure  # D11 imresize scale size
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d11_imresize_scale_size(self):
         np.testing.assert_allclose(
             val("x=size(imresize(ones(1,5),0.5,'nearest'));"),
@@ -195,7 +195,7 @@ class TestCoreDefects258(unittest.TestCase):
             val("x=size(imresize(ones(3),1.5,'nearest'));"),
             [[5, 5]])
 
-    @unittest.expectedFailure  # D12 imrotate crop parity
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d12_imrotate_crop(self):
         J = val("x=imrotate([0 1 2;3 4 5],90,'nearest','crop');")
         # centre crop of loose [2 5;1 4;0 3]: no duplicated
@@ -245,7 +245,7 @@ class TestCoreDefects258(unittest.TestCase):
                 "x=s(1).PixelIdxList;"), [[1], [2], [4], [5]])
         val("x=regionprops([1 1;0 1],'PixelList');")
 
-    @unittest.expectedFailure  # D15 wiener2 explicit size
+    # غلام step1517: پین کهنه برداشته شد؛ تست حالا می‌گذرد.
     def test_d15_wiener2_size(self):
         np.testing.assert_allclose(
             val("[J,n]=wiener2(reshape(0:24,5,5)',[3 3]);x=n;"),

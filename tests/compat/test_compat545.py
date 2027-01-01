@@ -361,7 +361,6 @@ class TestCompat545(unittest.TestCase):
         self.assertTrue(np.allclose(e["q"], [[0, 0]]))
         self.assertAlmostEqual(e["T"][0, 3], 1.0, places=12)
 
-    @unittest.expectedFailure
     def test_d6_bare_constructors(self):
         e = env("robot=rigidBodyTree;n=robot.NumBodies;")
         self.assertEqual(e["n"][0, 0], 0.0)

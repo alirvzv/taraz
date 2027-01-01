@@ -69,8 +69,8 @@ NEW = ("mdf channelList saveAttachment mdfDatastore "
 OVERRIDES = ("mdfInfo mdfChannelGroupInfo mdfChannelInfo "
        "mdfRead mdfSaveAttachment mdfSort "
        "mdfFinalize mdfVisualize").split()
-REMAINING = ("mdfAddChannelGroupMetadata "
-       "combine").split()
+# غلام step1517: combine در گام بعدی ساخته شد؛ از REMAINING رفت.
+REMAINING = ("mdfAddChannelGroupMetadata").split()
 REJECTED = ("mdfs channelLists saveAttachments "
        "mdfDatastores partitions numpartitionss "
        "mdfWrites mdfCreates mdff channelListt "
@@ -194,7 +194,7 @@ class TestCompat934(unittest.TestCase):
         self._pair([0, 7], 934108, 2)
 
     def test_d8_plain_names_work(self):
-        self.assertEqual(len(REMAINING), 2)
+        self.assertEqual(len(REMAINING), 1)
         for n in REMAINING:
             self.assertNotIn(n, mr.BUILTINS)
         targets = ["tgt934a", "tgt934bb", "tgt934ccc",

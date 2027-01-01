@@ -59,8 +59,9 @@ NAMES = ("sbiomodel sbioroot addcompartment addspecies "
          "sbioensemblestats sbioaccelerate sbioexport "
          "sbioimport sbioloadproject sbiosaveproject "
          "addcontent selectbyname").split()
+# Gholam step1522: dropped from REJECTED (later built for documented use): addParameter
 REJECTED = ("sbioModel sbioSimulate addSpecies "
-            "addReaction addCompartment addParameter "
+            "addReaction addCompartment "
             "sbioSelect sbioVariant sbioDose "
             "sbioConfigset sbioSteadystate "
             "sbioFit").split()
@@ -129,7 +130,7 @@ class TestFuzz738(unittest.TestCase):
             self.assertIn(n, mr.BUILTINS)
 
     def test_rejected_absent(self):
-        self.assertEqual(len(REJECTED), 12)
+        self.assertEqual(len(REJECTED), 11)
         for n in REJECTED:
             self.assertNotIn(n, mr.BUILTINS)
 

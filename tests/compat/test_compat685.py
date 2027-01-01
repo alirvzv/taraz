@@ -82,10 +82,9 @@ class TestCompat685(unittest.TestCase):
                 "s=strcmp(q.SymExpr,'x > 0');")
         np.testing.assert_allclose(get(e).ravel(), [1])
 
-    @unittest.expectedFailure
     def test_d1_pin_command_form_syms(self):
-        # Engine boundary: command form syms x does not
-        # reach the builtin.
+        # Paid at step 1507: command form syms x reaches the
+        # builtin (corpus48 Lec_4 opens with syms x z).
         e = env("syms x685cmd; s=strcmp(x685cmd.SymExpr,"
                 "'x685cmd');")
         np.testing.assert_allclose(get(e).ravel(), [1])

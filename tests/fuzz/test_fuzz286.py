@@ -149,8 +149,14 @@ class TestCoreDefects286(unittest.TestCase):
 
     # D14 closed step 373
     def test_d14_sprintf_unsigned_code_altform(self):
-        self.assertEqual(val("x=sprintf('%u',-1);"), "4294967295")
-        self.assertEqual(val("x=sprintf('%x',-1);"), "ffffffff")
+        # Gholam: step 1088's guarded decision (compat1088) --
+        # a negative value under %u/%x prints in %e form, not as
+        # a wrapped uint32; the old 4294967295/ffffffff pins are
+        # superseded.
+        self.assertEqual(val("x=sprintf('%u',-1);"),
+                         "-1.000000e+00")
+        self.assertEqual(val("x=sprintf('%x',-1);"),
+                         "-1.000000e+00")
         self.assertEqual(val("x=sprintf('%s',65);"), "A")
         self.assertEqual(val("x=sprintf('%d','a');"), "97")
         self.assertEqual(val("x=sprintf('%#o',8);"), "010")

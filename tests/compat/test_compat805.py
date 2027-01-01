@@ -62,15 +62,16 @@ SETTERS = ("setFunction setSignal setState "
 OVERRIDES = ("slbuild packNGo codebuild rtwrebuild "
              "rtw_precompile_libs addSignal getSignal "
              "getState").split()
+# Gholam step1522: dropped from REJECTED (later built for documented use): getDataDefaults, setDeploymentType, setInport, setOutport, setModelParameter, setDataDefault
 REJECTED = ("getFunctions setFunctions removeSignals "
             "setSignals setStates getDataStores "
             "setDataStores getInports getOutports "
-            "getModelParameters getDataDefaults "
+            "getModelParameters "
             "getFunctionDefaults setFunctionDefaults "
             "getDeploymentTypes GetFunction "
             "RemoveSignal getfunction removesignal "
-            "setDeploymentType setInport setOutport "
-            "setModelParameter setDataDefault").split()
+            ""
+            "").split()
 SPECS = ("StandaloneCoderTarget",
          "ModelReferenceSimTarget",
          "ModelReferenceCoderTarget", "CleanTopModel")
@@ -112,7 +113,7 @@ class TestCompat805(unittest.TestCase):
             self.assertIn(n, mr.BUILTINS)
 
     def test_rejected_absent(self):
-        self.assertEqual(len(REJECTED), 23)
+        self.assertEqual(len(REJECTED), 17)
         for n in REJECTED:
             self.assertNotIn(n, mr.BUILTINS)
 

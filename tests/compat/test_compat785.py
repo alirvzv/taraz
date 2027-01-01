@@ -112,7 +112,7 @@ class TestCompat785(unittest.TestCase):
             "r0=report();"
             " r1=report('demo785none.rpt');"
             " se=setedit('demo785none.rpt');"
-            " r2=report('ext_compat785.py');"
+            " r2=report('ext/compat/ext_compat785.py');"  # Gholam step1525: ext moved root->ext/compat/
             " s=[r0.Explorer r0.Generated r0.ExplorerOpen"
             " r1.SetupExists r1.SetupBytes r1.Generated"
             " se.SetupExists se.Opened se.ExplorerOpen"
@@ -185,7 +185,7 @@ class TestCompat785(unittest.TestCase):
     def test_d7_format_unknown_and_findfile(self):
         e = env(
             "h=report('demo785.rpt');"
-            " p=findFile('ext_compat785',"
+            " p=findFile('ext/compat/ext_compat785',"
             "'FileExtensions',{'py'});"
             " q=findFile('demo785none','FileMustExist',0);"
             " s=[h.FormatCode length(h.Format) h.SetupRead"

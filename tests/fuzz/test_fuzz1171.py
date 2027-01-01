@@ -98,7 +98,6 @@ class TestDistGreen1171(unittest.TestCase):
 
 
 class TestDistDefects1171(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d01_makedist_distributions(self):
         self.assertTrue(close(val("pd=makedist('Beta','a',2,'b',3); y=pd.ParameterValues;"),
                               [2.0, 3.0]))
@@ -108,24 +107,20 @@ class TestDistDefects1171(unittest.TestCase):
             val("pd=makedist('Normal','mu',0.5,'sigma',1.4); y=pdf(pd,[0 1]);"),
             stats.norm.pdf([0, 1], 0.5, 1.4)))
 
-    @unittest.expectedFailure
     def test_d03_object_summary_methods(self):
         self.assertTrue(close(val("pd=makedist('Normal','mu',0.5,'sigma',1.4); y=mean(pd);"),
                               [0.5]))
 
-    @unittest.expectedFailure
     def test_d04_fitdist_names(self):
         got = np.asarray(val("pd=fitdist([1.2 2.1 2.8 3.4 4 4.6 5.3 6.1]','Logistic');"
                              " y=pd.ParameterValues;"), dtype=float)
         self.assertTrue(got.size == 2 and np.all(np.isfinite(got)))
 
-    @unittest.expectedFailure
     def test_d05_fitdist_options(self):
         got = np.asarray(val("pd=fitdist([1 2 3]','Normal','Frequency',[2 1 1]');"
                              " y=pd.ParameterValues;"), dtype=float)
         self.assertTrue(close(got, [1.75, np.sqrt(0.6875)]))
 
-    @unittest.expectedFailure
     def test_d06_triangular_order(self):
         dist = stats.triang(0.2, loc=0, scale=2)
         self.assertTrue(close(val("y=pdf('Triangular',[0.2 1 1.8],0,0.4,2);"),
@@ -137,7 +132,6 @@ class TestDistDefects1171(unittest.TestCase):
         want = (sig / mu) * (xs / mu) ** (sig - 1) / (1 + (xs / mu) ** sig) ** 2
         self.assertTrue(close(val("y=pdf('Loglogistic',[0.5 1.2 3],1.2,2);"), want))
 
-    @unittest.expectedFailure
     def test_d08_stable(self):
         got = np.asarray(val("y=cdf('Stable',[-1 0 1],1.5,0,1,0);"), dtype=float)
         self.assertTrue(got.size == 3 and np.all((got >= 0) & (got <= 1)))
@@ -151,13 +145,11 @@ class TestDistDefects1171(unittest.TestCase):
     def test_d10_mvncdf_two_arg(self):
         self.assertTrue(close(val("y=mvncdf([0 0],eye(2));"), [0.25], tol=1e-7))
 
-    @unittest.expectedFailure
     def test_d11_gmdistribution_methods(self):
         got = np.asarray(val("gm=fitgmdist([0.1;0.2;0.3;5;5.1;5.2],2); y=pdf(gm,[0 5]');"),
                          dtype=float)
         self.assertTrue(got.size == 2 and np.all(got > 0))
 
-    @unittest.expectedFailure
     def test_d12_plot_names(self):
         self.assertTrue(close(val("y=exist('histfit');"), [5.0]))
 

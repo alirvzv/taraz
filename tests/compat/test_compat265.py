@@ -93,13 +93,15 @@ class TestComplexFind265(unittest.TestCase):
 
     def test_values_keep_imaginary_part(self):
         env = run("a=[0+1i 2]; [r,c,v]=find(a);")
+        # Gholam: جهت خروجی find از جهت ورودی می‌آید (گام ۱۰۳۵، اوراکل
+        # Octave)؛ این تست قدیمی ستونی پین کرده بود و کهنه بود.
         np.testing.assert_array_equal(
-            np.asarray(env["r"], dtype=float), [[1.0], [1.0]])
+            np.asarray(env["r"], dtype=float), [[1.0, 1.0]])
         np.testing.assert_array_equal(
-            np.asarray(env["c"], dtype=float), [[1.0], [2.0]])
+            np.asarray(env["c"], dtype=float), [[1.0, 2.0]])
         np.testing.assert_array_equal(
             np.asarray(env["v"], dtype=complex),
-            [[1j], [2 + 0j]])
+            [[1j, 2 + 0j]])
 
     def test_complex_zero_excluded(self):
         env = run("a=[0+0i 0 3-4i]; i=find(a);")

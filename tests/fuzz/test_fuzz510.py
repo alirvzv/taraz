@@ -23,7 +23,8 @@ import mr
 
 NAMES = ("linsmf linzmf removeInput removeOutput removeMF "
          "rmmf rmvar convertToSugeno fismf fisvar").split()
-REJECTED = ("trimf2 gauss3mf defuzzify removeRule "
+# Gholam step1522: dropped from REJECTED (later built for documented use): removeRule
+REJECTED = ("trimf2 gauss3mf defuzzify "
             "mamfisOptions sugfisOptions evalfuzzy fismf2 "
             "removeVar sigmfx").split()
 FIS = ("f=mamfis();f=addvar(f,'input','s',[0 10]);"

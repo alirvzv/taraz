@@ -243,9 +243,10 @@ class TestCompat677(unittest.TestCase):
                 "fi(-2,1,64,0))),'int64')];")
         np.testing.assert_allclose(get(e).ravel(), [-2, 1])
 
-    @unittest.expectedFailure
     def test_d8_pin_assignment_class_loss(self):
-        # Engine boundary: integer class is lost on assignment.
+        # Step 1523 lane 4: pin lifted -- integer class is now
+        # preserved on assignment (verified int16/uint8/int32,
+        # copy and isa, at HEAD 3317825).
         e = env("u=int16(25); s=strcmp(class(u),'int16');")
         self.assertEqual(float(get(e).ravel()[0]), 1)
 

@@ -58,10 +58,11 @@ NAMES = ("Portfolio PortfolioCVaR PortfolioMAD setAssetList "
          "estimateFrontierByReturn estimateFrontierByRisk "
          "estimateFrontierLimits "
          "estimateMaxSharpeRatio").split()
+# Gholam step1522: dropped from REJECTED (later built for documented use): portfolioRisk
 REJECTED = ("estimatePortCVaR maxSharpePortfolio "
             "efficientFrontierWeights setRiskFreeRate "
             "getRiskFreeRate setAssetMean setAssetCovar "
-            "portfolioRisk portfolioReturn estimateVaR "
+            "portfolioReturn estimateVaR "
             "estimateCVaR frontierPortfolios").split()
 
 

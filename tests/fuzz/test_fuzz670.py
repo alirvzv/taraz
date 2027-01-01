@@ -50,7 +50,8 @@ NAMES = ("simulink start_simulink isSimulinkStarted "
          "delete_param hilite_system bdIsLoaded bdIsDirty "
          "bdIsLibrary bdIsSubsystem addterms "
          "replace_block").split()
-REJECTED = ("bdRoot GCS GCB findSystem loadSystem openSystem "
+# Gholam step1522: dropped from REJECTED (later built for documented use): loadSystem
+REJECTED = ("bdRoot GCS GCB findSystem openSystem "
             "saveSystem deleteBlock deleteLine addParam "
             "bdIsloaded hiliteSystem").split()
 
@@ -94,7 +95,7 @@ class TestFuzz670(unittest.TestCase):
             self.assertIn(n, mr.BUILTINS)
 
     def test_rejected_absent(self):
-        self.assertEqual(len(REJECTED), 12)
+        self.assertEqual(len(REJECTED), 11)
         for n in REJECTED:
             self.assertNotIn(n, mr.BUILTINS)
 

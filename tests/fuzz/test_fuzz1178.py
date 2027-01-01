@@ -42,7 +42,8 @@ TestHypDefects1178 pins the defect classes as expectedFailure:
   D10 jbtest stats scalar, no jbstat/critval (6).
   D12 anova1 stats has no source field (6).
   D13 anovan rejects cell-array group and all name-value options
-      (model/display/varnames) (30).
+      (model/display/varnames) (30). (Closed step 1514; the pin
+      below is a plain test now.)
   D14 kruskalwallis(x,[],'off') placeholder form rejected (6).
   D15 multcompare: 'hsd' CType rejected (6), 'Display' option rejected (6),
       stats from kruskalwallis (15) and friedman (15) rejected.
@@ -142,13 +143,13 @@ class TestHypDefects1178(unittest.TestCase):
         self.assertTrue(close(val("[p,tbl,st]=anova1([1 2 3;4 5 6;7 8 9],[],'off');"
                                   " y=strcmp(st.source,'anova1');"), [1.0]))
 
-    @unittest.expectedFailure
-    def test_d13_anovan_options(self):
+    def test_d13_anovan_options(self):  # closed step 1514
+        # Gholam: cell group + options work now; p is a column.
         self.assertTrue(close(val("y=[1 2 3 4 5 6 7 8]; g1=[1 1 1 1 2 2 2 2];"
                                   " g2=[1 1 2 2 1 1 2 2];"
                                   " [p,tbl,st]=anovan(y,{g1 g2},'model','interaction',"
                                   "'display','off','varnames',{'A','B'}); y=p;"),
-                              [0.00132, 0.01613, 1.0], tol=1e-4))
+                              [[0.00132], [0.01613], [1.0]], tol=1e-4))
 
     def test_d14_kruskal_placeholder(self):  # closed step 1312
         self.assertTrue(close(val("[p,tbl,st]=kruskalwallis([1 2 3;4 5 6;7 8 9],[],'off'); y=p;"),

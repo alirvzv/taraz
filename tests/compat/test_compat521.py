@@ -415,7 +415,6 @@ class TestCompat521(unittest.TestCase):
         with self.assertRaises(Exception):
             env("a=amplifier();a.NF=-3;")
 
-    @unittest.expectedFailure
     def test_d6_bare_constructor_pin(self):
         # bare-name list lives in mr.py, untouched this lane
         e = env("f=rffilter;o=f.FilterOrder;")

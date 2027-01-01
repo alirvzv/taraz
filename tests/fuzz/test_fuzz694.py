@@ -44,8 +44,9 @@ NAMES = ("imaqhwinfo imaqfind videoinput getsnapshot "
          "imaqregister imageAcquisitionExplorer imaqhelp "
          "imaqcallback chunkDataInfo commands "
          "imaqsupport").split()
+# Gholam step1522: dropped from REJECTED (later built for documented use): closePreview
 REJECTED = ("videoinputinfo imaqtool IMAQHWINFO imaqHwinfo "
-            "videoInput getSnapshot stopPreview closePreview "
+            "videoInput getSnapshot stopPreview "
             "triggerConfig triggerInfo imaqReset imaqMem "
             "getData peekData flushData isLogging isRunning "
             "getSelectedSource imaqMontage "
@@ -86,7 +87,7 @@ class TestFuzz694(unittest.TestCase):
             self.assertIn(n, mr.BUILTINS)
 
     def test_rejected_absent(self):
-        self.assertEqual(len(REJECTED), 20)
+        self.assertEqual(len(REJECTED), 19)
         for n in REJECTED:
             self.assertNotIn(n, mr.BUILTINS)
 

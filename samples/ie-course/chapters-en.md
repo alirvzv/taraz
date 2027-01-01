@@ -206,7 +206,9 @@ is a maximum at (1, 0).
 ```taraz
 D = fullfact([2 2]);
 assert(all(size(D) == [4 2]));
-[p, tbl] = anovan([10 12 14 16 11 13 15 17], [ff2n(2); ff2n(2)]);
+% Gholam (step 1514): MATLAB's anovan default model is
+% 'linear' (2 p-values here); 'full' adds the interaction.
+[p, tbl] = anovan([10 12 14 16 11 13 15 17], [ff2n(2); ff2n(2)], 'model', 'full');
 assert(length(p) == 3);
 X = ccdesign(2);
 mdl = rsmfit(X, 10 + 2*X(:,1) - X(:,1).^2 - 2*X(:,2).^2);

@@ -64,9 +64,9 @@ REJECTED = ("Arduino Servo Ultrasonic RotaryEncoder "
             "ShiftRegister readvoltage writedigitalpin "
             "configurepin playtone scanI2Cbus DCMotor "
             "Stepper").split()
-UNBUILT = ("gpsdev mpu9250 mpu6050 readColor "
+UNBUILT = ("gpsdev mpu9250 mpu6050 "
            "readGesture readCalibrationStatus "
-           "writeBytes writeRead").split()
+           "writeBytes").split()
 
 
 def env(src):

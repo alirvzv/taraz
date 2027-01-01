@@ -18,7 +18,7 @@ expression position.
 """
 import numpy as np
 
-from mr import EvalError, LexError, run_source
+from mr import EvalError, LexError, ParseError, run_source
 
 PASS = 0
 
@@ -30,7 +30,9 @@ def ok(src):
     return env
 
 
-def bad(src, exc=(EvalError, LexError)):
+# غلام (گام ۱۵۲۷، سویپ پین): «a b» حالا ParseError می‌دهد نه EvalError؛
+# پین کهنه بود، خودِ خطا هنوز صادقانه سر جایش است.
+def bad(src, exc=(EvalError, LexError, ParseError)):
     global PASS
     try:
         run_source(src)
