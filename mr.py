@@ -434,14 +434,22 @@ class Parser:
         # x>2 stay whole; ';' ',' and newline end the command.
         # Only the listed words take this path, so `a b` stays an
         # error and `hold = 3` stays an assignment.
+        # Gholam (step 1473): makedist joins both lists so the
+        # documented command form `makedist -reset` (and
+        # `makedist Normal`) parses as makedist('-reset') /
+        # makedist('Normal'); this was the named remainder of
+        # step 1472.  Assignment RHS (`y = makedist -reset`)
+        # never reaches here, so it stays subtraction.
         if v in ("help", "profile", "hold", "grid", "warning",
                  "which", "save", "load", "diary", "echo", "format",
                  "dbstop", "dbclear", "dbtype", "clear",
                  "clearvars", "close", "syms", "axis", "box",
-                 "cla", "clf", "disp") \
+                 "cla", "clf", "disp", "makedist", "xlim",
+                 "ylim") \
                 and self.peek(1)[0] in ("name", "str", "num") \
                 or v in ("save", "load", "diary", "echo", "format",
-                         "dbstop", "dbclear", "clearvars") \
+                         "dbstop", "dbclear", "clearvars",
+                         "makedist") \
                 and self.peek(1)[1] in ("-", "/", ".", "~"):
             self.next()
             args = []
@@ -474,12 +482,18 @@ class Parser:
         # field-chain assignment: s.x = v, s(2).x = v, s.x(2) = v,
         # C{1}.x = v, s.(name) = v. Only a chain holding a field step
         # is taken here; plain A(i) = v / C{i} = v keep their paths.
+        # Gholam (step 1525): a chain of two or more steps with no
+        # field step (C{1}(2) = v, C{1}{2} = v) is the same lassign;
+        # _assign_path already walks it, only this gate was narrow,
+        # so those forms fell through to a ParseError at '='.
         if k == "name" and self.peek(1)[1] in (".", "(", "{"):
             save = self.i
             try:
                 name = self.next()[1]
                 steps = self.parse_lvalue_steps()
-                if any(st[0] in ("field", "fielddyn") for st in steps):
+                if len(steps) >= 2 or any(
+                        st[0] in ("field", "fielddyn")
+                        for st in steps):
                     self.expect_op("=")
                     return ("lassign", name, steps, self.parse_expr(), line)
                 self.i = save
@@ -614,7 +628,13 @@ class Parser:
             argspec[block[0]].extend(block[1])
             self.skip_sep()
         body = self.parse_program(stop=("end",))
-        self.expect_end()
+        # Gholam (step 1499): MATLAB/Octave make the function `end`
+        # optional at end of file (corpus48 barycentric interpolation
+        # is a single function with no closing end and died here);
+        # an unclosed for/if still errors because its body parse
+        # reaches EOF first and expect_end fires there.
+        if self.peek()[0] != "eof":
+            self.expect_end()
         return ("function", name, params, outputs, body, line,
                 argspec)
 
@@ -5324,111 +5344,851 @@ def ie_ff2n(k):
     return 2 * ie_fullfact(np.full(int(vec[0]), 2.0)) - 3
 
 
-def ie_anovan(y, group):
-    """N-way ANOVA of a balanced full-factorial design.
+# غلام (گام ۱۵۱۴): موتور عمومی anovan این‌جاست؛ وصله روی
+# SS متوازن قدیمی نیست. هر جمله یک بلوک ستون در ماتریس طرح
+# دارد (کدگذاری اثر sum-to-zero برای عامل طبقه‌ای، مقدار
+# مرکز‌شده برای پیوسته، بلوک درون‌والدی برای nested) و SS
+# هر جمله از اختلاف RSS دو مدل رگرسیونی می‌آید؛ نوع SS فقط
+# مدل پایه را عوض می‌کند. اثر تصادفی مخرج F را از EMS
+# می‌گیرد، نه همیشه از MSE.
+def _anovan_level_text(v):
+    # غلام (گام ۱۵۱۴): برچسب سطح در coeffnames؛ عدد صحیح
+    # بی‌اعشار، متن همان‌طور که آمده است.
+    if isinstance(v, str):
+        return v
+    if float(v) == int(float(v)):
+        return str(int(float(v)))
+    return "%g" % float(v)
 
-    y is the response vector and group an n-by-k matrix whose
-    column j gives the level of factor j for each run. The
-    design must be a complete factorial with equal replication
-    (every level combination the same number of times); main
-    effects and all interactions are then orthogonal and their
-    sums of squares come from inclusion-exclusion of marginal
-    means. With one replication the highest interaction is
-    pooled as Error (the usual unreplicated-factorial
-    convention) and is not tested. Returns (p, rows, mse,
-    df_error): p a row of p-values for the tested terms in
-    order (mains, then two-way, ...), rows the (source, SS,
-    df) list for _anova_tbl ending Error, Total.
-    """
-    from itertools import combinations
-    yv = _ie_vector("anovan", "پاسخ y", y)
-    if isinstance(group, str):
-        raise ValueError("anovan: group ماتریس عددی سطح‌هاست")
-    try:
-        g = np.asarray(group, dtype=float)
-    except (TypeError, ValueError):
-        raise ValueError(
-            "anovan: group ماتریس عددی سطح‌هاست") from None
-    if g.ndim == 1:
-        g = g.reshape(-1, 1)
-    if g.ndim != 2 or g.shape[0] != len(yv) or g.shape[1] == 0 \
-            or not np.all(np.isfinite(g)):
-        raise ValueError(
-            "anovan: group ماتریس n×k سطح هر عامل برای هر اجراست")
-    n, k = g.shape
-    levels = [np.unique(g[:, j]) for j in range(k)]
-    if any(len(lv) < 2 for lv in levels):
-        raise ValueError("anovan: هر عامل دست‌کم دو سطح می‌خواهد")
-    # encode levels 0.. and check balance of the full crossing
-    code = np.column_stack(
-        [np.searchsorted(levels[j], g[:, j]) for j in range(k)])
-    counts = {}
-    for row in code:
-        key = tuple(row)
-        counts[key] = counts.get(key, 0) + 1
-    cells = int(np.prod([len(lv) for lv in levels]))
-    if len(counts) != cells or len(set(counts.values())) != 1:
-        raise ValueError(
-            "anovan: طرح باید فاکتوریل کامل متوازن باشد "
-            "(هر ترکیب سطح به یک شمار تکرار)")
-    reps = n // cells
-    if reps == 1 and k == 1:
-        raise ValueError(
-            "anovan: درجهٔ آزادی خطا صفر است؛ تکرار بیشتری بده")
-    if np.all(np.isfinite(yv)):
-        yv = yv - yv[0]  # SS are shift-invariant (NIST SmLs07)
-    grand = float(yv.mean())
-    ss_total = float(np.sum((yv - grand) ** 2))
 
-    def marginal_mean(subset, combo):
-        mask = np.ones(n, dtype=bool)
-        for j, level in zip(subset, combo):
-            mask &= code[:, j] == level
-        return float(yv[mask].mean())
+def _anovan_factor_labels(v, n):
+    """(labels, level_order) for one grouping variable.
 
-    terms = []
-    for size in range(1, k + 1):
-        for subset in combinations(range(k), size):
-            # effect of the subset by inclusion-exclusion over
-            # its sub-subsets' marginal means
-            combos = np.indices(
-                [len(levels[j]) for j in subset]).reshape(
-                    size, -1).T
-            ss = 0.0
-            for combo in combos:
-                effect = 0.0
-                for sub_size in range(size + 1):
-                    for keep in combinations(range(size), sub_size):
-                        sub = tuple(subset[i] for i in keep)
-                        sub_combo = tuple(combo[i] for i in keep)
-                        sign = (-1) ** (size - sub_size)
-                        effect += sign * (
-                            grand if not sub else
-                            marginal_mean(sub, sub_combo))
-                ss += effect ** 2
-            ss *= n / len(combos)
-            df = int(np.prod([len(levels[j]) - 1 for j in subset]))
-            name = "*".join(f"X{j + 1}" for j in subset)
-            terms.append((name, float(ss), df))
-    if reps > 1:
-        ss_error = ss_total - sum(ss for _, ss, _ in terms)
-        df_error = n - cells
-        tested = terms
+    labels holds one entry per observation (float, str, or
+    None for missing); level_order is the categorical
+    category order, else None (levels sort later)."""
+    # غلام (گام ۱۵۱۴): هر عامل می‌تواند بردار عددی، رشته‌ای،
+    # سلولی (cellstr)، ماتریس نویسه‌ای یا categorical باشد؛
+    # همه به فهرست برچسب هم‌اندازهٔ y بدل می‌شوند.
+    if isinstance(v, CategoricalArray):
+        if min(v.shape) != 1:
+            raise EvalError(
+                "anovan: هر عامل گروهی بردار هم‌اندازهٔ y است")
+        labels = list(v.flat_column_major())
+        if len(labels) != n:
+            raise EvalError(
+                "anovan: هر عامل گروهی هم‌اندازهٔ y است")
+        return labels, list(v.cats)
+    if isinstance(v, StringArray):
+        if min(v.shape) != 1:
+            raise EvalError(
+                "anovan: هر عامل گروهی بردار هم‌اندازهٔ y است")
+        labels = list(v.flat_column_major())
+        if len(labels) != n:
+            raise EvalError(
+                "anovan: هر عامل گروهی هم‌اندازهٔ y است")
+        return labels, None
+    if isinstance(v, CellArray):
+        if min(v.shape) != 1:
+            raise EvalError(
+                "anovan: هر عامل گروهی بردار هم‌اندازهٔ y است")
+        labels = []
+        for item in v.flat_column_major():
+            text = _text_of(item)
+            if text is not None:
+                labels.append(text)
+            elif isinstance(item, np.ndarray) and item.size == 1:
+                x = float(item.ravel()[0])
+                labels.append(None if np.isnan(x) else x)
+            elif isinstance(item, np.ndarray) and item.size == 0:
+                labels.append(None)
+            else:
+                raise EvalError(
+                    "anovan: عامل سلولی cellstr یا عدد اسکالر "
+                    "در هر خانه می‌خواهد")
+        if len(labels) != n:
+            raise EvalError(
+                "anovan: هر عامل گروهی هم‌اندازهٔ y است")
+        return labels, None
+    if isinstance(v, CharArray):
+        labels = [row.rstrip() for row in v.rows]
+        if len(labels) != n:
+            raise EvalError(
+                "anovan: ماتریس نویسه‌ای عامل باید به شمار "
+                "مشاهده‌ها سطر داشته باشد")
+        return labels, None
+    if isinstance(v, str):
+        if n != 1:
+            raise EvalError(
+                "anovan: عامل رشته‌ای بردار هم‌اندازهٔ y است")
+        return [v], None
+    mat = _numeric_arg("anovan", v)
+    if np.iscomplexobj(mat):
+        raise EvalError("anovan: عامل گروهی حقیقی است")
+    if mat.size != n or (mat.ndim == 2 and min(mat.shape) != 1) \
+            or mat.ndim > 2:
+        raise EvalError(
+            "anovan: هر عامل گروهی بردار هم‌اندازهٔ y است")
+    labels = []
+    for x in mat.ravel():
+        x = float(x)
+        if np.isinf(x):
+            raise EvalError("anovan: سطح عامل متناهی است")
+        labels.append(None if np.isnan(x) else x)
+    return labels, None
+
+
+def _anovan_group_factors(group, n):
+    """Grouping input -> list of (labels, level_order)."""
+    # غلام (گام ۱۵۱۴): سه صورت ورودی: سلول {g1,g2,...}،
+    # ماتریس عددی n×k موجود، و یک عامل تنها (بردار/رشته‌ای/
+    # cellstr). cellstr هم‌اندازهٔ y یک عامل است، نه چند عامل.
+    if isinstance(group, CellArray):
+        flat = group.flat_column_major()
+        if n > 1 and len(flat) == n and all(
+                _text_of(item) is not None for item in flat):
+            return [_anovan_factor_labels(group, n)]
+        if min(group.shape) != 1:
+            raise EvalError(
+                "anovan: group سلولی بردار {g1,g2,...} است")
+        return [_anovan_factor_labels(item, n) for item in flat]
+    if isinstance(group, np.ndarray):
+        if group.size == 0:
+            return []
+        mat = _numeric_arg("anovan", group)
+        if np.iscomplexobj(mat):
+            raise EvalError("anovan: group حقیقی است")
+        if mat.ndim == 2 and mat.shape[0] == n \
+                and mat.shape[1] > 1:
+            return [_anovan_factor_labels(mat[:, j], n)
+                    for j in range(mat.shape[1])]
+    return [_anovan_factor_labels(group, n)]
+
+
+def _anovan_index_set(opts, key, k):
+    # غلام (گام ۱۵۱۴): continuous/random بردار شاخص ۱مبنا
+    # یا ماسک منطقی هم‌اندازهٔ شمار عامل‌هاست؛ [] یعنی هیچ‌کدام.
+    if key not in opts:
+        return set()
+    v = opts[key]
+    if isinstance(v, np.ndarray) and v.dtype == bool \
+            and v.size == k:
+        return {j for j in range(k) if v.ravel()[j]}
+    mat = _numeric_arg("anovan", v)
+    if mat.size == 0:
+        return set()
+    if np.iscomplexobj(mat) or (mat.ndim == 2
+                                and min(mat.shape) != 1):
+        raise EvalError(
+            f"anovan: {key} بردار شاخص عامل‌هاست")
+    out = set()
+    for x in mat.ravel():
+        if not np.isfinite(x) or x != int(x) \
+                or not 1 <= int(x) <= k:
+            raise EvalError(
+                f"anovan: شاخص {key} میان 1 و {k} است")
+        if int(x) - 1 in out:
+            raise EvalError(
+                f"anovan: شاخص {key} تکراری است")
+        out.add(int(x) - 1)
+    return out
+
+
+def _anovan_varnames(opts, k):
+    # غلام (گام ۱۵۱۴): varnames سلولی/رشته‌ای/ماتریس نویسه‌ای
+    # است و پیش‌فرض X1..Xk؛ نام‌ها در tbl و coeffnames می‌نشینند.
+    if "varnames" not in opts:
+        return [f"X{j + 1}" for j in range(k)]
+    v = opts["varnames"]
+    if isinstance(v, CharArray):
+        names = [row.rstrip() for row in v.rows]
+    elif isinstance(v, (CellArray, StringArray)):
+        names = []
+        for item in v.flat_column_major():
+            text = _text_of(item)
+            if text is None:
+                raise EvalError(
+                    "anovan: varnames نام رشته‌ای می‌خواهد")
+            names.append(text)
+    elif isinstance(v, str):
+        names = [v]
     else:
-        # pool the highest interaction as error
-        ss_error = terms[-1][1]
-        df_error = terms[-1][2]
-        tested = terms[:-1]
-    ss_error = max(ss_error, 0.0)
-    rows = tested + [("Error", float(ss_error), int(df_error)),
-                     ("Total", ss_total, n - 1)]
-    mse = ss_error / df_error if df_error else float("nan")
-    ps = []
-    for name, ss, df in tested:
-        fstat = (ss / df) / mse if mse > 0 else np.inf
-        ps.append(float(1 - _f_cdf(np.array([[fstat]]), df,
-                                   df_error)[0, 0]))
-    return np.array([ps]), rows, float(mse), int(df_error)
+        raise EvalError(
+            "anovan: varnames سلول رشته‌ای یا ماتریس "
+            "نویسه‌ای است")
+    if len(names) != k or any(not name for name in names):
+        raise EvalError(
+            f"anovan: varnames باید {k} نام ناتهی داشته باشد")
+    return names
+
+
+def _anovan_terms(opts, k, ancestors):
+    """Model option -> list of term tuples (variable indices)."""
+    # غلام (گام ۱۵۱۴): مدل پیش‌فرض linear است؛ interaction
+    # تا دوطرفه، full همه، عدد صحیح تا همان مرتبه و ماتریس
+    # terms سطر‌به‌سطر. در مدل ساخته‌شده جمله‌ای که عامل و
+    # نیای nested آن را با هم دارد ساخته نمی‌شود، چون فضای
+    # آن همان جملهٔ بدون نیاست؛ ماتریس terms کاربر دست‌نخورده
+    # می‌ماند و تکین بودنش با Singular? گزارش می‌شود.
+    from itertools import combinations
+    model = opts.get("model", "linear")
+    # غلام (گام ۱۵۱۴): مرتبهٔ مدل از واژه یا عدد صحیح می‌آید؛
+    # ماتریس terms مسیر جدا دارد و پایین خوانده می‌شود.
+    order = None
+    if isinstance(model, str):
+        order = {"linear": 1, "interaction": 2,
+                 "full": k}.get(model.strip().lower())
+        if order is None:
+            raise EvalError(
+                "anovan: model یکی از 'linear' و "
+                "'interaction' و 'full' یا عدد صحیح یا "
+                "ماتریس terms است")
+    else:
+        mat = _numeric_arg("anovan", model)
+        if np.iscomplexobj(mat):
+            raise EvalError("anovan: model حقیقی است")
+        if mat.size == 1:
+            order = float(mat.ravel()[0])
+            if order != int(order) \
+                    or not 1 <= int(order) <= k:
+                raise EvalError(
+                    f"anovan: model عددی صحیح میان 1 و {k} است")
+            order = int(order)
+    if order is not None:
+        terms = []
+        for size in range(1, min(order, k) + 1):
+            for term in combinations(range(k), size):
+                if any(u in ancestors[v]
+                       for v in term for u in term):
+                    continue
+                terms.append(term)
+        return terms
+    if mat.size == 0:
+        return []
+    if mat.ndim == 1:
+        mat = mat.reshape(1, -1)
+    if mat.ndim != 2 or mat.shape[1] != k:
+        raise EvalError(
+            f"anovan: ماتریس terms باید {k} ستون داشته باشد")
+    if not np.all(np.isin(mat, [0.0, 1.0])):
+        raise EvalError(
+            "anovan: درایه‌های ماتریس terms فقط 0 یا 1 است")
+    terms = []
+    for row in mat:
+        term = tuple(j for j in range(k) if row[j] == 1)
+        if not term:
+            raise EvalError(
+                "anovan: سطر صفر در ماتریس terms جمله نیست؛ "
+                "عرض از مبدأ همیشه در مدل است")
+        if term in terms:
+            raise EvalError(
+                "anovan: جملهٔ تکراری در ماتریس terms است")
+        terms.append(term)
+    return terms
+
+
+def ie_anovan(y, group, opts=None):
+    """N-way ANOVA by general regression (MATLAB anovan).
+
+    y is the response vector; group is {g1,g2,...} with each
+    gi a numeric/string/cell vector, an n-by-k numeric level
+    matrix, or one factor. opts holds the name-value options
+    model/varnames/display/continuous/nested/random/alpha/
+    sstype. Returns (p, tbl, stats, terms): p a column of
+    p-values per term, tbl the ANOVA cell table with a
+    Singular? column (plus random-effect columns when a
+    factor is random), stats the follow-up structure, and
+    terms the 0/1 term matrix. The default model is linear
+    (main effects) and the default sstype is 3."""
+    opts = dict(opts or {})
+    # غلام (گام ۱۵۱۴): پاسخ بردار حقیقی است؛ NaN در y یا هر
+    # عامل آن مشاهده را حذف می‌کند و Inf خطاست.
+    ymat = _numeric_arg("anovan", y)
+    if np.iscomplexobj(ymat) or ymat.size == 0 \
+            or (ymat.ndim == 2 and min(ymat.shape) != 1) \
+            or ymat.ndim > 2:
+        raise EvalError("anovan: y بردار پاسخ حقیقی است")
+    yv = ymat.astype(float).ravel()
+    if np.any(np.isinf(yv)):
+        raise EvalError("anovan: y متناهی یا NaN است")
+    n0 = len(yv)
+    factors = _anovan_group_factors(group, n0)
+    k = len(factors)
+    varnames = _anovan_varnames(opts, k)
+    continuous = _anovan_index_set(opts, "continuous", k)
+    random_vars = _anovan_index_set(opts, "random", k)
+    display = opts.get("display", "on")
+    if not isinstance(display, str) \
+            or display.strip().lower() not in ("on", "off"):
+        raise EvalError(
+            "anovan: display یکی از 'on' و 'off' است")
+    alpha = scalar(opts["alpha"]) if "alpha" in opts else 0.05
+    if isinstance(alpha, complex) or not 0 < alpha < 1:
+        raise EvalError("anovan: alpha میان 0 و 1 است")
+    sstype = opts.get("sstype", 3)
+    if isinstance(sstype, str):
+        if sstype.strip().lower() != "h":
+            raise EvalError(
+                "anovan: sstype یکی از 1 و 2 و 3 و 'h' است")
+        sstype = "h"
+    else:
+        sstype = scalar(sstype)
+        if sstype not in (1, 2, 3):
+            raise EvalError(
+                "anovan: sstype یکی از 1 و 2 و 3 و 'h' است")
+        sstype = int(sstype)
+    # غلام (گام ۱۵۱۴): nested ماتریس k×k صفر/یک است؛
+    # nested(i,j)=1 یعنی i درون j. عامل پیوسته نه nested
+    # می‌شود نه والد nested، و چرخه در نیاها خطاست.
+    nested = np.zeros((k, k))
+    if "nested" in opts:
+        nmat = _numeric_arg("anovan", opts["nested"])
+        if nmat.size:
+            if nmat.shape != (k, k) \
+                    or not np.all(np.isin(nmat, [0.0, 1.0])):
+                raise EvalError(
+                    f"anovan: nested ماتریس {k}x{k} صفر و "
+                    "یک است")
+            nested = nmat.astype(float)
+        if np.any(np.diag(nested)):
+            raise EvalError(
+                "anovan: عامل درون خودش nested نیست")
+        for i in range(k):
+            for j in range(k):
+                if nested[i, j] and (i in continuous
+                                     or j in continuous):
+                    raise EvalError(
+                        "anovan: عامل پیوسته در nested "
+                        "نمی‌نشیند")
+    parents = [[j for j in range(k) if nested[i, j]]
+               for i in range(k)]
+    ancestors = []
+    for i in range(k):
+        seen, stack = [], list(parents[i])
+        while stack:
+            anc = stack.pop(0)
+            if anc == i:
+                raise EvalError(
+                    "anovan: nested چرخه دارد")
+            if anc not in seen:
+                seen.append(anc)
+                stack.extend(parents[anc])
+        ancestors.append(seen)
+    terms = _anovan_terms(opts, k, ancestors)
+    # غلام (گام ۱۵۱۴): مشاهدهٔ گمشده در هر عامل حذف می‌شود؛
+    # سطح‌های طبقه‌ای مرتب‌اند (categorical با ترتیب خودش)
+    # و پیوسته مقدار خامش را نگه می‌دارد.
+    keep = ~np.isnan(yv)
+    for labels, _order in factors:
+        keep &= np.array([lab is not None for lab in labels])
+    if int(keep.sum()) < 2:
+        raise EvalError(
+            "anovan: دست‌کم دو مشاهدهٔ کامل لازم است")
+    yv = yv[keep]
+    n = len(yv)
+    levels, codes, values = [], [], []
+    for j, (labels, order) in enumerate(factors):
+        kept = [lab for lab, kp in zip(labels, keep) if kp]
+        if j in continuous:
+            if not all(isinstance(lab, float) for lab in kept):
+                raise EvalError(
+                    "anovan: عامل پیوسته عددی است")
+            vals = np.array(kept, dtype=float)
+            levels.append(None)
+            codes.append(None)
+            values.append(vals)
+        else:
+            lv = list(order) if order is not None \
+                else sorted(set(kept))
+            levels.append(lv)
+            codes.append(np.array(
+                [lv.index(lab) for lab in kept], dtype=int))
+            values.append(None)
+    # غلام (گام ۱۵۱۴): ستون‌های هر عامل. طبقه‌ای crossed:
+    # کدگذاری اثر روی سطح‌ها جز آخری (+1 سطح خودش، ‎-1 سطح
+    # آخر) تا قید sum-to-zero و آزمون Type III معنا داشته
+    # باشد. nested: همان کدگذاری درون هر ترکیب نیا جدا، پس
+    # درجهٔ آزادی‌اش جمع (سطح‌های درون نیا ‎-1) است. پیوسته:
+    # مرکز‌شده، تا اثر اصلی در حضور متقابل در میانگین x
+    # آزموده شود و شیب میانگین باشد، نه شیب در x=0.
+    def var_columns(j):
+        if j in continuous:
+            return [(values[j] - values[j].mean(),
+                     varnames[j], {})]
+        if parents[j]:
+            anc = ancestors[j]
+            combos = {}
+            for i in range(n):
+                key = tuple(int(codes[p][i]) for p in anc)
+                combos.setdefault(key, set()).add(
+                    int(codes[j][i]))
+            cols = []
+            for key in sorted(combos):
+                child = sorted(combos[key])
+                ctx = dict(zip(anc, key))
+                where = ",".join(
+                    f"{varnames[p]}="
+                    f"{_anovan_level_text(levels[p][c])}"
+                    for p, c in zip(anc, key))
+                for lev in child[:-1]:
+                    vec = np.zeros(n)
+                    for i in range(n):
+                        if tuple(int(codes[p][i])
+                                 for p in anc) == key:
+                            if codes[j][i] == lev:
+                                vec[i] = 1.0
+                            elif codes[j][i] == child[-1]:
+                                vec[i] = -1.0
+                    cols.append((vec, f"{varnames[j]}="
+                                 f"{_anovan_level_text(levels[j][lev])}"
+                                 f"({where})", ctx))
+            return cols
+        lv = levels[j]
+        cols = []
+        for lev in range(len(lv) - 1):
+            vec = np.where(codes[j] == lev, 1.0,
+                           np.where(codes[j] == len(lv) - 1,
+                                    -1.0, 0.0))
+            cols.append((vec, f"{varnames[j]}="
+                         f"{_anovan_level_text(lv[lev])}", {}))
+        return cols
+
+    # غلام (گام ۱۵۱۴): بلوک هر جمله ضرب تانسوری ستون‌های
+    # عامل‌هایش است؛ ستون‌هایی که زمینهٔ nested ناسازگار
+    # دارند (مثلاً دو عامل nested در دو سطح متفاوت یک والد)
+    # کنار می‌روند، چون برای هیچ مشاهده‌ای هم‌زمان فعال
+    # نیستند و درجهٔ آزادی را دروغین تکین می‌کردند.
+    blocks, block_names = [], []
+    for term in terms:
+        combos = [([], {})]
+        for j in term:
+            nxt = []
+            for vecs, ctx in combos:
+                for vec, name, cctx in var_columns(j):
+                    if any(p in ctx and ctx[p] != c
+                           for p, c in cctx.items()):
+                        continue
+                    merged = dict(ctx)
+                    merged.update(cctx)
+                    nxt.append((vecs + [(vec, name)], merged))
+            combos = nxt
+        cols, names = [], []
+        for vecs, _ctx in combos:
+            vec = np.ones(n)
+            for v, _name in vecs:
+                vec = vec * v
+            cols.append(vec)
+            names.append("*".join(name for _v, name in vecs))
+        blocks.append(np.column_stack(cols) if cols
+                      else np.zeros((n, 0)))
+        block_names.append(names)
+    # غلام (گام ۱۵۱۴): برازش هر زیرمدل با SVD و کش بر حسب
+    # مجموعهٔ جمله‌ها؛ RSS و رتبه و پایهٔ متعامد از همین‌جا
+    # می‌آید و SS اختلاف RSS دو مدل تو در توست.
+    fit_cache = {}
+
+    def fit(idxs):
+        key = tuple(sorted(idxs))
+        if key not in fit_cache:
+            parts = [np.ones((n, 1))] + [
+                blocks[i] for i in key
+                if blocks[i].shape[1]]
+            X = np.column_stack(parts)
+            U, sing, _Vt = np.linalg.svd(
+                X, full_matrices=False)
+            tol = max(X.shape) * np.finfo(float).eps \
+                * (sing[0] if len(sing) else 0.0)
+            rank = int(np.sum(sing > tol))
+            basis = U[:, :rank]
+            resid = yv - basis @ (basis.T @ yv)
+            fit_cache[key] = (float(resid @ resid), rank,
+                              basis, resid)
+        return fit_cache[key]
+
+    m = len(terms)
+    rss_full, rank_full, _basis, resid_full = fit(range(m))
+    df_error = n - rank_full
+    mse = rss_full / df_error if df_error > 0 else float("nan")
+    ss_total = float(np.sum((yv - yv.mean()) ** 2))
+
+    def effective(term):
+        # غلام (گام ۱۵۱۴): مجموعهٔ مؤثر جمله عامل‌هایش به
+        #‌علاوهٔ نیاهای nested آن‌هاست؛ شمول برای sstype و
+        # خانه‌های Z اثر تصادفی با همین سنجیده می‌شود.
+        out = set(term)
+        for j in term:
+            out.update(ancestors[j])
+        return out
+
+    def contains(big, small):
+        # غلام (گام ۱۵۱۴): جملهٔ big جملهٔ small را در بر
+        # می‌گیرد اگر مجموعهٔ مؤثرش ابرمجموعهٔ سره باشد. در
+        # sstype=2 سلسله‌مراتب را عامل‌های طبقه‌ای می‌سازند،
+        # پس جملهٔ صرفاً پیوسته در بر گرفته نمی‌شود و برایش
+        # متقابل هم در مدل پایه می‌ماند؛ در 'h' پیوسته هم
+        # سلسله‌مراتب دارد و جملهٔ پیوسته فقط با پایین‌ترها
+        # تنظیم می‌شود.
+        if not effective(terms[small]) < effective(terms[big]):
+            return False
+        if sstype == 2 and all(j in continuous
+                               for j in terms[small]):
+            return False
+        return True
+
+    # غلام (گام ۱۵۱۴): مدل پایهٔ هر جمله بر حسب sstype:
+    # ‏1 ترتیبی، 2 تنظیم با هر جمله‌ای که در برش نمی‌گیرد،
+    # ‏3 تنظیم با همهٔ جمله‌های دیگر (با کدگذاری اثر، همان
+    # قید sigma)، h مثل 2 با سلسله‌مراتب پیوسته.
+    term_ss, term_df, term_base = [], [], []
+    for i in range(m):
+        if sstype == 1:
+            base = list(range(i))
+        elif sstype == 3:
+            base = [j for j in range(m) if j != i]
+        else:
+            base = [j for j in range(m)
+                    if j != i and not contains(j, i)]
+        with_i = sorted(set(base) | {i})
+        rss_base, rank_base, _b, _r = fit(base)
+        rss_with, rank_with, _b, _r = fit(with_i)
+        ss = rss_base - rss_with
+        # غلام (گام ۱۵۱۴): SS در حد گردکردن SVD نسبت به
+        # SS کل صفر است، وگرنه جملهٔ دقیقاً صفر p=1 نمی‌گیرد.
+        if abs(ss) < 1e-12 * ss_total:
+            ss = 0.0
+        term_ss.append(float(max(ss, 0.0)))
+        term_df.append(int(rank_with - rank_base))
+        term_base.append((base, with_i))
+    term_ms = [term_ss[i] / term_df[i] if term_df[i] > 0
+               else float("nan") for i in range(m)]
+    singular = [1.0 if term_df[i] < blocks[i].shape[1]
+                or term_df[i] == 0 else 0.0
+                for i in range(m)]
+
+    def term_name(term, sep="*"):
+        # غلام (گام ۱۵۱۴): نام جمله در tbl با * و در نام‌های
+        # تصادفی با :؛ عامل nested والدش را در پرانتز دارد.
+        parts = []
+        for j in term:
+            part = varnames[j]
+            if parents[j]:
+                part += "(" + ",".join(
+                    varnames[p] for p in parents[j]) + ")"
+            parts.append(part)
+        return sep.join(parts)
+
+    term_names = [term_name(term) for term in terms]
+    term_random = [any(j in random_vars for j in term)
+                   for term in terms]
+    # غلام (گام ۱۵۱۴): EMS از فرم درجه‌دو SS هر جمله می‌آید:
+    # ضریب مؤلفهٔ c در E[MS جمله] برابر
+    # trace(A Zc Zc')/df است که A اختلاف تصویر مدل با و
+    # بدون جمله و Zc نشانگر خانه‌های مؤثر c ضرب‌در پیوسته‌ها
+    # است. همین برای طرح نامتوازن و nested هم کار می‌کند و
+    # در طرح متوازن عددهای کلاسیک را می‌دهد.
+    ems = denom = txtems = txtdenom = None
+    rtnames = varest = varci = None
+    denom_ms = [mse] * m
+    denom_df = [float(df_error)] * m
+    if random_vars:
+        def component_z(term):
+            cat = [j for j in sorted(effective(term))
+                   if j not in continuous]
+            cont = [j for j in term if j in continuous]
+            scale = np.ones(n)
+            for j in cont:
+                scale = scale * (values[j] - values[j].mean())
+            if not cat:
+                return scale.reshape(-1, 1)
+            keys = {}
+            for i in range(n):
+                key = tuple(int(codes[j][i]) for j in cat)
+                if key not in keys:
+                    keys[key] = len(keys)
+            Z = np.zeros((n, len(keys)))
+            for i in range(n):
+                key = tuple(int(codes[j][i]) for j in cat)
+                Z[i, keys[key]] = scale[i]
+            return Z
+
+        zs = [component_z(term) for term in terms]
+        ems = np.zeros((m + 1, m + 1))
+        for i in range(m):
+            if term_df[i] == 0:
+                ems[i, :] = np.nan
+                continue
+            base, with_i = term_base[i]
+            _rss, _rank, basis_base, _r = fit(base)
+            _rss, _rank, basis_with, _r = fit(with_i)
+            for c in range(m):
+                ems[i, c] = (
+                    float(np.sum((basis_with.T @ zs[c]) ** 2))
+                    - float(np.sum((basis_base.T @ zs[c]) ** 2))
+                ) / term_df[i]
+            ems[i, m] = 1.0
+        ems[m, m] = 1.0
+        scale = np.maximum(1.0, np.nanmax(np.abs(ems), axis=1,
+                                          keepdims=True))
+        ems = np.where(np.abs(ems) < 1e-9 * scale, 0.0, ems)
+        rand_rows = [i for i in range(m) if term_random[i]] + [m]
+        rtnames = [term_name(terms[i], ":")
+                   for i in rand_rows[:-1]] + ["Error"]
+        # غلام (گام ۱۵۱۴): مخرج F هر جمله ترکیب خطی MSهای
+        # تصادفی و خطاست که امیدش EMS جمله منهای مؤلفهٔ خودش
+        # شود؛ اگر یک MS تنها کافی نباشد ترکیب ساخته می‌شود
+        # و درجهٔ آزادی مخرج Satterthwaite است.
+        denom = np.zeros((m, len(rand_rows)))
+        ms_rows = [term_ms[i] for i in rand_rows[:-1]] + [mse]
+        df_rows = [float(term_df[i]) for i in rand_rows[:-1]] \
+            + [float(df_error)]
+        for i in range(m):
+            if term_df[i] == 0:
+                denom_ms[i] = float("nan")
+                denom_df[i] = float("nan")
+                continue
+            target = ems[i].copy()
+            target[i] = 0.0
+            coef, *_ = np.linalg.lstsq(
+                ems[rand_rows].T, target, rcond=None)
+            coef = np.where(np.abs(coef) < 1e-10, 0.0, coef)
+            denom[i] = coef
+            denom_ms[i] = float(coef @ np.array(ms_rows))
+            parts = [(coef[r] * ms_rows[r]) ** 2 / df_rows[r]
+                     for r in range(len(rand_rows))
+                     if df_rows[r] > 0
+                     and np.isfinite(ms_rows[r])]
+            denom_df[i] = denom_ms[i] ** 2 / sum(parts) \
+                if parts and sum(parts) > 0 \
+                and np.isfinite(denom_ms[i]) else float("nan")
+        # غلام (گام ۱۵۱۴): برآورد مؤلفه‌های واریانس از حل
+        # دستگاه EMS سطرهای تصادفی برابر MS همان سطرها؛
+        # بازه‌اش از بازهٔ اطمینان EMS هر سطر تصادفی و کمینه/
+        # بیشینهٔ مؤلفه روی آن قیدها (برنامهٔ خطی) می‌آید و
+        # برآورد منفی بازه ندارد.
+        sub = ems[np.ix_(rand_rows, rand_rows)]
+        try:
+            varest = np.linalg.solve(sub, np.array(ms_rows))
+        except np.linalg.LinAlgError:
+            varest, *_ = np.linalg.lstsq(
+                sub, np.array(ms_rows), rcond=None)
+        varci = np.full((len(rand_rows), 2), np.nan)
+        lows, highs = [], []
+        for r in range(len(rand_rows)):
+            if df_rows[r] > 0 and np.isfinite(ms_rows[r]):
+                lows.append(df_rows[r] * ms_rows[r]
+                            / _chi2_inv(1 - alpha / 2,
+                                        df_rows[r]))
+                highs.append(df_rows[r] * ms_rows[r]
+                             / _chi2_inv(alpha / 2, df_rows[r]))
+            else:
+                lows.append(-np.inf)
+                highs.append(np.inf)
+        from scipy.optimize import linprog
+        for r in range(len(rand_rows)):
+            if not np.isfinite(varest[r]) or varest[r] < 0:
+                continue
+            for side in range(2):
+                obj = np.zeros(len(rand_rows))
+                obj[r] = 1.0 if side == 0 else -1.0
+                res = linprog(
+                    obj, A_ub=np.vstack([sub, -sub]),
+                    b_ub=np.concatenate([highs, -np.array(lows)]),
+                    bounds=[(0, None)] * len(rand_rows),
+                    method="highs")
+                if res.success:
+                    varci[r, side] = res.fun if side == 0 \
+                        else -res.fun
+                elif side == 1:
+                    varci[r, side] = np.inf
+
+        def fmt_coef(c):
+            if abs(abs(c) - 1.0) < 1e-9:
+                return ""
+            if abs(c - round(c)) < 1e-9:
+                return f"{int(round(abs(c)))}*"
+            return f"{abs(c):.6g}*"
+
+        def fmt_sum(items):
+            # غلام (گام ۱۵۱۴): متن EMS و مخرج با علامت درست؛
+            # ضریب ۱ نوشته نمی‌شود، مثل متن متلب.
+            out = ""
+            for c, text in items:
+                if c == 0 or not np.isfinite(c):
+                    continue
+                piece = fmt_coef(c) + text
+                if not out:
+                    out = ("-" if c < 0 else "") + piece
+                else:
+                    out += ("-" if c < 0 else "+") + piece
+            return out or "0"
+
+        txtems = []
+        for i in range(m + 1):
+            items = []
+            for c in range(m + 1):
+                if c == m:
+                    items.append((ems[i, c], "V(Error)"))
+                elif term_random[c]:
+                    items.append(
+                        (ems[i, c],
+                         f"V({term_name(terms[c], ':')})"))
+                else:
+                    items.append(
+                        (ems[i, c],
+                         f"Q({term_name(terms[c], ':')})"))
+            txtems.append(fmt_sum(items))
+        txtdenom = [
+            fmt_sum([(denom[i, r], f"MS({rtnames[r]})")
+                     for r in range(len(rand_rows))])
+            for i in range(m)]
+    # غلام (گام ۱۵۱۴): F هر جمله MS خودش بر مخرجش است؛
+    # مخرج صفر با MS مثبت F بی‌نهایت و p صفر می‌دهد و جملهٔ
+    # بی‌درجه یا مدل اشباع p ندارد (NaN)، نه خطا.
+    pvals, fstats = [], []
+    for i in range(m):
+        if term_df[i] == 0 or not np.isfinite(denom_ms[i]) \
+                or not np.isfinite(denom_df[i]) \
+                or denom_df[i] <= 0:
+            fstats.append(float("nan"))
+            pvals.append(float("nan"))
+        elif denom_ms[i] == 0:
+            fstats.append(np.inf if term_ms[i] > 0
+                          else float("nan"))
+            pvals.append(0.0 if term_ms[i] > 0
+                         else float("nan"))
+        elif denom_ms[i] < 0:
+            fstats.append(float("nan"))
+            pvals.append(float("nan"))
+        else:
+            fstat = term_ms[i] / denom_ms[i]
+            fstats.append(float(fstat))
+            pvals.append(float(_f_sf(
+                np.array([[fstat]]), term_df[i],
+                denom_df[i])[0, 0]))
+    # غلام (گام ۱۵۱۴): جدول anovan ستون Singular? دارد و
+    # با عامل تصادفی ستون‌های نوع و EMS و مخرج و مؤلفهٔ
+    # واریانس؛ جدول anova1/anova2 دست‌نخورده می‌ماند.
+    header = ["Source", "SS", "df", "MS", "Singular?", "F",
+              "Prob>F"]
+    if random_vars:
+        header += ["Type", "Expected MS", "MS denom",
+                   "d.f. denom", "Denom. defn.", "Var. est.",
+                   "Var. lower bnd", "Var. upper bnd"]
+    tbl_rows = [header]
+    rand_pos = {}
+    if random_vars:
+        pos = 0
+        for i in range(m):
+            if term_random[i]:
+                rand_pos[i] = pos
+                pos += 1
+        rand_pos[m] = pos
+    for i in range(m + 1):
+        if i < m:
+            row = [term_names[i],
+                   _scalar_array(term_ss[i]),
+                   _scalar_array(float(term_df[i])),
+                   _scalar_array(term_ms[i]),
+                   _scalar_array(singular[i]),
+                   _scalar_array(fstats[i]),
+                   _scalar_array(pvals[i])]
+            if random_vars:
+                if i in rand_pos:
+                    vest = varest[rand_pos[i]]
+                    vlo, vhi = varci[rand_pos[i]]
+                else:
+                    vest = vlo = vhi = float("nan")
+                row += ["random" if term_random[i] else "fixed",
+                        txtems[i],
+                        _scalar_array(denom_ms[i]),
+                        _scalar_array(denom_df[i]),
+                        txtdenom[i],
+                        _scalar_array(float(vest)),
+                        _scalar_array(float(vlo)),
+                        _scalar_array(float(vhi))]
+        else:
+            row = ["Error", _scalar_array(rss_full),
+                   _scalar_array(float(df_error)),
+                   _scalar_array(mse), _scalar_array(0.0),
+                   _scalar_array(float("nan")),
+                   _scalar_array(float("nan"))]
+            if random_vars:
+                row += ["random", txtems[m],
+                        _scalar_array(float("nan")),
+                        _scalar_array(float("nan")), "",
+                        _scalar_array(float(varest[rand_pos[m]])),
+                        _scalar_array(float(varci[rand_pos[m], 0])),
+                        _scalar_array(float(varci[rand_pos[m], 1]))]
+        tbl_rows.append(row)
+    total_row = ["Total", _scalar_array(ss_total),
+                 _scalar_array(float(n - 1)),
+                 _scalar_array(ss_total / (n - 1)),
+                 _scalar_array(0.0),
+                 _scalar_array(float("nan")),
+                 _scalar_array(float("nan"))]
+    if random_vars:
+        total_row += ["", "", _scalar_array(float("nan")),
+                      _scalar_array(float("nan")), "",
+                      _scalar_array(float("nan")),
+                      _scalar_array(float("nan")),
+                      _scalar_array(float("nan"))]
+    tbl_rows.append(total_row)
+    # غلام (گام ۱۵۱۴): stats ضرایب مدل کامل و نامشان،
+    # vars کد سطح هر عامل برای هر مشاهدهٔ استفاده‌شده
+    # (پیوسته مقدار خام)، مانده‌ها و df و s خطا را دارد؛
+    # با تصادفی ems/denom و متن‌هایشان و مؤلفه‌های واریانس
+    # هم اضافه می‌شود.
+    design = np.column_stack(
+        [np.ones((n, 1))] + [blocks[i] for i in range(m)
+                             if blocks[i].shape[1]])
+    coeffs, *_ = np.linalg.lstsq(design, yv, rcond=None)
+    coeffnames = ["Intercept"] + [
+        name for i in range(m) for name in block_names[i]]
+    vars_mat = np.zeros((n, k))
+    for j in range(k):
+        vars_mat[:, j] = values[j] if j in continuous \
+            else codes[j] + 1.0
+    fields = ["source", "coeffs", "coeffnames", "vars",
+              "resid", "df", "s", "varnames", "terms",
+              "continuous", "nested", "random"]
+    data = {
+        "source": "anovan",
+        "coeffs": coeffs.reshape(-1, 1),
+        "coeffnames": CellArray([[t] for t in coeffnames]),
+        "vars": vars_mat,
+        "resid": resid_full.reshape(-1, 1),
+        "df": _scalar_array(float(df_error)),
+        "s": _scalar_array(float(np.sqrt(mse))
+                          if mse >= 0 else float("nan")),
+        "varnames": CellArray([[t] for t in varnames]),
+        "terms": np.array(
+            [[1.0 if j in term else 0.0 for j in range(k)]
+             for term in terms], dtype=float).reshape(m, k),
+        "continuous": np.array(
+            sorted(j + 1 for j in continuous),
+            dtype=float).reshape(-1, 1),
+        "nested": nested,
+        "random": np.array(
+            sorted(j + 1 for j in random_vars),
+            dtype=float).reshape(-1, 1),
+    }
+    if random_vars:
+        fields += ["ems", "txtems", "denom", "txtdenom",
+                   "rtnames", "varest", "varci"]
+        data.update({
+            "ems": ems,
+            "txtems": CellArray([[t] for t in txtems]),
+            "denom": denom,
+            "txtdenom": CellArray([[t] for t in txtdenom]),
+            "rtnames": CellArray([[t] for t in rtnames]),
+            "varest": varest.reshape(-1, 1),
+            "varci": varci,
+        })
+    stats = StructArray(fields, [[data]])
+    terms_mat = data["terms"]
+    return (np.array(pvals, dtype=float).reshape(-1, 1),
+            CellArray(tbl_rows), stats, terms_mat)
+
 
 
 def _rsm_matrix(name, label, v):
@@ -8253,6 +9013,40 @@ class MapObject:
 
     def sorted_keys(self):
         return sorted(self.data)
+
+    def __repr__(self):
+        return format_value(self)
+
+
+class InputParserObject:
+    """MATLAB inputParser: a handle object holding an argument
+    scheme (required, then optional positional, then name-value
+    parameters, each with an optional validator function handle).
+    parse(p, ...) fills Results/UsingDefaults/Unmatched in place,
+    so aliases see the parse, like every MATLAB handle class.
+    Defaults follow the MathWorks documentation: PartialMatching
+    and StructExpand true, CaseSensitive and KeepUnmatched false
+    (GNU Octave differs on PartialMatching: unimplemented there,
+    default false; the documented MATLAB default wins here)."""
+
+    def __init__(self):
+        self.scheme = []          # dicts: name/kind/default/validator
+        self.function_name = ""
+        self.keep_unmatched = False
+        self.partial_matching = True
+        self.case_sensitive = False
+        self.struct_expand = True
+        self.results = StructArray([], [[{}]])
+        self.unmatched = StructArray([], [[{}]])
+        self.using_defaults = None   # None until first parse
+
+    @property
+    def shape(self):
+        return (1, 1)
+
+    @property
+    def size(self):
+        return 1
 
     def __repr__(self):
         return format_value(self)
@@ -12631,11 +13425,17 @@ class Interpreter:
             # a bare statement requests no outputs (nargout == 0), so
             # zero-output user functions can be called as statements;
             # with script echo on it requests one output for ans,
-            # except a zero-output callee (the REPL rule, shared)
+            # except a zero-output callee (the REPL rule, shared).
+            # Gholam (step 1505): a ';'-suppressed bare call keeps
+            # nargout == 0 even with echo on -- MATLAB's plot-when-
+            # no-output pattern (freqz(b,a);) depends on it, and
+            # echo requesting 1 made corpus48 FIR's freqz return
+            # h instead of drawing, so findall saw no lines. ans
+            # is still set below when the callee returns a value.
             suppressed = len(st) > 3 and st[3]
             self._nout_stack.append(
                 self._requested_outputs(st[1])
-                if self._echo_results else 0)
+                if self._echo_results and not suppressed else 0)
             try:
                 val = self.eval(st[1])
             finally:
@@ -13117,13 +13917,22 @@ class Interpreter:
             _JIT_STATS["fallback"] += 1
             return False
         # Validate every scalar before committing any of them.
+        # Step 1523: commit is (scalar_commit, struct_commit);
+        # scalar values lead the result tuple, struct-field
+        # values follow at their recorded positions.
+        scalar_commit, struct_commit = commit
         scalars = []
-        for (name, flag_pos), value in zip(commit, result):
+        for (name, flag_pos), value in zip(scalar_commit, result):
             if value is _JIT_UNSET:
                 continue
             if flag_pos is not None and not result[flag_pos]:
                 continue
-            if type(value) is bool:
+            if type(value) is str:
+                # Step 1519: a string-typed local (sprintf /
+                # char literal assignment) commits as the char
+                # row the interpreter would have stored.
+                scalars.append((name, value))
+            elif type(value) is bool:
                 scalars.append((name, _logical_scalar(value)))
             elif type(value) in (int, float):
                 scalars.append((name, _scalar_array(float(value))))
@@ -13132,6 +13941,23 @@ class Interpreter:
             else:
                 _JIT_STATS["fallback"] += 1
                 return False
+        # Step 1523: validate struct-field values the same way,
+        # grouped per struct, before anything commits. A field
+        # slot always starts at its pre-loop value, so an
+        # untaken-branch write commits the unchanged value.
+        struct_values = {}
+        for name, field, pos in struct_commit:
+            value = result[pos]
+            if type(value) is bool:
+                wrapped = _logical_scalar(value)
+            elif type(value) in (int, float):
+                wrapped = _scalar_array(float(value))
+            elif type(value) is complex:
+                wrapped = _scalar_array(value)
+            else:
+                _JIT_STATS["fallback"] += 1
+                return False
+            struct_values.setdefault(name, {})[field] = wrapped
         for name, buf, shape, kind in written_arrays:
             if kind == "cell":
                 # buf is the flat column-major contents; slots
@@ -13188,6 +14014,18 @@ class Interpreter:
             self._set_var(name, arr)
         for name, value in scalars:
             self._set_var(name, value)
+        for name, fields in struct_values.items():
+            # Step 1523: copy-on-write commit -- a fresh element
+            # dict on a fresh grid, untouched fields shared, the
+            # pre-loop StructArray never written, so an alias
+            # (t = s before the loop) keeps its value exactly as
+            # interpreted field assignment leaves it.
+            old = self.env[name]
+            element = dict(old.data[0][0])
+            element.update(fields)
+            self._set_var(name, StructArray._from_grid(
+                old.fields, [[element]],
+                ncols=getattr(old, "_ncols", None)))
         _JIT_STATS["executed"] += 1
         return True
 
@@ -13200,6 +14038,10 @@ class Interpreter:
         cell_reads = set()
         bool_writes = set()
         call_names = set()
+        # Step 1523: (struct name, field) pairs read/written as
+        # scalar locals; proved narrow below, after collect.
+        struct_field_reads = set()
+        struct_field_writes = set()
         stmt_count = [0]
 
         def bool_root(node):
@@ -13227,6 +14069,14 @@ class Interpreter:
                 collect_expr(node[2])
             elif kind in ("transpose", "ctranspose"):
                 collect_expr(node[1])
+            elif kind == "field":
+                # Step 1523: only a static field of a plain
+                # variable (s.x) may compile; a dynamic field
+                # s.(name) and a nested chain s.a.b (whose base
+                # is itself a field node) stay interpreted.
+                if node[3] or node[1][0] != "var":
+                    raise _JitUnsupported("field read shape")
+                struct_field_reads.add((node[1][1], node[2]))
             elif kind == "range":
                 for part in node[1:]:
                     if part is not None:
@@ -13256,6 +14106,15 @@ class Interpreter:
                     for arg in st[2]:
                         collect_expr(arg)
                     collect_expr(st[3])
+                elif kind == "lassign":
+                    # Step 1523: only s.x = <scalar expr> with a
+                    # single static field step; s(i).x, s.x(i),
+                    # s.a.b and s.(name) stay interpreted.
+                    steps = st[2]
+                    if len(steps) != 1 or steps[0][0] != "field":
+                        raise _JitUnsupported("field write shape")
+                    struct_field_writes.add((st[1], steps[0][1]))
+                    collect_expr(st[3])
                 elif kind == "for":
                     scalar_writes.add(st[1])
                     collect_expr(st[2])
@@ -13271,6 +14130,50 @@ class Interpreter:
                     raise _JitUnsupported(f"statement {kind}")
 
         collect(body)
+        # Step 1519 (speed lane): string-typed locals. The
+        # sprintf-in-loop shape (t=sprintf('%d',i);
+        # s=s+length(t)) measured 6.7-7.0 s at n=20000 against
+        # Octave 8.4's 191 ms (~37x): sprintf/length were
+        # outside the subset, so the whole loop fell back to
+        # the interpreter and every iteration walked the ext
+        # wrapper chain. A name is string-typed when every
+        # assignment to it in the body is a char literal or a
+        # sprintf call with a literal format; a name assigned
+        # both string and numeric shapes stays interpreted, as
+        # does any other string use (char arithmetic, indexing,
+        # strcat, ...). Only length(<string>) and
+        # sprintf(<literal fmt>, scalar args) read strings in
+        # this tier, and only when neither name is shadowed
+        # (env variable, user function/class, or a .m file on
+        # the search path -- a sprintf.m does shadow the
+        # builtin in the interpreter, verified step 1519).
+        def _is_string_rhs(node):
+            return node[0] == "str" or (
+                node[0] == "call" and node[1] == "sprintf"
+                and node[2] and node[2][0][0] == "str")
+
+        string_writes = set()
+        _numeric_writes = set()
+
+        def _scan_assigns(stmts):
+            for st in stmts:
+                if st[0] == "assign":
+                    if _is_string_rhs(st[2]):
+                        string_writes.add(st[1])
+                    else:
+                        _numeric_writes.add(st[1])
+                elif st[0] == "for":
+                    _scan_assigns(st[3])
+                elif st[0] == "if":
+                    for _cond, branch in st[1]:
+                        _scan_assigns(branch)
+                    _scan_assigns(st[2])
+
+        _scan_assigns(body)
+        if string_writes & _numeric_writes:
+            raise _JitUnsupported("name both string and numeric")
+        string_inputs = {}  # existing char var read, not written
+        string_init = {}    # string write with a char env value
         if scalar_writes & array_writes:
             raise _JitUnsupported("name both scalar and array")
         if (scalar_writes | array_writes) & (cell_writes
@@ -13301,6 +14204,14 @@ class Interpreter:
         inputs = {}       # scalar name -> (value, is_bool), read-only
         written_init = {}  # scalar write -> (value, is_bool) or None
         for name in scalar_writes:
+            if name in string_writes \
+                    and type(env.get(name)) is str:
+                # Step 1519: the pre-loop char value is the
+                # local's initial value (read-before-assign on
+                # the first iteration, untaken-branch commit).
+                string_init[name] = env[name]
+                written_init[name] = None
+                continue
             try:
                 written_init[name] = env_scalar(name)
             except _JitUnsupported:
@@ -13328,10 +14239,115 @@ class Interpreter:
                 raise _JitUnsupported(f"indexed write to {name}")
             arrays[name] = (v.shape, True,
                             v.dtype == np.complex128)
+        # Step 1511 (speed lane): pure scalar user functions and
+        # anonymous handles inline into the compiled loop. A
+        # user-function call in a hot loop cost ~205 us per call
+        # (measured 2027-01-01, s=s+f(i) n=20000 median 4.10 s
+        # against 1.6 ms for the same arithmetic inline, which
+        # this tier already compiles): every expression node
+        # walks the ext wrapper chain and _call_function builds
+        # a frame per call, while the function itself is one
+        # scalar assignment. The inlineable shape is narrow and
+        # proved here, before anything runs: one output, plain
+        # parameters, no arguments block, no local/package/alias
+        # resolution inside, and a body of plain assignments
+        # only (no if/for/global/persistent/return, so no side
+        # effect, no nested definition, no workspace escape).
+        # Translation substitutes parameters and locals as
+        # expressions (SSA-style); an unknown name inside the
+        # body is unsupported, never a caller-workspace read,
+        # because MATLAB functions do not see the caller. A
+        # bool-root output is not inlined: committing it as a
+        # float would drop the logical class. Anything outside
+        # the shape keeps the interpreter path exactly.
+        def _inline_def(name, top=True):
+            """(params, body_stmts, output, captured) or None.
+            body_stmts is None for an anonymous handle, whose
+            body is the single expression in `output`'s slot:
+            (params, None, expr_node, captured_literals)."""
+            if name in scalar_writes or name in array_writes:
+                return None
+            v = env.get(name) if name in env else None
+            if top and isinstance(v, FunctionHandle):
+                if v.name is not None or v.nested is not None \
+                        or v.nested_scope or v.imports \
+                        or v.import_wildcards \
+                        or v.class_ctx is not None \
+                        or v.params is None or v.body is None:
+                    return None
+                params = list(v.params)
+                if any(not _JIT_IDENT.match(p)
+                       or p in ("varargin", "end")
+                       for p in params) \
+                        or len(set(params)) != len(params):
+                    return None
+                captured = {}
+                for cname, cval in (v.captured or {}).items():
+                    if cname in params:
+                        continue
+                    if type(cval) is np.ndarray \
+                            and cval.size == 1 and (
+                                cval.dtype in (np.float64,
+                                               np.dtype(bool))
+                                or cval.dtype == np.complex128):
+                        captured[cname] = repr(
+                            cval.item()
+                            if cval.dtype.kind != "b"
+                            else bool(cval.item()))
+                    else:
+                        return None
+                if bool_root(v.body):
+                    return None
+                return (params, None, v.body, captured)
+            if top and name in env:
+                return None  # a variable shadows the function
+            if name in BUILTINS or name in self.classes:
+                return None
+            defn = self.functions.get(name)
+            if defn is None or len(defn) != 4:
+                return None
+            params, outputs, fbody, argspec = defn
+            if argspec is not None or len(outputs) != 1 \
+                    or outputs[0] in ("varargout", "~") \
+                    or not _JIT_IDENT.match(outputs[0]):
+                return None
+            params = list(params)
+            if any(not _JIT_IDENT.match(p)
+                   or p in ("varargin", "end") for p in params) \
+                    or len(set(params)) != len(params):
+                return None
+            if self._fn_locals.get(name) \
+                    or self._fn_package.get(name) \
+                    or self._fn_alias.get(name):
+                return None
+            if not fbody or len(fbody) > 16:
+                return None
+            assigned = set()
+            for st in fbody:
+                if st[0] != "assign" \
+                        or not _JIT_IDENT.match(st[1]) \
+                        or st[1] == "end":
+                    return None
+                assigned.add(st[1])
+            if outputs[0] not in assigned:
+                return None
+            last_rhs = [st[2] for st in fbody
+                        if st[1] == outputs[0]][-1]
+            if bool_root(last_rhs):
+                return None
+            return (params, fbody, outputs[0], {})
+
+        inlineable = {}
+        for name in call_names:
+            idef = _inline_def(name)
+            if idef is not None:
+                inlineable[name] = idef
         for name in call_names:
             if name in arrays or name in scalar_writes:
                 if name in scalar_writes and name not in arrays:
                     raise _JitUnsupported(f"indexing scalar {name}")
+                continue
+            if name in inlineable:
                 continue
             v = env.get(name) if name in env else None
             if type(v) is np.ndarray and v.ndim <= 2 and v.size > 0 \
@@ -13344,6 +14360,15 @@ class Interpreter:
             elif name in _JIT_MATH1 or name in _JIT_MATH2:
                 if name in env or name in self.functions \
                         or name in self.classes:
+                    raise _JitUnsupported(f"shadowed builtin {name}")
+            elif name in ("sprintf", "length"):
+                # Step 1519: only the unshadowed builtin may
+                # compile; a variable, user function/class or
+                # .m file of the same name keeps the loop
+                # interpreted, exactly as resolution would.
+                if name in env or name in self.functions \
+                        or name in self.classes \
+                        or self._find_plain_cached(name) is not None:
                     raise _JitUnsupported(f"shadowed builtin {name}")
             else:
                 raise _JitUnsupported(f"call {name}")
@@ -13363,6 +14388,55 @@ class Interpreter:
                 raise _JitUnsupported(f"cell {name}")
             cells[name] = (v.shape, name in cell_writes,
                            name in cell_reads)
+        # Step 1523 (speed lane): scalar struct-field locals.
+        # The witness s.x=0; for i=1:20000, s.x=s.x+1; end ran
+        # interpreted at a median 3.86 s (JIT off) against
+        # Octave 8.4's 82 ms (~47x), because the
+        # lassign statement was outside the compiled subset and
+        # every iteration walked the general field-assignment
+        # path; the read-only shape was already fast through
+        # _simple_scalar_value. A (name, field) pair compiles
+        # only when proved here, before anything runs: name is
+        # an existing exact 1x1 StructArray, the field already
+        # exists (no field creation, so field order cannot
+        # change), and its current value is a 1x1 double or
+        # complex scalar. The slot starts at that value, so a
+        # read before any write and an untaken-branch write
+        # both see the pre-loop value, and commit copies the
+        # element dict (aliases keep their value). Everything
+        # else stays interpreted: dynamic fields, nested
+        # structs, struct arrays, non-scalar / char / logical /
+        # integer-class fields, a struct created or wholly
+        # reassigned / indexed / cell-written in the loop, and
+        # a name also called as s(...) in the body.
+        struct_slots = {}  # (name, field) -> slot local name
+        struct_init = {}   # (name, field) -> float/complex value
+        struct_names = {name for name, _f in
+                        struct_field_reads | struct_field_writes}
+        if struct_names & (scalar_writes | array_writes
+                           | cell_writes | cell_reads
+                           | call_names | set(arrays)
+                           | set(cells)):
+            raise _JitUnsupported("struct name also scalar/array")
+        for pair in sorted(struct_field_reads
+                           | struct_field_writes):
+            name, field = pair
+            if not _JIT_IDENT.match(name) or name == "end" \
+                    or not _JIT_IDENT.match(field):
+                raise _JitUnsupported(f"identifier {pair!r}")
+            base = env.get(name) if name in env else None
+            if type(base) is not StructArray \
+                    or base.shape != (1, 1) \
+                    or field not in base.fields:
+                raise _JitUnsupported(f"struct field {pair!r}")
+            value = base.data[0][0][field]
+            if type(value) is not np.ndarray \
+                    or value.shape != (1, 1) \
+                    or value.dtype not in (np.float64,
+                                           np.complex128):
+                raise _JitUnsupported(f"struct field value {pair!r}")
+            struct_slots[pair] = f"_sf{len(struct_slots)}"
+            struct_init[pair] = value.item()
         bool_arrays = {name for name in arrays
                        if env[name].dtype.kind == "b"}
         elements = sum(int(np.prod(shape)) for shape, _w, _c
@@ -13394,6 +14468,10 @@ class Interpreter:
                 return name.capitalize()
             if name in arrays or name in cells:
                 raise _JitUnsupported(f"array {name} as scalar")
+            if name in string_writes or name in string_inputs:
+                # Step 1519: a char value in a numeric context
+                # (char arithmetic) is the interpreter's.
+                raise _JitUnsupported(f"string {name} as numeric")
             if name in scalar_writes:
                 if name not in da and written_init[name] is None:
                     raise _JitUnsupported(f"read of {name} before "
@@ -13492,8 +14570,101 @@ class Interpreter:
                 return f"({ro} + {co} * {rows})"
             raise _JitUnsupported("more than two subscripts")
 
-        def expr(node, da, loops, end_dim=None):
+        _INLINE_CONSTS = {"pi": repr(float(np.pi)),
+                          "true": "True", "false": "False",
+                          "inf": "float('inf')",
+                          "Inf": "float('inf')",
+                          "nan": "float('nan')",
+                          "NaN": "float('nan')",
+                          "i": "1j", "j": "1j"}
+
+        # Step 1519: string expression codegen. The compiled
+        # shape is narrow and proved here: a char literal, a
+        # string-typed local (definite assignment, or its
+        # pre-loop char value), an existing char variable read
+        # as an input, or sprintf with a literal format whose
+        # spec count equals the argument count (no positional
+        # identifiers, no asterisk width/precision, no format
+        # recycling -- those keep the interpreter). Arguments
+        # are numeric scalar expressions or string expressions;
+        # formatting itself goes through _jit_sprintf, which
+        # reuses _format_one so every conversion keeps the
+        # interpreter's exact semantics.
+        def _sprintf_fmt(node):
+            """The literal format of a compilable sprintf call,
+            else _JitUnsupported."""
+            argnodes = node[2]
+            if not argnodes or argnodes[0][0] != "str":
+                raise _JitUnsupported("sprintf format not literal")
+            fmt = argnodes[0][1]
+            specs = 0
+            i = 0
+            while i < len(fmt):
+                if fmt[i] != "%":
+                    i += 1
+                    continue
+                if fmt[i + 1:i + 2] == "%":
+                    i += 2
+                    continue
+                m = _SPEC_RE.match(fmt, i)
+                if not m or m.group(1) \
+                        or "*" in (m.group(3), m.group(4)):
+                    raise _JitUnsupported("sprintf format shape")
+                specs += 1
+                i = m.end()
+            if specs != len(argnodes) - 1:
+                raise _JitUnsupported("sprintf recycling/arity")
+            return fmt
+
+        def _is_string_expr(node):
+            if node[0] == "str":
+                return True
+            if node[0] == "var":
+                name = node[1]
+                return name in string_writes or (
+                    name not in scalar_writes
+                    and name not in arrays and name not in cells
+                    and type(env.get(name)) is str)
+            return node[0] == "call" and node[1] == "sprintf" \
+                and node[2] and node[2][0][0] == "str"
+
+        def expr_str(node, da, loops):
             kind = node[0]
+            if kind == "str":
+                return repr(node[1])
+            if kind == "var":
+                name = node[1]
+                if name in string_writes:
+                    if name not in da \
+                            and name not in string_init:
+                        raise _JitUnsupported(
+                            f"read of {name} before assignment")
+                    return f"v_{name}"
+                if name not in scalar_writes \
+                        and type(env.get(name)) is str:
+                    string_inputs[name] = env[name]
+                    return f"v_{name}"
+                raise _JitUnsupported(f"string var {name}")
+            if kind == "call" and node[1] == "sprintf":
+                fmt = _sprintf_fmt(node)
+                args = []
+                for anode in node[2][1:]:
+                    if _is_string_expr(anode):
+                        args.append(expr_str(anode, da, loops))
+                    else:
+                        args.append(expr(anode, da, loops))
+                return f"_sprintf_fast({fmt!r}" + (
+                    ", " + ", ".join(args) if args else "") + ")"
+            raise _JitUnsupported(f"string expression {kind}")
+
+        def expr(node, da, loops, end_dim=None, subst=None,
+                 inline_depth=0, inline_stack=()):
+            kind = node[0]
+            if kind == "str":
+                # Step 1519: a char literal reaches codegen
+                # only through expr_str (length/sprintf/assign
+                # to a string local); numeric use delegates.
+                raise _JitUnsupported("char literal as numeric")
             if kind == "num":
                 if isinstance(node[1], complex):
                     if not _JIT_FAST_CODEGEN:
@@ -13501,9 +14672,22 @@ class Interpreter:
                     return repr(complex(node[1]))
                 return repr(float(node[1]))
             if kind == "var":
+                if subst is not None:
+                    # inside an inlined function (step 1511):
+                    # only its parameters, locals, captures and
+                    # the core constants exist; anything else
+                    # (nargin, a caller variable, end) stays
+                    # with the interpreter
+                    if node[1] in subst:
+                        return subst[node[1]]
+                    if node[1] in _INLINE_CONSTS:
+                        return _INLINE_CONSTS[node[1]]
+                    raise _JitUnsupported(
+                        f"inline var {node[1]}")
                 return read_var(node[1], da, end_dim)
             if kind == "un":
-                x = expr(node[2], da, loops, end_dim)
+                x = expr(node[2], da, loops, end_dim, subst,
+                         inline_depth, inline_stack)
                 if node[1] == "~":
                     return f"(({x}) == 0)"
                 if node[1] == "-":
@@ -13512,13 +14696,15 @@ class Interpreter:
                     return f"(+({x}))"
                 raise _JitUnsupported(f"unary {node[1]}")
             if kind == "ctranspose" and _JIT_FAST_CODEGEN:
-                return f"_conj({expr(node[1], da, loops, end_dim)})"
+                return (f"_conj({expr(node[1], da, loops, end_dim, subst, inline_depth, inline_stack)})")
             if kind in ("transpose", "ctranspose"):
-                return f"({expr(node[1], da, loops, end_dim)})"
+                return f"({expr(node[1], da, loops, end_dim, subst, inline_depth, inline_stack)})"
             if kind == "bin":
                 op = node[1]
-                left = expr(node[2], da, loops, end_dim)
-                right = expr(node[3], da, loops, end_dim)
+                left = expr(node[2], da, loops, end_dim, subst,
+                            inline_depth, inline_stack)
+                right = expr(node[3], da, loops, end_dim, subst,
+                             inline_depth, inline_stack)
                 if op in ("+", "-", "*"):
                     return f"(({left}) {op} ({right}))"
                 if op == ".*":
@@ -13538,7 +14724,20 @@ class Interpreter:
                 if op in ("|", "||"):
                     return f"(({left}) != 0 or ({right}) != 0)"
                 raise _JitUnsupported(f"operator {op}")
+            if kind == "field":
+                # Step 1523: a proved scalar struct-field local
+                # (collect + validation above); inside an inlined
+                # function a field read is the interpreter's.
+                if subst is not None or node[3] \
+                        or node[1][0] != "var":
+                    raise _JitUnsupported("field read")
+                slot = struct_slots.get((node[1][1], node[2]))
+                if slot is None:
+                    raise _JitUnsupported("field read")
+                return slot
             if kind == "cellindex":
+                if subst is not None:
+                    raise _JitUnsupported("inline cell read")
                 name, argnodes = node[1][1], node[2]
                 if name not in cells or not argnodes:
                     raise _JitUnsupported("cell read")
@@ -13546,20 +14745,80 @@ class Interpreter:
                         f"{index_offset(name, argnodes, da, loops)}]")
             if kind == "call":
                 name, argnodes = node[1], node[2]
-                if name in arrays:
+                if subst is not None and name in subst:
+                    # a parameter/local/capture shadows every
+                    # function of the same name inside the body
+                    raise _JitUnsupported(f"inline call {name}")
+                if subst is None and name in arrays:
                     if not argnodes:
                         raise _JitUnsupported("empty subscript")
                     read = (f"a_{name}["
                             f"{index_offset(name, argnodes, da, loops)}]")
                     return f"({read} != 0)" if name in bool_arrays \
                         else read
+                if subst is None and name == "length":
+                    # Step 1519: length of a char value is its
+                    # character count; length of anything else
+                    # (array, numeric) stays interpreted.
+                    if len(argnodes) != 1:
+                        raise _JitUnsupported("length arity")
+                    return f"len({expr_str(argnodes[0], da, loops)})"
+                # step 1511: inline a pure scalar user function
+                # or anonymous handle (top level), or a nested
+                # pure user function inside one. Arguments are
+                # translated in the caller's scope first; the
+                # body then substitutes them, so an argument
+                # expression is pure by construction of this
+                # subset and repeating it cannot be observed.
+                idef = inlineable.get(name) if subst is None \
+                    else _inline_def(name, top=False)
+                if idef is not None:
+                    if name in inline_stack \
+                            or inline_depth >= 4:
+                        raise _JitUnsupported(
+                            f"inline recursion {name}")
+                    params, fbody, output, captured = idef
+                    if len(argnodes) != len(params):
+                        raise _JitUnsupported(
+                            f"inline arity {name}")
+                    inner = dict(captured)
+                    for pname, anode in zip(params, argnodes):
+                        inner[pname] = (
+                            "(" + expr(anode, da, loops, end_dim,
+                                       subst, inline_depth,
+                                       inline_stack) + ")")
+                    if fbody is None:
+                        out_src = expr(
+                            output, da, loops, None, inner,
+                            inline_depth + 1,
+                            inline_stack + (name,))
+                    else:
+                        for st in fbody:
+                            inner[st[1]] = (
+                                "(" + expr(
+                                    st[2], da, loops, None, inner,
+                                    inline_depth + 1,
+                                    inline_stack + (name,))
+                                + ")")
+                            if len(inner[st[1]]) > 8192:
+                                raise _JitUnsupported(
+                                    "inline expansion")
+                        out_src = inner[output]
+                    if len(out_src) > 8192:
+                        raise _JitUnsupported("inline expansion")
+                    return f"({out_src})"
+                if subst is not None and name in self.functions:
+                    # a user function shadows the builtin inside
+                    # the body; only the inline shape above may
+                    # take it, everything else delegates
+                    raise _JitUnsupported(f"inline call {name}")
                 if name in _JIT_MATH1 and len(argnodes) == 1:
                     return (f"_m_{name}("
-                            f"{expr(argnodes[0], da, loops, end_dim)})")
+                            f"{expr(argnodes[0], da, loops, end_dim, subst, inline_depth, inline_stack)})")
                 if name in _JIT_MATH2 and len(argnodes) == 2:
                     return (f"_m_{name}("
-                            f"{expr(argnodes[0], da, loops, end_dim)}, "
-                            f"{expr(argnodes[1], da, loops, end_dim)})")
+                            f"{expr(argnodes[0], da, loops, end_dim, subst, inline_depth, inline_stack)}, "
+                            f"{expr(argnodes[1], da, loops, end_dim, subst, inline_depth, inline_stack)})")
                 raise _JitUnsupported(f"call {name}")
             raise _JitUnsupported(f"expression {kind}")
 
@@ -13616,6 +14875,15 @@ class Interpreter:
                 return reads_var_expr(node[2], name, allow_sub)
             if kind in ("transpose", "ctranspose"):
                 return reads_var_expr(node[1], name, allow_sub)
+            if kind == "field":
+                # Step 1523: s.x reads no scalar slot for the
+                # struct name itself, but a dynamic field
+                # expression s.(name) reads its expression; the
+                # loop variable inside either must keep its
+                # per-iteration assignment (skip_var proof).
+                return reads_var_expr(node[1], name, allow_sub) \
+                    or (node[3] and reads_var_expr(
+                        node[2], name, allow_sub))
             if kind == "range":
                 return any(part is not None and reads_var_expr(
                     part, name, allow_sub) for part in node[1:])
@@ -13641,6 +14909,17 @@ class Interpreter:
                                arg, name))) \
                             or reads_var_expr(st[3], name,
                                               allow_sub):
+                        return True
+                elif kind == "lassign":
+                    # Step 1523: s.x = <expr> reads expr (and a
+                    # dynamic field step's expression, which
+                    # collect rejects but this scan runs before
+                    # gen() proves the body, so stay exact).
+                    if reads_var_expr(st[3], name, allow_sub) \
+                            or any(step[0] == "fielddyn"
+                                   and reads_var_expr(
+                                       step[1], name, allow_sub)
+                                   for step in st[2]):
                         return True
                 elif kind == "for":
                     if reads_var_expr(st[2], name, allow_sub):
@@ -13685,7 +14964,13 @@ class Interpreter:
             for st in stmts:
                 kind = st[0]
                 if kind == "assign":
-                    emit(f"v_{st[1]} = {expr(st[2], da, loops)}")
+                    # Step 1519: a string-typed target takes
+                    # the string codegen, everything else the
+                    # numeric one.
+                    rhs = expr_str(st[2], da, loops) \
+                        if st[1] in string_writes \
+                        else expr(st[2], da, loops)
+                    emit(f"v_{st[1]} = {rhs}")
                     if written_init[st[1]] is not None \
                             and written_init[st[1]][1]:
                         emit(f"_set_{st[1]} = True")
@@ -13702,6 +14987,15 @@ class Interpreter:
                     off = index_offset(st[1], st[2], da, loops)
                     emit(f"c_{st[1]}[{off}] = "
                          f"{expr(st[3], da, loops)}")
+                elif kind == "lassign":
+                    # Step 1523: proved s.x slot assignment;
+                    # the RHS is a numeric scalar expression
+                    # (a char/sprintf RHS rejects in expr()).
+                    slot = struct_slots.get(
+                        (st[1], st[2][0][1]))
+                    if slot is None:
+                        raise _JitUnsupported("field write")
+                    emit(f"{slot} = {expr(st[3], da, loops)}")
                 elif kind in ("break", "continue"):
                     emit(kind)
                 elif kind == "if":
@@ -13847,7 +15141,7 @@ class Interpreter:
                 and written_init[var][1]:
             emit(f"_set_{var} = True")
         da0 = {name for name, init in written_init.items()
-               if init is not None} | {var}
+               if init is not None} | {var} | set(string_init)
         if body:
             gen(body, da0, [(var, 0, outer_int)])
         else:
@@ -13875,7 +15169,12 @@ class Interpreter:
         return_names = []
         for name in sorted(scalar_writes):
             init = written_init[name]
-            if init is None:
+            if name in string_init:
+                # Step 1519: pre-loop char value as parameter.
+                params.append(f"_p_{name}")
+                args.append(string_init[name])
+                prologue.append(f"    v_{name} = _p_{name}")
+            elif init is None:
                 prologue.append(f"    v_{name} = _UNSET")
             else:
                 params.append(f"_p_{name}")
@@ -13888,6 +15187,13 @@ class Interpreter:
         for name in sorted(inputs):
             params.append(f"_p_{name}")
             args.append(inputs[name][0])
+            prologue.append(f"    v_{name} = _p_{name}")
+        for name in sorted(string_inputs):
+            # Step 1519: existing char variable read in the
+            # loop (length(t)) crosses as a parameter; it is
+            # never written, so nothing commits back.
+            params.append(f"_p_{name}")
+            args.append(string_inputs[name])
             prologue.append(f"    v_{name} = _p_{name}")
         written_arrays = []
         for name in sorted(arrays):
@@ -13964,6 +15270,14 @@ class Interpreter:
             args.append(buf)
             if written:
                 written_arrays.append((name, buf, shape, "cell"))
+        # Step 1523: struct-field slots cross as parameters
+        # holding their pre-loop scalar value; written slots
+        # return after the scalar values and set-flags, at the
+        # positions struct_commit records.
+        for pair in sorted(struct_slots,
+                           key=lambda p: struct_slots[p]):
+            params.append(struct_slots[pair])
+            args.append(struct_init[pair])
         params.extend(["_a0", "_s0", "_c0", "_n0", "_n1_0"])
         args.extend([float(a), float(step), float(colon_c), n, n - 1])
         for i, (name, _flag) in enumerate(commit):
@@ -13971,6 +15285,11 @@ class Interpreter:
             if init is not None and init[1]:
                 return_names.append(f"_set_{name}")
                 commit[i] = (name, len(return_names) - 1)
+        struct_commit = []
+        for pair in sorted(struct_field_writes):
+            return_names.append(struct_slots[pair])
+            struct_commit.append(
+                (pair[0], pair[1], len(return_names) - 1))
         src = (f"def _jit_fn({', '.join(params)}):\n"
                + "\n".join(prologue) + ("\n" if prologue else "")
                + "\n".join(lines) + "\n"
@@ -13978,10 +15297,11 @@ class Interpreter:
         namespace = dict(_JIT_GLOBALS)
         # Generated code needs only its own helpers plus `range`
         # (its emitted loops); never hand it the full builtins.
-        namespace["__builtins__"] = {"range": range}
+        namespace["__builtins__"] = {"range": range, "len": len}
         exec(compile(src, "<taraz-hot-loop>", "exec"), namespace)
         _JIT_STATS["compiled"] += 1
-        return namespace["_jit_fn"], (args, written_arrays), commit
+        return namespace["_jit_fn"], (args, written_arrays), \
+            (commit, struct_commit)
 
     def _exec_for(self, st):
         """for var = expr ... end. A range expression (the common
@@ -14396,6 +15716,10 @@ class Interpreter:
             if node[1] in BUILTINS and (
                     BUILTIN_ARITY.get(node[1], (1, 1))[0] == 0
                     or node[1] in ("figure", "close", "cla", "shg",
+                                    # Gholam (step 1517): bare
+                                    # nexttile/tiledlayout call
+                                    # the builtin, as in MATLAB.
+                                    "nexttile", "tiledlayout",
                                     "axis", "box", "xlim", "ylim",
                                     "toc", "help", "lastwarn", "lasterror",
                                     "warning", "rng", "rand", "randn",
@@ -14465,6 +15789,21 @@ class Interpreter:
                                     "insfilter", "insfilterMARG",
                                     "insfilterAsync",
                                     "rigidtform3d", "affinetform3d",
+                                    # Gholam step1508: bare (no-paren)
+                                    # constructors pinned in compat
+                                    # 521/525/545/549/553/557/589 --
+                                    # MATLAB calls a zero-input
+                                    # constructor by bare name, same
+                                    # as mamfis/dipole above.
+                                    # Gholam step1509: bare
+                                    # inputParser is the common
+                                    # MATLAB spelling (p =
+                                    # inputParser;), same rule.
+                                    "inputParser",
+                                    "rffilter", "regARIMA",
+                                    "rigidBodyTree", "poseGraph",
+                                    "lidarSLAM", "insEKF",
+                                    "uavScenario", "Portfolio",
                                     "keyboard")):
                 requested = self._nout_stack[-1]
                 declared = BUILTIN_ARITY[node[1]][1]
@@ -14630,6 +15969,8 @@ class Interpreter:
             raw = self.eval_child(node[2])
             if isinstance(raw, TallArray):
                 return raw._extend(("unop", node[1]), None)
+            if isinstance(raw, SymExpr):
+                return _sym_unop(node[1], raw)
             if isinstance(raw, TableArray):
                 # direct calculations (step 1290, fuzz1286 D01):
                 # -T / +T / ~T apply variable by variable
@@ -14737,7 +16078,14 @@ class Interpreter:
                 return _char1440_make(
                     ["".join(col) for col in zip(*raw.rows)])
             if isinstance(raw, str):
-                return raw  # 1-D prototype: s' is s
+                # غلام (گام ۱۵۲۶): بردار نویسه‌ای تک‌سطری
+                # ترانهاده‌اش ستون است ('ab' -> 2x1، اوراکل
+                # Octave 8.4)؛ پیش‌تر بی‌تغییر برمی‌گشت و در
+                # ماتریس نویسه‌ای ستون دوم گم می‌شد. تک‌نویسه
+                # و خالی همان می‌مانند ('' در مدل کنونی 1x0).
+                if len(raw) <= 1:
+                    return raw
+                return _char1440_make(list(raw))
             if isinstance(raw, ClassObject) \
                     and kind in raw.cls.methods:
                 return self.call_method(
@@ -14833,6 +16181,11 @@ class Interpreter:
                     return _dict_method(base, name, margs) \
                         if isinstance(base, DictionaryObject) \
                         else _map_method(base, name, margs)
+                if kind_hit == "parser":
+                    # Gholam step1509: p.method(args) form.
+                    return _parser_method(
+                        self, base, name,
+                        self._eval_args(node[2]))
                 if kind_hit == "method":
                     args = self._eval_args(node[2])
                     if isinstance(base, ClassDef):
@@ -14974,6 +16327,12 @@ class Interpreter:
         if isinstance(base, MapObject) and name in (
                 "keys", "values", "isKey", "remove", "length"):
             return "map", base, name
+        # Gholam step1509: inputParser methods p.addRequired(...)
+        # / p.parse(...) dispatch like containers.Map methods.
+        if isinstance(base, InputParserObject) and name in (
+                "addRequired", "addOptional", "addParameter",
+                "parse"):
+            return "parser", base, name
         if isinstance(base, DictionaryObject) and name in (
                 "keys", "values", "isKey", "remove", "entries",
                 "numEntries", "lookup", "insert", "isConfigured",
@@ -15065,6 +16424,9 @@ class Interpreter:
             raise EvalError(
                 f"duration ویژگی {name} ندارد؛ فقط Format هست و "
                 "days(d)/hours(d) عددش می‌کند")
+        if isinstance(base, InputParserObject):
+            # Gholam step1509: documented inputParser properties.
+            return _parser_get_prop(base, name)
         if isinstance(base, MapObject):
             if name == "Count":
                 # step 1364 (fuzz1360 D06): Count is uint64
@@ -15340,6 +16702,9 @@ class Interpreter:
             if isinstance(lv, TallArray):
                 return lv._extend(("binop", op, rv, False), None)
             return rv._extend(("binop", op, lv, True), None)
+        if isinstance(lv, SymExpr) or isinstance(rv, SymExpr):
+            # Gholam (step 1507): symbolic arithmetic/equations
+            return _sym_binop(op, lv, rv)
         if isinstance(lv, DictionaryObject) or \
                 isinstance(rv, DictionaryObject):
             if op in ("==", "~="):
@@ -17470,6 +18835,25 @@ class Interpreter:
                 Interpreter._simple_index_expr(node[3])
         return False
 
+    def _pure_index_has_big_var(self, node):
+        # غلام (گام ۱۵۲۴): درخت خالص اندیس اگر متغیر آرایه‌ای
+        # اندازهٔ بیش از ۱ دارد، اسکالر نیست؛ بی‌ارزیابی برگرد
+        # تا ماسک بزرگ (مثل x>500000) ساخته و دور ریخته نشود.
+        kind = node[0]
+        if kind == "var":
+            if node[1] == "end":
+                return False
+            v = self.env.get(node[1])
+            return type(v) is np.ndarray and v.size > 1
+        if kind == "un":
+            return self._pure_index_has_big_var(node[2])
+        if kind in ("transpose", "ctranspose"):
+            return self._pure_index_has_big_var(node[1])
+        if kind == "bin":
+            return self._pure_index_has_big_var(node[2]) or \
+                self._pure_index_has_big_var(node[3])
+        return False
+
     def _try_scalar_indices(self, shape, argnodes, allow_grow=False):
         """0-based indices when every index argument is a simple
         scalar expression (the a(i) / A(i,j) loop case), else None
@@ -17490,6 +18874,12 @@ class Interpreter:
             try:
                 x = self._simple_scalar_value(a)
                 if x is None:
+                    # غلام (گام ۱۵۲۴): متغیر آرایه‌ای در درخت
+                    # خالص یعنی اندیس اسکالر نیست؛ None برگردان
+                    # و ماسک را این‌جا نساز، مسیر عمومی خودش
+                    # یک بار ارزیابی و خطای درست را می‌دهد.
+                    if self._pure_index_has_big_var(a):
+                        return None
                     v = self.eval_child(a)
                     if isinstance(v, str):
                         raise EvalError("اندیس باید عدد باشد")
@@ -18549,14 +19939,24 @@ class Interpreter:
             lists = self._index_lists(arr.shape, argnodes)
             if len(lists) == 1:
                 idx, ishape = lists[0]
+                # غلام (گام ۱۵۲۶): بردار جهت خودش را زیر
+                # اندیس/ماسک برداری نگه می‌دارد، مثل مسیر
+                # عددی و _GRID؛ ماسک همیشه (n,1) گزارش
+                # می‌شود و سل ردیفی را ستونی می‌کرد.
+                if len(arr.shape) == 2 and 1 in arr.shape \
+                        and arr.size > 1 and len(ishape) == 2 \
+                        and 1 in ishape:
+                    ishape = (len(idx), 1) \
+                        if arr.shape[1] == 1 else (1, len(idx))
                 rows_n = arr.shape[0]
                 picked = [arr.data[i % rows_n][i // rows_n]
                           for i in idx] if rows_n else []
                 if not picked:
-                    return ClassObject(arr.cls, []) \
-                        if ishape == (0, 0) else ClassObject(
-                            arr.cls,
-                            [[] for _ in range(ishape[0])])
+                    return ClassObject(
+                        arr.cls,
+                        [[] for _ in range(ishape[0])],
+                        ncols=ishape[1] if ishape[0] == 0
+                        else None)
                 width = ishape[1]
                 return ClassObject(
                     arr.cls,
@@ -18579,13 +19979,23 @@ class Interpreter:
             lists = self._index_lists(arr.shape, argnodes)
             if len(lists) == 1:
                 idx, ishape = lists[0]
+                # غلام (گام ۱۵۲۶): همان قاعدهٔ جهت بردار در
+                # شاخهٔ سل؛ استراکت ردیفی زیر ماسک ستونی
+                # می‌شد.
+                if len(arr.shape) == 2 and 1 in arr.shape \
+                        and arr.size > 1 and len(ishape) == 2 \
+                        and 1 in ishape:
+                    ishape = (len(idx), 1) \
+                        if arr.shape[1] == 1 else (1, len(idx))
                 rows_n = arr.shape[0]
                 picked = [arr.data[i % rows_n][i // rows_n] for i in idx] \
                     if rows_n else []
                 if not picked:
-                    return StructArray(arr.fields, []) \
-                        if ishape == (0, 0) else StructArray(
-                            arr.fields, [[] for _ in range(ishape[0])])
+                    return StructArray(
+                        arr.fields,
+                        [[] for _ in range(ishape[0])],
+                        ncols=ishape[1] if ishape[0] == 0
+                        else None)
                 width = ishape[1]
                 return StructArray(
                     arr.fields,
@@ -18606,12 +20016,27 @@ class Interpreter:
             lists = self._index_lists(arr.shape, argnodes)
             if len(lists) == 1:
                 idx, ishape = lists[0]
+                # غلام (گام ۱۵۲۶): بردار جهت خودش را زیر
+                # اندیس/ماسک برداری نگه می‌دارد، مثل مسیر
+                # عددی و _GRID (گام ۱۱۳۴)؛ ماسک همیشه
+                # (n,1) گزارش می‌شود و C([true false ...])
+                # روی سل ردیفی 2x1 می‌داد به‌جای 1x2 اوراکل
+                # Octave 8.4 (قرمز compat1030 گام ۱۵۲۵).
+                if len(arr.shape) == 2 and 1 in arr.shape \
+                        and arr.size > 1 and len(ishape) == 2 \
+                        and 1 in ishape:
+                    ishape = (len(idx), 1) \
+                        if arr.shape[1] == 1 else (1, len(idx))
                 rows_n = arr.shape[0]
                 picked = [arr.data[i % rows_n][i // rows_n] for i in idx] \
                     if rows_n else []
                 if not picked:
-                    return CellArray([]) if ishape == (0, 0) else \
-                        CellArray([[] for _ in range(ishape[0])])
+                    # غلام (گام ۱۵۲۶): خالی هم جهت دارد؛
+                    # ردیفی 1x0 و ستونی/ماتریسی 0x1، نه 0x0.
+                    return CellArray(
+                        [[] for _ in range(ishape[0])],
+                        ncols=ishape[1] if ishape[0] == 0
+                        else None)
                 width = ishape[1]
                 return CellArray([picked[k:k + width]
                                   for k in range(0, len(picked), width)])
@@ -18642,6 +20067,12 @@ class Interpreter:
                     return ""
                 nrows = ishape[0] if ishape else 1
                 ncols = ishape[1] if len(ishape) > 1 else 1
+                # غلام (گام ۱۵۲۶): ستون نویسه‌ای (مثل
+                # ترانهادهٔ 'ab') زیر اندیس برداری ستون
+                # می‌ماند؛ y(1:2) ردیفی برمی‌گشت.
+                if len(rows[0]) == 1 and len(rows) > 1 \
+                        and 1 in (nrows, ncols):
+                    nrows, ncols = len(picked), 1
                 if len(picked) != nrows * ncols:
                     nrows, ncols = 1, len(picked)
                 return _char1440_make(
@@ -18679,6 +20110,51 @@ class Interpreter:
                 picked = arr[pos]
             return _logical_scalar(picked) if arr.dtype == bool \
                 else _scalar_array(picked)
+        # غلام (گام ۱۵۲۴): ماسک تک‌اندیسه مستقیم gather شود،
+        # بی‌مادی‌سازی اندیس int64 در _index_arrays. فقط
+        # عبارت خالص (ارزیابی دوباره بی‌اثر جانبی است) و
+        # بردار یا F-contiguous (ravel ستون‌محور نما می‌ماند)؛
+        # بقیه عیناً مسیر عمومی. true بیرون numel خطا، ماسک
+        # کوتاه با false پر، جهت بردار حفظ و ماتریس ستونی.
+        if len(argnodes) == 1 \
+                and self._simple_index_expr(argnodes[0]) \
+                and (arr.flags["F_CONTIGUOUS"]
+                     or (arr.ndim == 2 and 1 in arr.shape)):
+            self._end_stack.append(_shape_numel(arr.shape))
+            try:
+                mask = self.eval_child(argnodes[0])
+            finally:
+                self._end_stack.pop()
+            if type(mask) is np.ndarray and mask.dtype == bool:
+                dim = _shape_numel(arr.shape)
+                flat_mask = mask.ravel(order="F")
+                if flat_mask.size > dim:
+                    if flat_mask[dim:].any():
+                        raise EvalError(
+                            "ماسک منطقی true بیرون از محدودهٔ بعد "
+                            f"انتخاب‌شده ({dim}) دارد")
+                    flat_mask = flat_mask[:dim]
+                flat = arr.ravel(order="F")
+                picked = flat[:flat_mask.size][flat_mask] \
+                    if flat_mask.size < dim else flat[flat_mask]
+                if picked.size == 0:
+                    # غلام (گام ۱۵۲۴): جهت انتخاب خالی همان
+                    # قاعدهٔ مسیر عمومی زیر است (ردیف در،
+                    # 1x0 بیرون؛ ستون و ماتریس 0x1).
+                    ishape = (0, 1)
+                    if arr.ndim == 2:
+                        if arr.shape[0] == 1 and arr.shape[1] != 1:
+                            ishape = (1, 0)
+                        elif arr.shape[1] == 1 \
+                                and arr.shape[0] != 1:
+                            ishape = (0, 1)
+                    return np.empty(ishape, dtype=arr.dtype)
+                if arr.ndim == 2 and 1 in arr.shape \
+                        and arr.size > 1:
+                    return picked.reshape(
+                        (picked.size, 1) if arr.shape[1] == 1
+                        else (1, picked.size))
+                return picked.reshape(picked.size, 1)
         lists = self._index_arrays(arr.shape, argnodes)
         if len(lists) == 1:
             idx, ishape = lists[0]
@@ -19360,6 +20836,14 @@ class Interpreter:
                 raise EvalError(
                     "ویژگی‌های chebfun فقط‌خواندنی‌اند؛ "
                     "Domain/Coefficients/Degree را نمی‌شود نوشت")
+            if isinstance(value, InputParserObject):
+                # Gholam step1509: handle write in place, so
+                # p.KeepUnmatched = true is seen by every alias.
+                if rest:
+                    raise EvalError(
+                        "ویژگی inputParser زنجیره نمی‌شود؛ "
+                        "یکجا مقدار بده")
+                return _parser_set_prop(value, name, val)
             if isinstance(value, InterpolantObject):
                 if rest:
                     raise EvalError(
@@ -19623,12 +21107,23 @@ class Interpreter:
             if value is None:
                 value = StructArray([], [])
             if isinstance(value, CellArray):
+                # Gholam (step 1525): C(1)(1) = v reaches here too
+                # now that chained assignment parses; name the
+                # actual next step instead of always saying .x.
+                if rest[0][0] in ("field", "fielddyn"):
+                    raise EvalError(
+                        "C(i).x معنا ندارد؛ محتوای خانه C{i}.x است")
                 raise EvalError(
-                    "C(i).x معنا ندارد؛ محتوای خانه C{i}.x است")
+                    "زنجیرهٔ مقداردهی پس از C(i) نمی‌نشیند؛ محتوای "
+                    "خانه C{i} است: C{i}(j) = v بنویس")
             if not isinstance(value, StructArray):
+                if rest[0][0] in ("field", "fielddyn"):
+                    raise EvalError(
+                        "فیلد پس از اندیس فقط روی آرایهٔ ساختار و "
+                        "شیء می‌نشیند؛ S(i).x بنویس")
                 raise EvalError(
-                    "فیلد پس از اندیس فقط روی آرایهٔ ساختار و شیء "
-                    "می‌نشیند؛ S(i).x بنویس")
+                    "زنجیرهٔ مقداردهی پس از اندیس () روی این مقدار "
+                    "نمی‌نشیند؛ A(i)(j) = v معنا ندارد")
             positions = self._cell_positions(value.shape, step[1],
                                              allow_grow=True)
             if len(positions) != 1:
@@ -19685,8 +21180,11 @@ class Interpreter:
         positions = self._cell_positions(value.shape, step[1],
                                          allow_grow=True)
         if len(positions) != 1:
+            # Gholam (step 1525): the next step may be (j)/{j},
+            # not only .x, since chained assignment parses now.
             raise EvalError(
-                "مقداردهی فیلدی دقیقاً یک خانه می‌خواهد؛ C{i}.x = v")
+                "مقداردهی زنجیره‌ای دقیقاً یک خانه می‌خواهد؛ "
+                "C{i}.x = v یا C{i}(j) = v بنویس")
         i, j = positions[0]
         cell = self._grown_cell(value, i + 1, j + 1, touch=(i,))
         cell.data[i][j] = self._assign_path(cell.data[i][j], rest, val)
@@ -20173,6 +21671,12 @@ class Interpreter:
                      if node[0] != "colon"]
         if not non_colon:
             self.env[name] = np.empty((0, 0), dtype=existing.dtype)
+            return
+        if any(idx.size == 0 for idx, _s in lists):
+            # Gholam: برش خالی با مقدار خالی حذف نیست، نُ‌اپ است؛
+            # مثل L(k+1:n,k)=A(k+1:n,k)/A(k,k) در k=n که هر دو
+            # طرف 0x1‌اند (corpus48 فصل ۶، اوراکل Octave گام ۱۴۹۸).
+            # A(2,2)=[] با برش غیرخالی همچنان خطای زیر را می‌گیرد.
             return
         if len(non_colon) > 1 or len(lists) < existing.ndim:
             raise EvalError(
@@ -21113,6 +22617,76 @@ def _sprintf_builtin(it, args):
     if not args:
         raise EvalError("sprintf: قالب می‌خواهد")
     return _sprintf(args[0], args[1:])
+
+
+# Step 1519 (speed lane): compiled-loop sprintf. The format is
+# a literal proved at JIT compile time (spec count equals the
+# argument count, no positional identifiers, no asterisk, no
+# recycling), so the parse is cached per format as literal
+# segments plus spec tuples and each call is one join through
+# _format_one -- the interpreter's own conversion, so %d/%f/%g/
+# %s/%c semantics, Inf/NaN spelling and the unsigned wrap are
+# bit-identical by construction. Anything the plan cannot
+# represent raises _JitFallback and the interpreter reruns the
+# loop unchanged.
+_SPRINTF_PLANS = {}
+
+
+def _sprintf_plan(fmt):
+    plan = _SPRINTF_PLANS.get(fmt, False)
+    if plan is not False:
+        return plan
+    segments = []
+    specs = []
+    buf = []
+    i = 0
+    while i < len(fmt):
+        ch = fmt[i]
+        if ch == "\\" and i + 1 < len(fmt) \
+                and fmt[i + 1] in _ESCAPES:
+            buf.append(_ESCAPES[fmt[i + 1]])
+            i += 2
+            continue
+        if ch == "%":
+            if fmt[i + 1:i + 2] == "%":
+                buf.append("%")
+                i += 2
+                continue
+            m = _SPEC_RE.match(fmt, i)
+            if not m or m.group(1) \
+                    or "*" in (m.group(3), m.group(4)):
+                _SPRINTF_PLANS[fmt] = None
+                return None
+            if buf:
+                segments.append("".join(buf))
+                buf = []
+            segments.append(len(specs))
+            specs.append(m.groups())
+            i = m.end()
+            continue
+        buf.append(ch)
+        i += 1
+    if buf:
+        segments.append("".join(buf))
+    plan = (segments, specs)
+    if len(_SPRINTF_PLANS) > 512:
+        _SPRINTF_PLANS.clear()
+    _SPRINTF_PLANS[fmt] = plan
+    return plan
+
+
+def _jit_sprintf(fmt, *values):
+    plan = _sprintf_plan(fmt)
+    if plan is None or len(values) != len(plan[1]):
+        raise _JitFallback("sprintf plan")
+    segments, specs = plan
+    return "".join(
+        seg if type(seg) is str
+        else _format_one(specs[seg], values[seg])
+        for seg in segments)
+
+
+_JIT_GLOBALS["_sprintf_fast"] = _jit_sprintf
 
 
 def _fprintf(it, args):
@@ -22283,6 +23857,264 @@ def _dict_method(d, name, args):
     raise EvalError(f"متد ناشناختهٔ dictionary: {name}")
 
 
+# ---------- inputParser + validateattributes (step 1509) ----------
+# Gholam step1509: the whole block below is the documented
+# MATLAB inputParser scheme (addRequired/addOptional/
+# addParameter/parse). validateattributes, its standard
+# validator companion, already lives in ext_phase616. Semantics checked against GNU Octave
+# 8.4 inputParser as oracle; PartialMatching follows the
+# MathWorks documentation (default true, unambiguous prefix)
+# where Octave leaves it unimplemented.
+
+def _parser_prefix(p):
+    return f"{p.function_name}: " if p.function_name else ""
+
+
+def _parser_get_prop(p, name):
+    if name == "FunctionName":
+        return p.function_name
+    if name == "KeepUnmatched":
+        return _logical_scalar(p.keep_unmatched)
+    if name == "PartialMatching":
+        return _logical_scalar(p.partial_matching)
+    if name == "CaseSensitive":
+        return _logical_scalar(p.case_sensitive)
+    if name == "StructExpand":
+        return _logical_scalar(p.struct_expand)
+    if name == "Parameters":
+        names = [e["name"] for e in p.scheme]
+        return CellArray([names]) if names else CellArray([])
+    if name == "Results":
+        return p.results
+    if name == "Unmatched":
+        return p.unmatched
+    if name == "UsingDefaults":
+        if not p.using_defaults:
+            return CellArray([])
+        return CellArray([list(p.using_defaults)])
+    raise EvalError(
+        f"inputParser ویژگی {name} ندارد؛ FunctionName/"
+        "Parameters/Results/Unmatched/UsingDefaults/"
+        "KeepUnmatched/PartialMatching/CaseSensitive/"
+        "StructExpand هست")
+
+
+def _parser_set_prop(p, name, val):
+    if name == "FunctionName":
+        text = _text_of(val)
+        if text is None:
+            raise EvalError("FunctionName رشته باشد")
+        p.function_name = text
+        return p
+    flags = {"KeepUnmatched": "keep_unmatched",
+             "PartialMatching": "partial_matching",
+             "CaseSensitive": "case_sensitive",
+             "StructExpand": "struct_expand"}
+    if name in flags:
+        if type(val) is np.ndarray and val.size == 1:
+            setattr(p, flags[name], bool(val.ravel()[0]))
+            return p
+        raise EvalError(f"{name} منطقی اسکالر باشد: true/false")
+    if name in _PARSER_PROPS:
+        raise EvalError(f"ویژگی {name} inputParser فقط‌خواندنی است")
+    raise EvalError(f"inputParser ویژگی {name} ندارد")
+
+
+def _parser_add(p, kind, args):
+    """addRequired(p, name[, validator]) /
+    addOptional|addParameter(p, name, default[, validator])."""
+    label = {"required": "addRequired", "optional": "addOptional",
+             "parameter": "addParameter"}[kind]
+    want = (1, 2) if kind == "required" else (2, 3)
+    if not want[0] <= len(args) <= want[1]:
+        raise EvalError(
+            f"{label} ورودی درست نمی‌خواهد: "
+            + (f"{label}(p, 'name'[, validator])"
+               if kind == "required" else
+               f"{label}(p, 'name', default[, validator])"))
+    name = _text_of(args[0])
+    if name is None:
+        raise EvalError(f"{label}: نام ورودی رشته باشد")
+    _validate_field_name(name, label)
+    kinds = [e["kind"] for e in p.scheme]
+    if kind == "required" and any(k != "required" for k in kinds):
+        raise EvalError(
+            "addRequired پس از addOptional/addParameter نمی‌آید؛ "
+            "ترتیب طرح: required، optional، parameter")
+    if kind == "optional" and "parameter" in kinds:
+        raise EvalError(
+            "addOptional پس از addParameter نمی‌آید؛ ترتیب طرح: "
+            "required، optional، parameter")
+    for e in p.scheme:
+        same = e["name"] == name or (
+            not p.case_sensitive
+            and e["name"].lower() == name.lower())
+        if same:
+            raise EvalError(
+                f"{label}: نام {name!r} قبلاً در طرح هست")
+    default = None if kind == "required" else args[1]
+    validator = args[-1] if len(args) == want[1] else None
+    if validator is not None and not isinstance(
+            validator, FunctionHandle):
+        raise EvalError(
+            f"{label}: اعتبارسنج دستگیرهٔ تابع باشد: "
+            f"{label}(p, '{name}'"
+            + (", @isnumeric)" if kind == "required"
+               else ", default, @isnumeric)"))
+    p.scheme.append({"name": name, "kind": kind,
+                     "default": default, "validator": validator})
+    return p
+
+
+def _parser_match(p, text):
+    """(defined parameter name or None, ambiguous names).
+    Exact match first (case per CaseSensitive), then an
+    unambiguous prefix when PartialMatching is on."""
+    params = [e["name"] for e in p.scheme
+              if e["kind"] == "parameter"]
+    fold = (lambda s: s) if p.case_sensitive \
+        else (lambda s: s.lower())
+    for name in params:
+        if fold(name) == fold(text):
+            return name, []
+    if p.partial_matching and text:
+        hits = [n for n in params
+                if fold(n).startswith(fold(text))]
+        if len(hits) == 1:
+            return hits[0], []
+        if len(hits) > 1:
+            return None, hits
+    return None, []
+
+
+def _parser_validate(it, p, entry, value):
+    validator = entry["validator"]
+    if validator is None:
+        return
+    try:
+        out = it.call_handle(validator, [value], 1)
+    except EvalError as exc:
+        raise EvalError(
+            f"{_parser_prefix(p)}اعتبارسنجی {entry['name']} "
+            f"رد شد: {exc}") from None
+    # A validator passes by returning true; returning [] (the
+    # validateattributes idiom) also passes when it did not
+    # raise, as in MATLAB/Octave. Scalar false/0 fails.
+    if type(out) is np.ndarray and out.size == 1 \
+            and not out.ravel()[0]:
+        raise EvalError(
+            f"{_parser_prefix(p)}اعتبارسنجی {entry['name']} "
+            f"رد شد؛ اعتبارسنج {validator!r} نادرست برگرداند")
+
+
+def _parser_parse(it, p, args):
+    required = [e for e in p.scheme if e["kind"] == "required"]
+    optional = [e for e in p.scheme if e["kind"] == "optional"]
+    supplied, unmatched = {}, {}
+    idx = 0
+    for entry in required:
+        if idx >= len(args):
+            raise EvalError(
+                f"{_parser_prefix(p)}ورودی کم است: "
+                f"{entry['name']} لازم است "
+                f"({len(required)} ورودی اجباری)")
+        supplied[entry["name"]] = args[idx]
+        idx += 1
+    for entry in optional:
+        if idx >= len(args):
+            break
+        nxt = args[idx]
+        # An optional stops at a struct (StructExpand) or at a
+        # text that names a parameter, as documented.
+        if p.struct_expand and isinstance(nxt, StructArray) \
+                and nxt.size == 1:
+            break
+        text = _text_of(nxt)
+        if text is not None:
+            hit, ambiguous = _parser_match(p, text)
+            if hit is not None or ambiguous:
+                break
+        supplied[entry["name"]] = nxt
+        idx += 1
+
+    def put(text, value):
+        hit, ambiguous = _parser_match(p, text)
+        if ambiguous:
+            raise EvalError(
+                f"{_parser_prefix(p)}نام {text!r} مبهم است؛ "
+                "می‌تواند " + " یا ".join(ambiguous)
+                + " باشد؛ نام کامل بنویس")
+        if hit is None:
+            if p.keep_unmatched:
+                unmatched[text] = value
+                return
+            raise EvalError(
+                f"{_parser_prefix(p)}پارامتر ناشناخته {text!r}؛ "
+                "پارامترها: "
+                + (", ".join(e["name"] for e in p.scheme
+                             if e["kind"] == "parameter")
+                   or "هیچ"))
+        supplied[hit] = value   # repeated parameter: last wins
+
+    while idx < len(args):
+        arg = args[idx]
+        if p.struct_expand and isinstance(arg, StructArray) \
+                and arg.size == 1:
+            for field in arg.fields:
+                put(field, arg.data[0][0][field])
+            idx += 1
+            continue
+        text = _text_of(arg)
+        if text is None:
+            raise EvalError(
+                f"{_parser_prefix(p)}نام پارامتر رشته باشد؛ "
+                "ورودی موقعیتی اضافه یا نام/مقدار ناقص است")
+        if idx + 1 >= len(args):
+            raise EvalError(
+                f"{_parser_prefix(p)}برای پارامتر {text!r} "
+                "مقدار نیامده است")
+        put(text, args[idx + 1])
+        idx += 2
+    for entry in p.scheme:
+        if entry["name"] in supplied:
+            _parser_validate(it, p, entry,
+                             supplied[entry["name"]])
+    fields = [e["name"] for e in p.scheme]
+    row = {e["name"]: supplied[e["name"]]
+           if e["name"] in supplied
+           else _copy_value(e["default"]) for e in p.scheme}
+    p.results = StructArray(fields, [[row]])
+    p.unmatched = StructArray(list(unmatched), [[unmatched]])
+    p.using_defaults = [e["name"] for e in p.scheme
+                        if e["kind"] != "required"
+                        and e["name"] not in supplied]
+    return p
+
+
+def _parser_method(it, p, name, args):
+    if name == "parse":
+        return _parser_parse(it, p, args)
+    kind = {"addRequired": "required",
+            "addOptional": "optional",
+            "addParameter": "parameter"}[name]
+    return _parser_add(p, kind, args)
+
+
+def _parser_builtin(name):
+    def run(it, a):
+        if name == "inputParser":
+            if a:
+                raise EvalError(
+                    "inputParser ورودی نمی‌گیرد: p = inputParser")
+            return InputParserObject()
+        if not a or not isinstance(a[0], InputParserObject):
+            raise EvalError(
+                f"{name} یک inputParser می‌خواهد: "
+                f"{name}(p, ...)")
+        return _parser_method(it, a[0], name, a[1:])
+    return run
+
+
 def _map_method(m, name, args):
     """keys/values/isKey/remove/length on a containers.Map, shared
     by the builtin forms keys(m) and the method forms m.keys()."""
@@ -22384,6 +24216,8 @@ def _class_name(v):
     if isinstance(v, UIObject):
         return "matlab.ui.Figure" if v.kind == "uifigure" \
             else "matlab.ui.control." + v.kind[2:].capitalize()
+    if isinstance(v, SymExpr):
+        return "sym"
     if isinstance(v, ChebfunObject):
         return "chebfun"
     if isinstance(v, InterpolantObject):
@@ -22400,6 +24234,9 @@ def _class_name(v):
         return "onCleanup"
     if isinstance(v, MapObject):
         return "containers.Map"
+    if isinstance(v, InputParserObject):
+        # Gholam step1509
+        return "inputParser"
     if isinstance(v, ClassObject):
         return v.cls.qualified_name
     if isinstance(v, str):
@@ -22464,6 +24301,9 @@ def _isa_builtin(it, a):
         hit = target in ("onCleanup", "handle")
     elif isinstance(v, MapObject):
         hit = target in ("containers.Map", "handle")
+    elif isinstance(v, InputParserObject):
+        # Gholam step1509
+        hit = target in ("inputParser", "handle")
     elif isinstance(v, ClassObject):
         hit = v.cls.is_subclass_of(target)
     elif isinstance(v, GpuArray):
@@ -22487,9 +24327,20 @@ def _isa_builtin(it, a):
     return _logical_scalar(hit)
 
 
+# Gholam step1509: documented inputParser surface, shared by
+# properties/methods/isprop/ismethod.
+_PARSER_PROPS = ["CaseSensitive", "FunctionName", "KeepUnmatched",
+                 "Parameters", "PartialMatching", "Results",
+                 "StructExpand", "Unmatched", "UsingDefaults"]
+_PARSER_METHODS = ["addOptional", "addParameter", "addRequired",
+                   "parse"]
+
+
 def _properties_builtin(it, a):
     if len(a) != 1:
         raise EvalError("properties یک ورودی می‌خواهد: properties(obj)")
+    if isinstance(a[0], InputParserObject):
+        return CellArray([[n] for n in _PARSER_PROPS])
     cls = _resolve_class_arg(it, "properties", a[0])
     names = [p.name for p in cls.props.values()
              if p.get_access == "public" and not p.hidden]
@@ -22499,6 +24350,8 @@ def _properties_builtin(it, a):
 def _methods_builtin(it, a):
     if len(a) != 1:
         raise EvalError("methods یک ورودی می‌خواهد: methods(obj)")
+    if isinstance(a[0], InputParserObject):
+        return CellArray([[n] for n in _PARSER_METHODS])
     cls = _resolve_class_arg(it, "methods", a[0])
     names = [m.name for m in cls.methods.values()
              if m.access == "public" and not m.hidden
@@ -22509,6 +24362,8 @@ def _methods_builtin(it, a):
 def _isprop_builtin(it, a):
     if len(a) != 2 or not isinstance(a[1], str):
         raise EvalError("isprop دو ورودی می‌خواهد: isprop(obj, 'x')")
+    if isinstance(a[0], InputParserObject):
+        return _logical_scalar(a[1] in _PARSER_PROPS)
     cls = _resolve_class_arg(it, "isprop", a[0])
     return _logical_scalar(a[1] in cls.props)
 
@@ -22517,6 +24372,8 @@ def _ismethod_builtin(it, a):
     if len(a) != 2 or not isinstance(a[1], str):
         raise EvalError(
             "ismethod دو ورودی می‌خواهد: ismethod(obj, 'dist')")
+    if isinstance(a[0], InputParserObject):
+        return _logical_scalar(a[1] in _PARSER_METHODS)
     cls = _resolve_class_arg(it, "ismethod", a[0])
     return _logical_scalar(a[1] in cls.methods
                            and "." not in a[1])
@@ -24114,6 +25971,340 @@ def _image_read_tiff(name, data):
     return gray
 
 
+# Gholam (step 1506): baseline JPEG reader for imread.  corpus48
+# histogram_equalization.m died at imread('../images/head1.jpg')
+# with "format unknown"; JPEG is the commonest photo format a
+# MATLAB course script reads, so it is decoded here from the
+# JFIF/JPEG spec (ITU T.81): Huffman sequential DCT (SOF0/SOF1),
+# 8-bit, 1 or 3 components, any sampling factors, restart
+# markers, 8/16-bit quant tables.  Progressive (SOF2), arithmetic
+# coding, 12-bit and 4-component CMYK raise a clear Persian
+# error instead of returning wrong pixels.  Colour returns
+# m-by-n-by-3 double in [0, 255] as MATLAB's imread shape does
+# (the older formats keep their pinned luma contract); gray
+# returns m-by-n.  2x chroma upsampling uses the triangle
+# filter libjpeg calls fancy; against PIL/libjpeg this decoder
+# agrees within 2 units on 4:2:0/4:2:2/4:4:4 test images and
+# within 1 on the corpus48 head1.jpg.
+_JPEG_ZIGZAG = (
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5,
+    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21,
+    28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30,
+    37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61,
+    54, 47, 55, 62, 63)
+_JPEG_IDCT = np.array([
+    [(0.5 / np.sqrt(2.0) if u == 0 else 0.5)
+     * np.cos((2 * x + 1) * u * np.pi / 16.0)
+     for u in range(8)] for x in range(8)])
+
+
+class _JpegError(Exception):
+    pass
+
+
+class _JpegBits:
+    """Entropy bit reader: unstuffs FF00, stops at markers."""
+
+    __slots__ = ("data", "pos", "acc", "nbits", "marker")
+
+    def __init__(self, data, pos):
+        self.data, self.pos = data, pos
+        self.acc, self.nbits, self.marker = 0, 0, None
+
+    def _fill(self):
+        data, n = self.data, len(self.data)
+        while self.nbits <= 56:
+            if self.marker is not None or self.pos >= n:
+                return
+            byte = data[self.pos]
+            if byte != 0xFF:
+                self.acc = (self.acc << 8) | byte
+                self.nbits += 8
+                self.pos += 1
+                continue
+            nxt = data[self.pos + 1] if self.pos + 1 < n else 0
+            if nxt == 0x00:            # stuffed FF data byte
+                self.acc = (self.acc << 8) | 0xFF
+                self.nbits += 8
+                self.pos += 2
+            elif nxt == 0xFF:          # fill byte, skip one FF
+                self.pos += 1
+            else:                      # real marker: stop here
+                self.marker = nxt
+                return
+
+    def bits(self, count):
+        if count == 0:
+            return 0
+        self._fill()
+        if self.nbits < count:
+            raise _JpegError("دادهٔ فشردهٔ JPEG بریده است")
+        self.nbits -= count
+        return (self.acc >> self.nbits) & ((1 << count) - 1)
+
+    def symbol(self, table):
+        code = 0
+        for length in range(1, 17):
+            code = (code << 1) | self.bits(1)
+            hit = table.get((length << 16) | code)
+            if hit is not None:
+                return hit
+        raise _JpegError("کد هافمن JPEG ناشناخته است")
+
+    def receive_extend(self, size):
+        if size == 0:
+            return 0
+        value = self.bits(size)
+        if value < (1 << (size - 1)):
+            value -= (1 << size) - 1
+        return value
+
+    def restart(self):
+        # Entropy data is padded with 1-bits to a byte boundary
+        # before RSTn; the prefetched accumulator can only hold
+        # those pad bits, because _fill never loads past a marker.
+        self.acc, self.nbits = 0, 0
+        self._fill()
+        if self.marker is None or not 0xD0 <= self.marker <= 0xD7:
+            raise _JpegError("نشانگر ری‌استارت JPEG نیست")
+        self.pos += 2
+        self.marker = None
+
+
+def _image_read_jpeg(name, data):
+    def fail(msg):
+        raise EvalError(f"{name}: {msg}")
+
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        fail("سربرگ JPEG خراب است")
+    quant, huff_dc, huff_ac = {}, {}, {}
+    comps, width, height = None, 0, 0
+    restart_every, adobe_transform = 0, None
+    pos, scan_at, scan = 2, None, None
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            fail("ساختار JPEG خراب است")
+        marker = data[pos + 1]
+        if marker == 0xFF:              # fill byte
+            pos += 1
+            continue
+        if marker == 0xD9:              # EOI
+            break
+        if 0xD0 <= marker <= 0xD7 or marker == 0x01:
+            pos += 2
+            continue
+        seg_len = _struct_mod.unpack_from(">H", data, pos + 2)[0]
+        seg = data[pos + 4:pos + 2 + seg_len]
+        if seg_len < 2 or len(seg) != seg_len - 2:
+            fail("تکهٔ JPEG بریده است")
+        if marker == 0xDB:              # DQT
+            at = 0
+            while at < len(seg):
+                pq, tq = seg[at] >> 4, seg[at] & 15
+                step = 2 if pq else 1
+                raw = seg[at + 1:at + 1 + 64 * step]
+                if len(raw) != 64 * step:
+                    fail("جدول کوانتیزهٔ JPEG بریده است")
+                if pq:
+                    vals = _struct_mod.unpack(">64H", raw)
+                else:
+                    vals = tuple(raw)
+                quant[tq] = np.array(vals, dtype=float)
+                at += 1 + 64 * step
+        elif marker == 0xC4:            # DHT
+            at = 0
+            while at < len(seg):
+                tc, th = seg[at] >> 4, seg[at] & 15
+                counts = seg[at + 1:at + 17]
+                total = sum(counts)
+                symbols = seg[at + 17:at + 17 + total]
+                if len(counts) != 16 or len(symbols) != total:
+                    fail("جدول هافمن JPEG بریده است")
+                table, code, idx = {}, 0, 0
+                for length in range(1, 17):
+                    for _ in range(counts[length - 1]):
+                        table[(length << 16) | code] = symbols[idx]
+                        code += 1
+                        idx += 1
+                    code <<= 1
+                (huff_dc if tc == 0 else huff_ac)[th] = table
+                at += 17 + total
+        elif marker == 0xDD:            # DRI
+            if len(seg) != 2:
+                fail("تکهٔ DRI JPEG خراب است")
+            restart_every = _struct_mod.unpack(">H", seg)[0]
+        elif marker == 0xEE:            # APP14 Adobe
+            if len(seg) >= 12 and seg[:5] == b"Adobe":
+                adobe_transform = seg[11]
+        elif marker in (0xC0, 0xC1):    # SOF0 baseline / SOF1
+            if len(seg) < 6:
+                fail("سربرگ قاب JPEG بریده است")
+            precision = seg[0]
+            height = _struct_mod.unpack_from(">H", seg, 1)[0]
+            width = _struct_mod.unpack_from(">H", seg, 3)[0]
+            ncomp = seg[5]
+            if precision != 8:
+                fail(f"JPEG با دقت {precision} بیت پشتیبانی "
+                     "نمی‌شود (فقط ۸ بیت)")
+            if width < 1 or height < 1 or len(seg) != 6 + 3 * ncomp:
+                fail("ابعاد یا مؤلفه‌های JPEG نادرست است")
+            if ncomp not in (1, 3):
+                fail(f"JPEG با {ncomp} مؤلفه پشتیبانی نمی‌شود "
+                     "(فقط خاکستری و رنگی سه‌مؤلفه‌ای؛ CMYK نه)")
+            comps = []
+            for i in range(ncomp):
+                cid, hv, tq = seg[6 + 3 * i:9 + 3 * i]
+                h, v = hv >> 4, hv & 15
+                if not 1 <= h <= 4 or not 1 <= v <= 4:
+                    fail("ضریب نمونه‌برداری JPEG نادرست است")
+                comps.append(dict(id=cid, h=h, v=v, tq=tq,
+                                  dc_pred=0, blocks=None))
+        elif marker == 0xC2:
+            fail("JPEG پیشرو (progressive) پشتیبانی نمی‌شود؛ "
+                 "فایل را baseline ذخیره کن")
+        elif 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8,
+                                                       0xCC):
+            fail("این گونهٔ JPEG (حسابی یا بی‌اتلاف) پشتیبانی "
+                 "نمی‌شود؛ فقط baseline هافمن")
+        elif marker == 0xDA:            # SOS: entropy data follows
+            if comps is None or not seg:
+                fail("اسکن JPEG پیش از قاب آمده است")
+            ns = seg[0]
+            if ns != len(comps) or len(seg) != 1 + 2 * ns + 3:
+                fail("سربرگ اسکن JPEG نادرست است")
+            by_id = {c["id"]: c for c in comps}
+            scan = []
+            for i in range(ns):
+                cid, tt = seg[1 + 2 * i], seg[2 + 2 * i]
+                if cid not in by_id:
+                    fail("مؤلفهٔ اسکن JPEG در قاب نیست")
+                comp = by_id[cid]
+                comp["dc"] = huff_dc.get(tt >> 4)
+                comp["ac"] = huff_ac.get(tt & 15)
+                if comp["dc"] is None or comp["ac"] is None \
+                        or comp["tq"] not in quant:
+                    fail("جدول هافمن یا کوانتیزهٔ JPEG نیست")
+                scan.append(comp)
+            scan_at = pos + 2 + seg_len
+            break
+        pos += 2 + seg_len
+    if comps is None or scan is None:
+        fail("JPEG بدون قاب یا اسکن است")
+
+    h_max = max(c["h"] for c in comps)
+    v_max = max(c["v"] for c in comps)
+    mcus_x = -(-width // (8 * h_max))
+    mcus_y = -(-height // (8 * v_max))
+    for comp in comps:
+        comp["bw"] = mcus_x * comp["h"]
+        comp["bh"] = mcus_y * comp["v"]
+        comp["blocks"] = np.zeros((comp["bh"], comp["bw"], 64))
+
+    bits = _JpegBits(data, scan_at)
+
+    def decode_block(comp):
+        coeff = np.zeros(64)
+        size = bits.symbol(comp["dc"])
+        if size > 15:
+            raise _JpegError("اندازهٔ DC در JPEG نادرست است")
+        comp["dc_pred"] += bits.receive_extend(size)
+        coeff[0] = comp["dc_pred"]
+        k = 1
+        while k < 64:
+            rs = bits.symbol(comp["ac"])
+            run, size = rs >> 4, rs & 15
+            if size == 0:
+                if run != 15:           # EOB
+                    break
+                k += 16                 # ZRL
+                continue
+            k += run
+            if k > 63 or size > 15:
+                raise _JpegError("ضریب AC در JPEG نادرست است")
+            coeff[k] = bits.receive_extend(size)
+            k += 1
+        return coeff * quant[comp["tq"]]
+
+    try:
+        total_mcus = mcus_x * mcus_y
+        for mcu in range(total_mcus):
+            if restart_every and mcu and mcu % restart_every == 0:
+                bits.restart()
+                for comp in comps:
+                    comp["dc_pred"] = 0
+            my, mx = divmod(mcu, mcus_x)
+            for comp in scan:
+                for by in range(comp["v"]):
+                    for bx in range(comp["h"]):
+                        comp["blocks"][my * comp["v"] + by,
+                                       mx * comp["h"] + bx] = \
+                            decode_block(comp)
+    except _JpegError as exc:
+        fail(str(exc))
+
+    planes = []
+    for comp in comps:
+        blocks = np.zeros((comp["bh"], comp["bw"], 8, 8))
+        flat = blocks.reshape(comp["bh"], comp["bw"], 64)
+        flat[:, :, list(_JPEG_ZIGZAG)] = comp["blocks"]
+        spatial = _JPEG_IDCT @ blocks @ _JPEG_IDCT.T + 128.0
+        plane = spatial.transpose(0, 2, 1, 3).reshape(
+            comp["bh"] * 8, comp["bw"] * 8)
+        comp_h = -(-height * comp["v"] // v_max)
+        comp_w = -(-width * comp["h"] // h_max)
+        plane = plane[:comp_h, :comp_w]
+        # Gholam (step 1506): 2x chroma upsampling uses the
+        # triangle (libjpeg "fancy") filter, not nearest: on a
+        # 4:2:0 test image nearest differed from libjpeg by up
+        # to 29 units, triangle by at most 2.  Other ratios keep
+        # nearest-neighbour.
+        for axis, target in ((0, height), (1, width)):
+            have = plane.shape[axis]
+            if have == target:
+                continue
+            if target in (2 * have, 2 * have - 1):
+                prev = np.roll(plane, 1, axis=axis)
+                nxt = np.roll(plane, -1, axis=axis)
+                edge_lo = [slice(None)] * 2
+                edge_hi = [slice(None)] * 2
+                edge_lo[axis], edge_hi[axis] = 0, -1
+                prev[tuple(edge_lo)] = plane[tuple(edge_lo)]
+                nxt[tuple(edge_hi)] = plane[tuple(edge_hi)]
+                even = (3.0 * plane + prev) / 4.0
+                odd = (3.0 * plane + nxt) / 4.0
+                shape = list(plane.shape)
+                shape[axis] = 2 * have
+                up = np.empty(shape)
+                lo = [slice(None)] * 2
+                hi = [slice(None)] * 2
+                lo[axis] = slice(0, None, 2)
+                hi[axis] = slice(1, None, 2)
+                up[tuple(lo)], up[tuple(hi)] = even, odd
+                plane = up
+                crop = [slice(None)] * 2
+                crop[axis] = slice(0, target)
+                plane = plane[tuple(crop)]
+            else:
+                idx = (np.arange(target) * have) // target
+                plane = np.take(plane, idx, axis=axis)
+        planes.append(plane)
+
+    if len(planes) == 1:
+        img = planes[0]
+    else:
+        ids = [c["id"] for c in comps]
+        if ids == [82, 71, 66] or adobe_transform == 0:
+            img = np.stack(planes, axis=2)      # stored RGB
+        else:                                   # JFIF YCbCr
+            y, cb, cr = planes
+            cb, cr = cb - 128.0, cr - 128.0
+            img = np.stack([
+                y + 1.402 * cr,
+                y - 0.344136286 * cb - 0.714136286 * cr,
+                y + 1.772 * cb], axis=2)
+    return np.clip(np.rint(img), 0.0, 255.0)
+
+
 def _imread_candidates(it, filename):
     """Search order for a bare file name, MATLAB-style: the
     current folder first, then the user's addpath folders in
@@ -24142,11 +26333,15 @@ def _imread_candidates(it, filename):
 
 
 def _imread_builtin(it, a):
-    """imread(filename): grayscale image file (PGM/PPM P2/P3/
-    P5/P6, BMP 8/24/32-bit uncompressed, PNG gray/RGB 8/16-bit
-    non-interlaced, TIFF gray/palette/RGB 8/16-bit) as a
-    double matrix in [0, 255]; colour files convert by ITU-R
-    BT.601 luma. The format is sniffed from the file magic,
+    """imread(filename): image file (PGM/PPM P2/P3/P5/P6, BMP
+    8/24/32-bit uncompressed, PNG gray/RGB 8/16-bit
+    non-interlaced, TIFF gray/palette/RGB 8/16-bit, baseline
+    JPEG gray/RGB) as double in [0, 255].  The older formats
+    return a grayscale matrix (colour by ITU-R BT.601 luma,
+    the pinned contract); JPEG is new and returns MATLAB's
+    shape instead: m-by-n gray, m-by-n-by-3 colour, so
+    rgb2gray(imread('photo.jpg')) works as written.  The
+    format is sniffed from the file magic,
     not the extension. A bare name is searched in the current
     folder, then the addpath folders, then the bundled
     synthetic demo data (cameraman.tif, coins.png, pout.tif --
@@ -24183,10 +26378,13 @@ def _imread_builtin(it, a):
         img = _image_read_png(name, data)
     elif data[:2] in (b"II", b"MM"):
         img = _image_read_tiff(name, data)
+    elif data[:2] == b"\xff\xd8":
+        # Gholam (step 1506): baseline JPEG, see _image_read_jpeg
+        img = _image_read_jpeg(name, data)
     else:
         raise EvalError(
             "imread: قالب فایل شناخته نشد؛ PGM و PPM و BMP "
-            "و PNG و TIFF خاکستری پشتیبانی می‌شود")
+            "و PNG و TIFF و JPEG پشتیبانی می‌شود")
     return np.asarray(img, dtype=float)
 
 
@@ -27661,10 +29859,125 @@ def _uchart_builtin(it, a):
     return _multi_out(it, [tbl, _scalar_array(ubar)])
 
 
+def _capability_specs_struct(data, specs):
+    """Gholam (step 1516): documented S = capability(x, specs)
+    form (MathWorks R2026b, replaces capafit): x a numeric
+    vector, specs = [LSL USL] with -Inf/Inf for an open side,
+    NaN observations ignored.  Returns the documented struct:
+    P/Pl/Pu (inside / below LSL / above USL, summing to 1),
+    Cp/Cpl/Cpu/Cpk each with a 2x1 CI, Distribution 'Normal',
+    mu and sigma (sample s).  CpCI is the exact chi-square
+    interval on df = n-1; Cpl/Cpu/Cpk CIs are the Bissell
+    approximation se = sqrt(1/(9n) + C^2/(2(n-1))) at 95%
+    (the documented default level is assumed, not verified
+    against a live MATLAB).  An open side gives Inf for its
+    one-sided index and for Cp, matching the old capafit
+    arithmetic; that case is likewise unverified live."""
+    if isinstance(data, str) or isinstance(specs, str):
+        raise EvalError(
+            "capability: داده و specs عددی‌اند: "
+            "S = capability(x, [LSL USL])")
+    try:
+        x = np.asarray(data, dtype=float)
+        sp = np.asarray(specs, dtype=float)
+    except (TypeError, ValueError):
+        raise EvalError(
+            "capability: داده و specs عددی‌اند: "
+            "S = capability(x, [LSL USL])") from None
+    if x.ndim > 2 or (x.ndim == 2 and min(x.shape) > 1):
+        raise EvalError(
+            "capability: x بردار عددی است؛ برای زیرگروه فرم "
+            "capability(data, LSL, USL) را بده")
+    x = x.ravel(order="F")
+    x = x[~np.isnan(x)]
+    if x.size < 2 or not np.all(np.isfinite(x)):
+        raise EvalError(
+            "capability: دست‌کم دو مشاهدهٔ متناهی (NaN کنار "
+            "گذاشته می‌شود) لازم است")
+    if sp.size != 2 or sp.ndim > 2 or (sp.ndim == 2
+                                      and min(sp.shape) > 1):
+        raise EvalError("capability: specs باید [LSL USL] باشد")
+    lsl, usl = (float(v) for v in sp.ravel(order="F"))
+    if math.isnan(lsl) or math.isnan(usl) or not lsl < usl:
+        raise EvalError(
+            "capability: LSL باید از USL کوچک‌تر باشد؛ سمت باز "
+            "با -Inf یا Inf است")
+    if not (math.isfinite(lsl) or math.isfinite(usl)):
+        raise EvalError(
+            "capability: دست‌کم یک حد مشخصه متناهی لازم است")
+    n = int(x.size)
+    mu = float(x.mean())
+    sigma = float(x.std(ddof=1))
+    if sigma <= 0:
+        raise EvalError(
+            "capability: پراکندگی داده صفر است؛ شاخص قابلیت "
+            "تعریف نمی‌شود")
+
+    def phi(z):
+        return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+
+    pl = phi((lsl - mu) / sigma) if math.isfinite(lsl) else 0.0
+    pu = 1.0 - phi((usl - mu) / sigma) \
+        if math.isfinite(usl) else 0.0
+    cpu = (usl - mu) / (3.0 * sigma) \
+        if math.isfinite(usl) else math.inf
+    cpl = (mu - lsl) / (3.0 * sigma) \
+        if math.isfinite(lsl) else math.inf
+    cp = (usl - lsl) / (6.0 * sigma) \
+        if math.isfinite(lsl) and math.isfinite(usl) else math.inf
+    cpk = min(cpu, cpl)
+    # Gholam: CpCI دقیق خی‌دو است؛ بقیه تقریب Bissell (بالا).
+    if math.isfinite(cp):
+        df = n - 1
+        spc = _special()
+        lo = cp * math.sqrt(
+            2.0 * float(spc.gammaincinv(df / 2.0, 0.025)) / df)
+        hi = cp * math.sqrt(
+            2.0 * float(spc.gammaincinv(df / 2.0, 0.975)) / df)
+        cp_ci = np.array([[lo], [hi]])
+    else:
+        cp_ci = np.array([[math.inf], [math.inf]])
+
+    def bissell(c):
+        if not math.isfinite(c):
+            return np.array([[math.inf], [math.inf]])
+        se = math.sqrt(1.0 / (9.0 * n) + c * c / (2.0 * (n - 1)))
+        half = 1.959963984540054 * se
+        return np.array([[c - half], [c + half]])
+
+    fields = ["P", "Pl", "Pu", "Cp", "CpCI", "Cpl", "CplCI",
+              "Cpu", "CpuCI", "Cpk", "CpkCI", "Distribution",
+              "mu", "sigma"]
+    data_out = {
+        "P": _scalar_array(1.0 - pl - pu),
+        "Pl": _scalar_array(pl),
+        "Pu": _scalar_array(pu),
+        "Cp": _scalar_array(cp),
+        "CpCI": cp_ci,
+        "Cpl": _scalar_array(cpl),
+        "CplCI": bissell(cpl),
+        "Cpu": _scalar_array(cpu),
+        "CpuCI": bissell(cpu),
+        "Cpk": _scalar_array(cpk),
+        "CpkCI": bissell(cpk),
+        "Distribution": "Normal",
+        "mu": _scalar_array(mu),
+        "sigma": _scalar_array(sigma),
+    }
+    return StructArray(fields, [[data_out]])
+
+
 def _capability_builtin(it, a):
+    # Gholam (step 1516): two documented shapes share the name:
+    # S = capability(x, [LSL USL]) struct form, and the older
+    # Taraz IE form capability(data, LSL, USL) with subgroups.
+    if len(a) == 2:
+        return _capability_specs_struct(a[0], a[1])
     if len(a) != 3:
         raise EvalError(
-            "capability سه ورودی می‌خواهد: capability(data, LSL, USL)")
+            "capability دو یا سه ورودی می‌خواهد: "
+            "S = capability(x, [LSL USL]) یا "
+            "capability(data, LSL, USL)")
     idx, mu, sw, so = ie_capability(*a)
     return _multi_out(it, [idx, _scalar_array(mu),
                            _scalar_array(sw), _scalar_array(so)])
@@ -29198,54 +31511,66 @@ def _find_builtin(it, a):
                 "find(X, n) یا find(X, n, 'last') است")
     if isinstance(v, SparseArray):
         v = v.full()
+    # Gholam: گام ۱۵۲۷ — مسیر قدیم کل آرایه را list() می‌کرد و برای
+    # hits و linear و row و col و v پنج حلقهٔ پایتونی می‌زد، حتی وقتی
+    # فقط k خواسته شده بود؛ ماسک ۱e6 حدود ۱٫۹ ثانیه می‌گرفت (۹۷۰ برابر
+    # Octave در گام ۱۵۲۵). حالا flatnonzero برداری است و row/col/v
+    # فقط با nout>1 ساخته می‌شوند. معناشناسی دست‌نخورده است: جهت
+    # بردار سطری، خالی‌ها، k و first/last، منطقی/مختلط/NaN ناصفر.
     if isinstance(v, str):
         shape = (1, len(v))
-        flat = [1.0] * len(v)  # every character is nonzero
-        values = list(v)
-    elif type(v) is np.ndarray:
+        values = v  # every character is nonzero
+        hits = np.arange(len(v), dtype=np.intp)
+    elif type(v) is np.ndarray and v.dtype.kind in "biufc":
         shape = _matlab_shape(v.shape)
         arr = v.reshape(shape)
-        flat = list(arr.ravel(order="F"))
-        values = flat
+        # Gholam: بردار تک‌بعدی در هر دو ترتیب یکی است و ravel
+        # پیش‌فرض نما می‌دهد؛ فقط ماتریس واقعی کپی F می‌خواهد.
+        # step 265: complex entries are nonzero when either part
+        # is; flatnonzero keeps that (find([0+1i 2]) -> [1 2]),
+        # and NaN/Inf count as nonzero, -0 does not.
+        values = arr.ravel(order="F") \
+            if shape[0] > 1 and shape[1] > 1 else arr.ravel()
+        hits = np.flatnonzero(values)
+    elif type(v) is np.ndarray:
+        # Gholam: dtype غیرعددی (object و مانندش) همان مسیر
+        # عنصری قدیم را می‌رود تا خطاهایش هم عین قبل بماند.
+        shape = _matlab_shape(v.shape)
+        values = list(v.reshape(shape).ravel(order="F"))
+        hits = np.array([i for i, x in enumerate(values) if x != 0],
+                        dtype=np.intp)
     else:
         raise EvalError(
             "find: ورودی باید ماتریس عددی/منطقی یا رشته باشد")
-    # step 265: complex entries are nonzero when either part is;
-    # float(x) discarded the imaginary part (find([0+1i 2]) -> [2])
-    hits = [i for i, x in enumerate(flat) if x != 0]
     if count is not None:
         hits = hits[-count:] if last else hits[:count]
     rows = shape[0]
-    linear = np.array([float(i + 1) for i in hits])
     # step 1035 D3: every find output keeps a row vector's
-    # orientation, [row, col, v] included, empty hits as 1x0
+    # orientation, [row, col, v] included, empty hits as 1x0;
+    # reshape(orient) alone gives 1x0 for a row and 0x1 else.
     orient = (1, -1) if shape[0] == 1 and shape[1] != 1 \
         else (-1, 1)
-    if orient == (1, -1):
-        k = linear.reshape(1, -1)  # row vector in, row vector out
-    elif not hits:
-        k = np.empty((0, 1))
-    else:
-        k = linear.reshape(-1, 1)
+    k = (hits.astype(float) + 1.0).reshape(orient)
+    requested = it._nout_stack[-1]
+    if requested <= 1 and not isinstance(values, list):
+        return k
     if rows == 0:
         row = col = np.empty((0, 1))
     else:
-        row = np.array([float(i % rows + 1) for i in hits]) \
-            .reshape(orient)
-        col = np.array([float(i // rows + 1) for i in hits]) \
-            .reshape(orient)
+        row = (hits % rows + 1).astype(float).reshape(orient)
+        col = (hits // rows + 1).astype(float).reshape(orient)
     if isinstance(v, str):
         found = "".join(values[i] for i in hits)
-    elif v.dtype == bool:
-        found = np.array([bool(values[i]) for i in hits],
-                         dtype=bool).reshape(orient)
-    elif np.iscomplexobj(v):
-        found = np.array([complex(values[i]) for i in hits]) \
-            .reshape(orient)
-    else:
+    elif isinstance(values, list):
         found = np.array([float(values[i]) for i in hits]) \
             .reshape(orient)
-    requested = it._nout_stack[-1]
+    elif v.dtype == bool:
+        found = values[hits].reshape(orient)
+    elif np.iscomplexobj(v):
+        found = values[hits].astype(np.complex128) \
+            .reshape(orient)
+    else:
+        found = values[hits].astype(float).reshape(orient)
     if requested <= 1:
         return k
     return _multi_out(it, [row, col, found])
@@ -34048,6 +36373,25 @@ def _dim_arg(name, v):
 
 
 def _diff_builtin(it, a):
+    if a and isinstance(a[0], SymExpr):
+        # Gholam (step 1507): diff(f), diff(f, x), diff(f, x, n)
+        expr = a[0]
+        name, n = None, 1
+        for extra in a[1:]:
+            if isinstance(extra, SymExpr) and extra.kind == "var":
+                name = extra.val
+            else:
+                nv = scalar(extra)
+                if nv != int(nv) or nv < 0:
+                    raise EvalError("diff: n عدد صحیح نامنفی است")
+                n = int(nv)
+        if name is None:
+            name = _sym_default_var(expr)
+        if name is None:
+            return _sym_num(0)
+        for _ in range(n):
+            expr = _sym_diff(expr, name)
+        return expr
     if a and isinstance(a[0], ChebfunObject):
         if len(a) > 2:
             raise EvalError(
@@ -38426,14 +40770,45 @@ def _butter_builtin(it, a):
     return _multi_out(it, [b.reshape(1, -1), den.reshape(1, -1)])
 
 
+def _filter_plot(it, panels):
+    """Gholam (step 1505): register a filter-analysis plot as
+    real figure series instead of loose ASCII lines, so
+    findall/get/set/title(ax,...) and exportgraphics see the
+    same objects MATLAB creates. panels is a list of
+    (series, title, xlabel, ylabel); several panels become a
+    rows-by-1 subplot grid in the current figure (freqz),
+    one panel replaces the current axes unless hold is on.
+    The figure renders as text at drawnow / end of run, as
+    every other plot does."""
+    fig = _ensure_figure(it)
+    if len(panels) > 1:
+        fig["rows"], fig["cols"] = len(panels), 1
+        fig["axes"] = [_new_axes() for _ in panels]
+        fig["current"] = 0
+        targets = fig["axes"]
+    else:
+        ax = fig["axes"][fig["current"]]
+        if ax["series"] and not ax["hold"]:
+            ax = _new_axes()
+            fig["axes"][fig["current"]] = ax
+        targets = [ax]
+    for ax, (series, title, xlabel, ylabel) in zip(targets,
+                                                   panels):
+        ax["series"].extend(series)
+        ax["title"], ax["xlabel"], ax["ylabel"] = \
+            title, xlabel, ylabel
+        ax["grid"] = True
+    return None
+
+
 def _freqz_builtin(it, a):
     """freqz(b[, a[, n | w[, fs | 'whole']]]): frequency response
     H(e^{jw}) = B(e^{jw})/A(e^{jw}) as columns [h, w]. A scalar
     third input is the point count (default 512) on [0, pi) -- or
     [0, 2*pi) with 'whole'; a vector third input is w itself in
     rad/sample, or f in Hz when fs follows, and then the second
-    output is f in Hz. With no output the magnitude in dB is drawn
-    as text, as MATLAB opens a figure."""
+    output is f in Hz. With no output MATLAB's magnitude and
+    phase subplots are registered in the current figure."""
     if not a or len(a) > 5:
         raise EvalError(
             "freqz یک تا پنج ورودی می‌خواهد: [h, w] = freqz(b, a) یا "
@@ -38496,12 +40871,20 @@ def _freqz_builtin(it, a):
     h = (np.exp(-1j * np.outer(w, kb)) @ b) \
         / (np.exp(-1j * np.outer(w, ka)) @ den)
     if it._nout_stack[-1] == 0:
+        # Gholam (step 1505): MATLAB freqz opens a figure with
+        # magnitude and phase subplots; the old text-only draw
+        # registered no series, so findall(gcf,'Type','line')
+        # was empty and set(...) fell through to the control
+        # set (corpus48 FIR line 63). Register real panels.
         mag_db = 20 * np.log10(np.maximum(np.abs(h), 1e-6))
+        phase_deg = np.degrees(np.unwrap(np.angle(h)))
         unit = "Hz" if fs is not None else "rad/sample"
-        it.output.extend(ascii_plot(
-            [(freq, mag_db, None, "solid")],
-            title="freqz magnitude (dB)", xlabel=unit,
-            ylabel="dB", grid=True))
+        _filter_plot(it, [
+            ([(freq, mag_db, None, "solid")],
+             "Magnitude Response (dB)", unit, "Magnitude (dB)"),
+            ([(freq, phase_deg, None, "solid")],
+             "Phase Response (degrees)", unit, "Phase (degrees)"),
+        ])
         return None
     return _multi_out(it, [h.reshape(-1, 1),
                            np.asarray(freq, dtype=float).reshape(-1, 1)])
@@ -38603,10 +40986,10 @@ def _grpdelay_builtin(it, a):
         gd = np.real((eb @ (kb * b)) / (eb @ b)
                      - (ea @ (ka * den)) / (ea @ den))
     if it._nout_stack[-1] == 0:
-        it.output.extend(ascii_plot(
-            [(freq, gd, None, "solid")],
-            title="grpdelay (samples)",
-            xlabel="rad/sample", ylabel="samples", grid=True))
+        # Gholam (step 1505): real figure series, see _filter_plot
+        _filter_plot(it, [([(freq, gd, None, "solid")],
+                           "Group Delay", "rad/sample",
+                           "samples")])
         return None
     return _multi_out(it, [gd.reshape(-1, 1),
                            freq.reshape(-1, 1)])
@@ -38623,10 +41006,10 @@ def _phasez_builtin(it, a):
     w, freq = _filter_freq_spec("phasez", rest)
     phi = np.unwrap(np.angle(_filter_response(b, den, w)))
     if it._nout_stack[-1] == 0:
-        it.output.extend(ascii_plot(
-            [(freq, phi, None, "solid")],
-            title="phasez (rad, unwrapped)",
-            xlabel="rad/sample", ylabel="rad", grid=True))
+        # Gholam (step 1505): real figure series, see _filter_plot
+        _filter_plot(it, [([(freq, phi, None, "solid")],
+                           "Phase Response (radians)",
+                           "rad/sample", "rad")])
         return None
     return _multi_out(it, [phi.reshape(-1, 1),
                            freq.reshape(-1, 1)])
@@ -38701,11 +41084,13 @@ def _imp_step_builtin(kind):
         if fs is not None:
             t = t / fs
         if it._nout_stack[-1] == 0:
-            it.output.extend(ascii_plot(
-                [(t, np.real(y), "*", None)],
-                title=f"{kind} response",
-                xlabel="s" if fs is not None else "samples",
-                ylabel="amplitude", grid=True))
+            # Gholam (step 1505): real figure series (stem-like
+            # markers), see _filter_plot; corpus48 FIR titles
+            # and exports this figure after impz.
+            _filter_plot(it, [([(t, np.real(y), "*", None)],
+                               f"{kind} response",
+                               "s" if fs is not None else "samples",
+                               "amplitude")])
             return None
         return _multi_out(it, [_maybe_real(y).reshape(-1, 1),
                                t.reshape(-1, 1)])
@@ -38741,16 +41126,58 @@ def _freqs_builtin(it, a):
     with np.errstate(divide="ignore", invalid="ignore"):
         h = np.polyval(b, s) / np.polyval(den, s)
     if it._nout_stack[-1] == 0:
+        # Gholam (step 1505): real figure series, see _filter_plot
         mag_db = 20 * np.log10(np.maximum(np.abs(h), 1e-12))
         xs = np.log10(w) if np.all(w > 0) else w
-        it.output.extend(ascii_plot(
-            [(xs, mag_db, None, "solid")],
-            title="freqs magnitude (dB)",
-            xlabel="log10(rad/s)" if np.all(w > 0) else "rad/s",
-            ylabel="dB", grid=True))
+        _filter_plot(it, [([(xs, mag_db, None, "solid")],
+                           "Magnitude Response (dB)",
+                           "log10(rad/s)" if np.all(w > 0)
+                           else "rad/s", "Magnitude (dB)")])
         return None
     return _multi_out(it, [h.reshape(-1, 1),
                            np.asarray(w, dtype=float).reshape(-1, 1)])
+
+
+def _zplane_builtin(it, a):
+    """zplane(b, a) / zplane(z, p): pole-zero plot in the
+    current figure -- unit circle, zeros as circles, poles as
+    crosses. Gholam (step 1505): corpus48 FIR calls
+    zplane(num_coeff, den_coeff) and then titles/exports the
+    figure; zplane did not exist at all. MATLAB's documented
+    disambiguation: row vectors are numerator/denominator
+    coefficients (z^-1 powers, as everywhere here), column
+    vectors are the zeros/poles themselves."""
+    if len(a) != 2:
+        raise EvalError(
+            "zplane دو ورودی می‌خواهد: zplane(b, a) یا zplane(z, p)")
+    first = _numeric_arg("zplane", a[0])
+    second = _numeric_arg("zplane", a[1])
+    for mat in (first, second):
+        if mat.ndim > 2 or min(mat.shape) != 1 \
+                or not np.all(np.isfinite(mat)):
+            raise EvalError(
+                "zplane: هر دو ورودی بردار متناهی‌اند: "
+                "zplane(b, a) ردیفی یا zplane(z, p) ستونی")
+    if first.shape[1] == 1 and second.shape[1] == 1 \
+            and max(first.size, second.size) > 1:
+        zeros = first.ravel().astype(complex)
+        poles = second.ravel().astype(complex)
+    else:
+        b = _coef_vector("zplane", a[0], "b")
+        den = _coef_vector("zplane", a[1], "a")
+        if den[0] == 0:
+            raise EvalError("zplane: a(1) نباید صفر باشد")
+        zeros = np.asarray(_root_column(b),
+                           dtype=complex).ravel()
+        poles = np.asarray(_root_column(den),
+                           dtype=complex).ravel()
+    theta = np.linspace(0, 2 * np.pi, 361)
+    _filter_plot(it, [([
+        (np.cos(theta), np.sin(theta), None, "solid"),
+        (np.real(zeros), np.imag(zeros), "o", None),
+        (np.real(poles), np.imag(poles), "x", None),
+    ], "Pole-Zero Plot", "Real Part", "Imaginary Part")])
+    return None
 
 
 def _root_column(coefs):
@@ -59109,6 +61536,14 @@ def _elementary_builtin(name):
         if len(a) != 1:
             raise EvalError(
                 f"{name} یک ورودی می‌خواهد: y = {name}(x)")
+        if isinstance(a[0], SymExpr) or _is_struct_sym(a[0]):
+            # Gholam (step 1507): sin(x) on a sym stays symbolic
+            # (corpus48 Lec_4 died here: no elementary dispatch
+            # on the struct sym at all)
+            if name not in _SYM_FUNC_NAMES:
+                raise EvalError(
+                    f"{name} روی sym پشتیبانی نمی‌شود")
+            return _sym_func(name, _sym_from_value(a[0]))
         if isinstance(a[0], SparseArray) and name in (
                 "sin", "tan", "asin", "atan", "sinh", "tanh",
                 "sqrt"):
@@ -64196,7 +66631,11 @@ def ascii_plot(series, width=61, height=17, title="", xlabel="",
             if np.isinf(x) or np.isinf(y):
                 raise ValueError("plot: مقدار نامتناهی رسم نمی‌شود")
             if not (np.isnan(x) or np.isnan(y)):
-                pts.append((float(x), float(y)))
+                # Gholam (step 1504): MATLAB ignores imaginary
+                # parts of complex plot data (with a warning);
+                # float(complex) leaked ComplexWarning and the
+                # cell math below crashed on corpus48 butterworth.
+                pts.append((float(np.real(x)), float(np.real(y))))
     if not pts:
         raise ValueError("plot: نقطهٔ قابل رسم نیست")
     xmin = min(p[0] for p in pts)
@@ -64224,7 +66663,9 @@ def ascii_plot(series, width=61, height=17, title="", xlabel="",
                 canvas[r][c] = "."
     for xs, ys, marker, line in series:
         cells = [None if (np.isnan(x) or np.isnan(y))
-                 else (row(y), col(x)) for x, y in zip(xs, ys)]
+                 else (row(float(np.real(y))),
+                       col(float(np.real(x))))
+                 for x, y in zip(xs, ys)]
         if line:
             step = {"solid": 1, "dashed": 2, "dotted": 3}[line]
             for a, b in zip(cells, cells[1:]):
@@ -64320,32 +66761,103 @@ def _render_axes(ax, width=61, height=17):
 
 def _render_figure(fig):
     """ASCII lines for one figure: a single axes at full size,
-    a subplot grid side by side, empty panels left blank."""
+    a subplot grid side by side, empty panels left blank.
+    Gholam (step 1517): a tiledlayout span (nexttile([r c]))
+    renders as one wider/taller block over its cells, and the
+    layout xlabel/ylabel (xlabel(t,...)/ylabel(t,...)) print
+    under / down the left gutter of the whole grid."""
     if not any(ax["series"] for ax in fig["axes"]):
         return []
     lines = []
     if fig["sgtitle"]:
         lines.append(fig["sgtitle"])
     rows, cols = fig["rows"], fig["cols"]
+    layout = fig.get("tiled") or {}
     if rows * cols == 1:
-        return lines + _render_axes(fig["axes"][0])
+        lines = lines + _render_axes(fig["axes"][0])
+        if layout.get("ylabel"):
+            lines = _layout_ylabel_gutter(
+                lines, layout["ylabel"])
+        if layout.get("xlabel"):
+            total = max(len(line) for line in lines)
+            lines.append(layout["xlabel"].center(total).rstrip())
+        return lines
     width = max(18, 48 // cols)
     height = 17 if rows == 1 else max(8, 17 // rows)
+    # Gholam (step 1517): TileSpacing is the ASCII gutter
+    # between tiles ('loose' keeps the subplot 2-space gap).
+    sep = {"none": 0, "tight": 1, "compact": 1,
+           "loose": 2}.get(layout.get("tile_spacing"), 2)
+    spans = layout.get("spans", {})
+    covered = set()
+    for cell, (rspan, cspan) in spans.items():
+        r0, c0 = divmod(cell, cols)
+        for dr in range(rspan):
+            for dc in range(cspan):
+                if dr or dc:
+                    covered.add((r0 + dr) * cols + c0 + dc)
+    blocks = {}
     for r in range(rows):
-        blocks = []
         for c in range(cols):
-            ax = fig["axes"][r * cols + c]
-            blocks.append(_render_axes(ax, width, height)
-                          if ax["series"] or ax["title"]
-                          else ["(empty)"])
-        block_w = [max(len(line) for line in b) for b in blocks]
-        block_h = max(len(b) for b in blocks)
-        for i in range(block_h):
-            parts = []
-            for b, w in zip(blocks, block_w):
-                parts.append((b[i] if i < len(b) else "").ljust(w))
-            lines.append("  ".join(parts).rstrip())
+            cell = r * cols + c
+            if cell in covered:
+                continue
+            rspan, cspan = spans.get(cell, (1, 1))
+            ax = fig["axes"][cell]
+            blocks[cell] = (
+                _render_axes(ax, width * cspan + sep * (cspan - 1),
+                             height * rspan)
+                if ax["series"] or ax["title"] else ["(empty)"],
+                rspan, cspan)
+    col_w = [0] * cols
+    row_h = [0] * rows
+    for cell, (block, rspan, cspan) in blocks.items():
+        r, c = divmod(cell, cols)
+        if cspan == 1:
+            col_w[c] = max(col_w[c],
+                           max(len(line) for line in block))
+        if rspan == 1:
+            row_h[r] = max(row_h[r], len(block))
+    for cell, (block, rspan, cspan) in blocks.items():
+        r, c = divmod(cell, cols)
+        need_w = max(len(line) for line in block)
+        have_w = sum(col_w[c:c + cspan]) + sep * (cspan - 1)
+        if need_w > have_w:
+            col_w[c + cspan - 1] += need_w - have_w
+        if len(block) > sum(row_h[r:r + rspan]):
+            row_h[r + rspan - 1] += \
+                len(block) - sum(row_h[r:r + rspan])
+    x_off = [sum(col_w[:c]) + sep * c for c in range(cols)]
+    y_off = [sum(row_h[:r]) for r in range(rows)]
+    canvas = [""] * sum(row_h)
+    for cell, (block, rspan, cspan) in blocks.items():
+        r, c = divmod(cell, cols)
+        for i, line in enumerate(block):
+            y = y_off[r] + i
+            canvas[y] = canvas[y].ljust(x_off[c]) + line
+    grid_lines = [line.rstrip() for line in canvas]
+    if layout.get("ylabel"):
+        grid_lines = _layout_ylabel_gutter(
+            grid_lines, layout["ylabel"])
+    lines.extend(grid_lines)
+    if layout.get("xlabel"):
+        total = max(len(line) for line in grid_lines)
+        lines.append(layout["xlabel"].center(total).rstrip())
     return lines
+
+
+def _layout_ylabel_gutter(lines, ylabel):
+    """Gholam (step 1517): layout ylabel down a left gutter,
+    one character per line, centred on the grid."""
+    height = max(len(lines), len(ylabel))
+    start = (height - len(ylabel)) // 2
+    out = []
+    for i in range(height):
+        ch = ylabel[i - start] \
+            if start <= i < start + len(ylabel) else " "
+        body = lines[i] if i < len(lines) else ""
+        out.append(f"{ch} {body}".rstrip())
+    return out
 
 
 def _flush_figure(it):
@@ -64392,27 +66904,66 @@ def _plot_numeric(v):
     return as_array(v)
 
 
+_LINE_PROPS = {
+    "linewidth": "pos", "markersize": "pos", "color": "color",
+    "markerfacecolor": "color", "markeredgecolor": "color",
+    "linestyle": "text", "marker": "text", "displayname": "text",
+}
+
+
+def _consume_line_props(args, i):
+    """Consume trailing line name-value pairs at args[i:] (step
+    1502): semilogx(w,abs(H),"LineWidth",2,"Color",[0 0 1]) from
+    corpus48 butterworth died here — plot's ext layer stripped
+    pairs but semilogx/semilogy/loglog share this core parser and
+    did not. Values are validated; rendering ignores them, as
+    before. Returns the index past the pairs."""
+    while i < len(args):
+        key = _text_scalar(args[i])
+        kind = _LINE_PROPS.get(key.lower()) if key else None
+        if kind is None:
+            return i
+        if i + 1 >= len(args):
+            raise EvalError(f"plot: {key} مقدار می‌خواهد")
+        val = args[i + 1]
+        if kind == "pos":
+            if not (scalar(val) > 0):
+                raise EvalError(f"plot: {key} عدد مثبت می‌خواهد")
+        elif kind == "color" and _text_scalar(val) is None:
+            arr = np.asarray(as_array(val), dtype=float).ravel()
+            if arr.size != 3 or np.any((arr < 0) | (arr > 1)):
+                raise EvalError(
+                    f"plot: {key} بردار RGB در [0 1] می‌خواهد")
+        elif kind == "text" and _text_scalar(val) is None:
+            raise EvalError(f"plot: {key} رشته می‌خواهد")
+        i += 2
+    return i
+
+
 def _plot_series(args, marker_offset):
     """Parse plot arguments into [(xs, ys, marker, line), ...]:
     plot(y), plot(x,y), plot(x,Y) with a series per column of Y,
-    several x,y pairs, each optionally followed by a style string."""
+    several x,y pairs, each optionally followed by a style string
+    and/or line name-value pairs."""
     if not args:
         raise EvalError("plot دست‌کم یک ورودی می‌خواهد: plot(y) یا plot(x,y)")
     series = []
     i = 0
     while i < len(args):
-        if isinstance(args[i], str):
+        if isinstance(args[i], str) or _text_scalar(args[i]) is not None:
             raise EvalError("plot: سبک خط باید پس از داده بیاید")
-        if i + 1 < len(args) and not isinstance(args[i + 1], str):
+        if i + 1 < len(args) and _text_scalar(args[i + 1]) is None:
             xarg, yarg = args[i], args[i + 1]
             i += 2
         else:
             xarg, yarg = None, args[i]
             i += 1
         style = None
-        if i < len(args) and isinstance(args[i], str):
-            style = args[i]
+        if i < len(args) and _text_scalar(args[i]) is not None \
+                and _text_scalar(args[i]).lower() not in _LINE_PROPS:
+            style = _text_scalar(args[i])
             i += 1
+        i = _consume_line_props(args, i)
         ymat = _plot_numeric(yarg)
         if ymat.size == 0:
             raise EvalError("plot: دادهٔ خالی رسم نمی‌شود")
@@ -64557,6 +67108,45 @@ def _ui_set_prop(obj, name, val):
             f"{obj.kind} ویژگی {name} ندارد؛ ویژگی‌ها: "
             + "، ".join(sorted(obj.props)))
     kind = obj.kind
+    if kind == "tiledlayout":
+        # Gholam (step 1517): layout properties validate and
+        # sync into the live layout dict, so t.TileSpacing =
+        # 'compact' and title(t,...) never disagree.
+        layout = getattr(obj, "_layout", None)
+        if key == "GridSize":
+            raise EvalError(
+                "tiledlayout: GridSize فقط‌خواندنی است؛ "
+                "چیدمان تازه با tiledlayout(m, n) بساز")
+        if key in ("TileSpacing", "Padding", "TileIndexing"):
+            allowed = ("rowmajor", "columnmajor") \
+                if key == "TileIndexing" else \
+                ("loose", "compact", "tight", "none")
+            text = _text_of(val)
+            if text is None \
+                    or text.strip().lower() not in allowed:
+                raise EvalError(
+                    f"tiledlayout: {key} یکی از "
+                    + "/".join(f"'{v}'" for v in allowed)
+                    + " است")
+            obj.props[key] = text.strip().lower()
+            if layout is not None:
+                layout[{"TileSpacing": "tile_spacing",
+                        "Padding": "padding",
+                        "TileIndexing": "tile_indexing"}[key]] = \
+                    obj.props[key]
+            return obj
+        if key in ("Title", "XLabel", "YLabel"):
+            text = _text_of(val)
+            if text is None:
+                raise EvalError(
+                    f"tiledlayout: {key} رشته می‌خواهد")
+            obj.props[key] = text
+            if layout is not None:
+                layout[key.lower()] = text
+                if key == "Title" \
+                        and getattr(obj, "_fig", None) is not None:
+                    obj._fig["sgtitle"] = text
+            return obj
     if key in ("Name", "Text", "Tag", "Tooltip", "Placeholder"):
         text = _text_of(val)
         if text is None:
@@ -64684,6 +67274,11 @@ def _ui_get_prop(obj, name):
             f"{obj.kind} ویژگی {name} ندارد؛ ویژگی‌ها: "
             + "، ".join(sorted(obj.props)))
     val = obj.props[key]
+    if key == "GridSize":
+        # Gholam (step 1517): t.GridSize is a [m n] row
+        # (NaN on the unbounded side of flow/vertical/
+        # horizontal), not the stored list.
+        return np.array([val], dtype=float)
     if key == "Position" or key == "Limits":
         return np.array([val], dtype=float) if val is not None \
             else _empty_array()
@@ -64878,7 +67473,12 @@ def _plot_builtin(it, a):
     offset = len(ax["series"]) if ax["hold"] else 0
     series = _plot_series(a, offset)
     if ax["series"] and not ax["hold"]:
-        if fig["rows"] * fig["cols"] == 1 and len(it.figures) == 1:
+        # Gholam (step 1517): a 1x1 tiledlayout is still a
+        # layout -- replotting its tile replaces the tile,
+        # it must not flush the whole figure (legacy flow).
+        if fig["rows"] * fig["cols"] == 1 \
+                and len(it.figures) == 1 \
+                and not fig.get("tiled"):
             # legacy single-figure flow: print it, start fresh
             _flush_figure(it)
             fig = _ensure_figure(it)
@@ -64891,11 +67491,112 @@ def _plot_builtin(it, a):
     return None
 
 
+_LABEL_PROPS = {
+    "fontsize": "num", "fontname": "text", "fontweight": "text",
+    "fontangle": "text", "color": "color", "interpreter": "text",
+    "horizontalalignment": "text", "verticalalignment": "text",
+    "rotation": "num", "backgroundcolor": "color",
+    "edgecolor": "color", "linewidth": "num", "margin": "num",
+    "units": "text", "position": "vec", "visible": "text",
+}
+
+
+def _text_scalar(v):
+    """char vector or 1x1 string scalar as Python str, else None."""
+    if isinstance(v, str):
+        return v
+    if isinstance(v, StringArray) and v.size == 1 \
+            and v.data[0][0] is not None:
+        return v.data[0][0]
+    return None
+
+
+def _axes_handle_target(it, value):
+    """Axes dict for a graphics axes handle, else None. Gholam
+    (step 1505): title(ax, '...') after findall (corpus48 FIR)
+    needs the step-1010 registry read here: codes are
+    1010000000+seq and recs carry fig/panel; a deleted or
+    foreign code is None so the caller errors in Persian.
+    The gca UIObject stands for the current axes."""
+    if isinstance(value, UIObject):
+        return _cur_axes(it) if value.kind == "axes" else None
+    if type(value) is not np.ndarray or value.size != 1 \
+            or np.iscomplexobj(value):
+        return None
+    code = float(value.ravel()[0])
+    if code != int(code) or code <= 1010000000:
+        return None
+    rec = (getattr(it, "_gfx1010", None) or {}).get(
+        "recs", {}).get(int(code) - 1010000000)
+    if not rec or rec.get("kind") != "axes":
+        return None
+    fig = it.figures.get(rec["fig"])
+    if fig is None or fig is not rec.get("fig_ref") \
+            or rec["panel"] >= len(fig["axes"]):
+        return None
+    return fig["axes"][rec["panel"]]
+
+
 def _label_builtin(name):
     def run(it, a):
-        if len(a) != 1 or not isinstance(a[0], str):
+        # Gholam (step 1501): documented name-value form
+        # xlabel('Time','FontSize',10) (corpus48 Lec_5 died on it)
+        # and a string-scalar label xlabel("Time").
+        # Gholam (step 1505): leading axes handle title(ax,...).
+        # Gholam (step 1517): leading tiledlayout handle
+        # title(t,...)/xlabel(t,...)/ylabel(t,...) sets the
+        # layout-level label, not the current tile's.
+        layout = _layout_handle_target(it, a[0]) if a else None
+        target = None
+        if layout is not None:
+            a = a[1:]
+        else:
+            target = _axes_handle_target(it, a[0]) if a else None
+            if target is not None:
+                a = a[1:]
+        label = _text_scalar(a[0]) if a else None
+        if label is None:
             raise EvalError(f"{name} یک رشته می‌خواهد: {name}('...')")
-        _cur_axes(it)[name] = a[0]
+        rest = a[1:]
+        if len(rest) % 2:
+            raise EvalError(
+                f"{name}: ویژگی‌ها جفت نام-مقدارند: "
+                f"{name}('...','FontSize',10)")
+        props = {}
+        for j in range(0, len(rest), 2):
+            key = _text_scalar(rest[j])
+            kind = _LABEL_PROPS.get(key.lower()) if key else None
+            if kind is None:
+                raise EvalError(
+                    f"{name}: ویژگی ناشناخته: {key!r}؛ "
+                    "FontSize/FontWeight/Color/Interpreter و مانند آن")
+            val = rest[j + 1]
+            if kind == "num":
+                if not (scalar(val) > 0) and key.lower() != "rotation":
+                    raise EvalError(f"{name}: {key} عدد مثبت می‌خواهد")
+            elif kind == "text" and _text_scalar(val) is None:
+                raise EvalError(f"{name}: {key} رشته می‌خواهد")
+            elif kind == "color" and _text_scalar(val) is None:
+                arr = np.asarray(as_array(val), dtype=float).ravel()
+                if arr.size != 3 or np.any((arr < 0) | (arr > 1)):
+                    raise EvalError(
+                        f"{name}: {key} بردار RGB در [0 1] می‌خواهد")
+            props[key] = val
+        if layout is not None:
+            fig, lay = layout
+            lay[name] = label
+            lay["obj"].props[
+                {"title": "Title", "xlabel": "XLabel",
+                 "ylabel": "YLabel"}[name]] = label
+            if name == "title":
+                fig["sgtitle"] = label
+            if props:
+                lay[name + "_props"] = props
+            return None
+        ax = target if target is not None else _cur_axes(it)
+        ax[name] = label
+        if props:
+            ax[name + "_props"] = props
         return None
     return run
 
@@ -65039,10 +67740,26 @@ def _xylim_builtin(name):
         ax = _cur_axes(it)
         if not a:
             return np.array([_axes_limits(ax)[name == "ylim"]], dtype=float)
-        if len(a) == 1 and isinstance(a[0], str) \
-                and a[0].strip().lower() == "auto":
-            ax[name] = None
-            return None
+        if len(a) == 1 and isinstance(a[0], str):
+            # Gholam (step 1500): documented limit modes; corpus48
+            # control scripts call `ylim padded` (command syntax)
+            # and ylim('padded') used to leak a raw Python float
+            # conversion error. tight/padded/auto refit to the
+            # data, manual freezes the current limits, mode
+            # reports auto/manual.
+            mode = a[0].strip().lower()
+            if mode in ("auto", "tight", "padded"):
+                ax[name] = None
+                return None
+            if mode == "manual":
+                ax[name] = list(
+                    _axes_limits(ax)[name == "ylim"])
+                return None
+            if mode == "mode":
+                return "manual" if ax.get(name) else "auto"
+            raise EvalError(
+                f"{name}: حالت ناشناخته؛ auto/tight/padded/"
+                f"manual/mode یا {name}([lo hi])")
         if len(a) != 1:
             raise EvalError(f"{name} صفر یا یک ورودی می‌خواهد")
         ax[name] = _limit_pair(name, a[0])
@@ -65089,6 +67806,13 @@ def _subplot_builtin(it, a):
         raise EvalError(
             f"subplot: p میان 1 و {rows * cols} است")
     fig = _ensure_figure(it)
+    # Gholam (step 1517): subplot takes the figure back from
+    # a tiledlayout; the layout handle is invalidated so a
+    # later title(t,...) errors instead of labelling a grid
+    # that no longer exists.
+    if fig.get("tiled"):
+        fig["tiled"]["obj"].valid = False
+        del fig["tiled"]
     if (fig["rows"], fig["cols"]) != (rows, cols):
         old = fig["axes"]
         fig["axes"] = [old[i] if i < len(old) else _new_axes()
@@ -65096,6 +67820,430 @@ def _subplot_builtin(it, a):
         fig["rows"], fig["cols"] = rows, cols
     fig["current"] = pos - 1
     return _scalar_array(float(pos))
+
+
+# Gholam (step 1517): tiledlayout/nexttile, the documented
+# MATLAB tiled chart layout (R2019b+), were undefined -- every
+# modern multi-panel script died on them. Core-only on purpose:
+# the figure grid, the ASCII/SVG/PDF/PNG renderers, the
+# title/xlabel/ylabel label builtin and the 1x1-figure flush
+# trap in _plot_builtin all live here, and the ext register(H)
+# helpers expose none of them, so an ext module would have to
+# import mr privates and duplicate the axes-handle registry
+# (patch on patch). The layout reuses the subplot panel grid:
+# fig["axes"] is the tile grid, fig["current"] the current
+# tile, and fig["tiled"] carries mode/occupancy/spans/labels.
+# The layout handle is a UIObject (kind "tiledlayout") so
+# t.TileSpacing etc. read/write through the house property
+# machinery; nexttile returns the same numeric axes-handle
+# code subplot returns (step-1010 registry format, shared
+# cache key, so title(ax,...)/get/set see the same axes).
+_TILE_SPACING_VALUES = ("loose", "compact", "tight", "none")
+_TILE_INDEXING_VALUES = ("rowmajor", "columnmajor")
+_LAYOUT_MODES = ("flow", "vertical", "horizontal")
+
+
+def _layout_handle_target(it, value):
+    """(fig, layout) for a live tiledlayout handle, None for
+    anything else; a dead layout handle is a clear error."""
+    if not isinstance(value, UIObject) \
+            or value.kind != "tiledlayout":
+        return None
+    fig = getattr(value, "_fig", None)
+    layout = getattr(value, "_layout", None)
+    if not value.valid or fig is None or layout is None \
+            or it.figures.get(fig["number"]) is not fig \
+            or fig.get("tiled") is not layout:
+        raise EvalError(
+            "tiledlayout: این چیدمان دیگر زنده نیست (شکل بسته "
+            "یا پاک یا با subplot جایگزین شده است)")
+    return fig, layout
+
+
+def _axes_handle_code(it, fig, panel):
+    """Numeric axes handle for a panel, in the step-1010
+    registry format (1010000000+seq, rec kind/fig/panel/
+    fig_ref, cache key ("axes", id(fig), panel)) so the code
+    nexttile returns is the very code subplot/findall return
+    for the same panel and title(ax,...) resolves it."""
+    st = getattr(it, "_gfx1010", None)
+    if st is None:
+        st = {"next": 1, "recs": {}, "cache": {},
+              "ui_axes": {}, "root": {}}
+        it._gfx1010 = st
+    key = ("axes", id(fig), panel)
+    seq = st["cache"].get(key)
+    if seq is None or seq not in st["recs"]:
+        seq = st["next"]
+        st["next"] += 1
+        st["recs"][seq] = {"kind": "axes", "fig": fig["number"],
+                           "panel": panel, "fig_ref": fig,
+                           "seq": seq, "props": {}}
+        st["cache"][key] = seq
+    return _scalar_array(float(1010000000 + seq))
+
+
+def _tile_cell(layout, rows, cols, k):
+    """Cell index (row-major storage) of tile number k under
+    the layout's TileIndexing."""
+    if layout["tile_indexing"] == "columnmajor":
+        r, c = (k - 1) % rows, (k - 1) // rows
+    else:
+        r, c = divmod(k - 1, cols)
+    return r * cols + c
+
+
+def _tile_number(layout, rows, cols, cell):
+    r, c = divmod(cell, cols)
+    if layout["tile_indexing"] == "columnmajor":
+        return c * rows + r + 1
+    return cell + 1
+
+
+def _layout_resize(fig, layout, rows, cols):
+    """Grow/shrink the tile grid preserving every axes at its
+    (row, col); occupancy and spans remap with it."""
+    old_rows, old_cols = fig["rows"], fig["cols"]
+    if (rows, cols) == (old_rows, old_cols):
+        return
+    axes = [_new_axes() for _ in range(rows * cols)]
+    for r in range(min(rows, old_rows)):
+        for c in range(min(cols, old_cols)):
+            axes[r * cols + c] = fig["axes"][r * old_cols + c]
+
+    def remap(cell):
+        r, c = divmod(cell, old_cols)
+        return r * cols + c
+
+    layout["occupied"] = {remap(cell)
+                          for cell in layout["occupied"]}
+    layout["spans"] = {remap(cell): span
+                       for cell, span in layout["spans"].items()}
+    fig["axes"] = axes
+    fig["rows"], fig["cols"] = rows, cols
+    if fig["current"] >= rows * cols:
+        fig["current"] = 0
+    _layout_sync_obj(fig, layout)
+
+
+def _layout_sync_obj(fig, layout):
+    mode = layout["mode"]
+    layout["obj"].props["GridSize"] = (
+        [float(fig["rows"]), float(fig["cols"])]
+        if mode == "fixed" else
+        [float("nan"), float("nan")] if mode == "flow" else
+        [float("nan"), 1.0] if mode == "vertical" else
+        [1.0, float("nan")])
+
+
+def _layout_grow(fig, layout, need_rows, need_cols):
+    """Grow a flow/vertical/horizontal grid to fit; a fixed
+    grid never grows. Returns True when the grid now fits."""
+    rows, cols = fig["rows"], fig["cols"]
+    mode = layout["mode"]
+    if mode == "fixed":
+        return need_rows <= rows and need_cols <= cols
+    if mode == "vertical":
+        rows = max(rows, need_rows)
+    elif mode == "horizontal":
+        cols = max(cols, need_cols)
+    else:  # flow: two columns, then more rows (figure-size
+        # dependent in MATLAB; the house ASCII grid is 2-wide)
+        cols = max(cols, min(2, need_cols), need_cols
+                   if need_cols > 2 else 0)
+        rows = max(rows, need_rows)
+    if rows * cols > 36:
+        raise EvalError(
+            "tiledlayout: شبکه حداکثر 36 خانه است (چون subplot)")
+    _layout_resize(fig, layout, rows, cols)
+    return True
+
+
+def _layout_fit_tile(fig, layout, k):
+    """Make tile number k exist (growing flow/vertical/
+    horizontal); fixed grids error past their tile count."""
+    mode = layout["mode"]
+    if mode == "fixed":
+        if k > fig["rows"] * fig["cols"]:
+            raise EvalError(
+                f"nexttile: خانهٔ {k} نیست؛ چیدمان "
+                f"{fig['rows']}x{fig['cols']} فقط "
+                f"{fig['rows'] * fig['cols']} خانه دارد")
+        return
+    if mode == "vertical":
+        _layout_grow(fig, layout, k, 1)
+    elif mode == "horizontal":
+        _layout_grow(fig, layout, 1, k)
+    else:
+        cols = 1 if k == 1 else 2
+        _layout_grow(fig, layout, -(-k // cols), cols)
+
+
+def _tiledlayout_builtin(it, a):
+    """tiledlayout(m, n) / tiledlayout('flow'|'vertical'|
+    'horizontal') [, 'TileSpacing', v, 'Padding', v,
+    'TileIndexing', v], optionally led by a figure handle:
+    divide the current figure into a tile grid that nexttile
+    walks. Returns the layout handle t for title(t,...),
+    xlabel(t,...), ylabel(t,...) and nexttile(t,...)."""
+    args = list(a)
+    fig = None
+    # Parent figure handle: tiledlayout(fig, m, n) /
+    # tiledlayout(fig, 'flow'); a bare tiledlayout(m, n) has
+    # only two leading numbers, so three (or number+text)
+    # means the first is the parent.
+    def is_num(v):
+        return type(v) is np.ndarray and v.size == 1 \
+            and not np.iscomplexobj(v)
+    if len(args) >= 2 and is_num(args[0]) and (
+            _text_scalar(args[1]) is not None
+            or (len(args) >= 3 and is_num(args[1])
+                and is_num(args[2]))):
+        number = scalar(args.pop(0))
+        if number != round(number) or number < 1:
+            raise EvalError(
+                "tiledlayout: والد شمارهٔ شکل صحیح مثبت است")
+        number = int(number)
+        if number not in it.figures:
+            it.figures[number] = _new_figure(number)
+            it._next_figure = max(it._next_figure, number + 1)
+        it.figure_number = number
+        fig = it.figures[number]
+    if fig is None:
+        fig = _ensure_figure(it)
+    mode, rows, cols = "flow", 1, 1
+    if args and _text_scalar(args[0]) is not None \
+            and _text_scalar(args[0]).strip().lower() \
+            in _LAYOUT_MODES:
+        mode = _text_scalar(args.pop(0)).strip().lower()
+    elif len(args) >= 2 and is_num(args[0]) and is_num(args[1]):
+        vals = [scalar(args.pop(0)), scalar(args.pop(0))]
+        if any(v != round(v) or v < 1 for v in vals):
+            raise EvalError(
+                "tiledlayout: m و n عدد صحیح مثبت‌اند: "
+                "tiledlayout(m, n)")
+        mode, rows, cols = "fixed", int(vals[0]), int(vals[1])
+        if rows * cols > 36:
+            raise EvalError(
+                "tiledlayout: شبکه حداکثر 36 خانه است "
+                "(چون subplot)")
+    elif args and _text_scalar(args[0]) is not None \
+            and _text_scalar(args[0]).strip().lower() \
+            not in ("tilespacing", "padding", "tileindexing"):
+        raise EvalError(
+            "tiledlayout: tiledlayout(m, n) یا "
+            "tiledlayout('flow'|'vertical'|'horizontal')")
+    elif args and not (_text_scalar(args[0]) is not None):
+        raise EvalError(
+            "tiledlayout: tiledlayout(m, n) یا "
+            "tiledlayout('flow'|'vertical'|'horizontal')")
+    props = {"TileSpacing": "loose", "Padding": "loose",
+             "TileIndexing": "rowmajor"}
+    if len(args) % 2:
+        raise EvalError(
+            "tiledlayout: ویژگی‌ها جفت نام-مقدارند: "
+            "tiledlayout(2, 2, 'TileSpacing', 'compact')")
+    for j in range(0, len(args), 2):
+        key = _text_scalar(args[j])
+        canon = next((k for k in props
+                      if key and k.lower() == key.strip().lower()),
+                     None)
+        if canon is None:
+            raise EvalError(
+                f"tiledlayout: ویژگی ناشناخته: {key!r}؛ "
+                "TileSpacing/Padding/TileIndexing هست")
+        value = _text_scalar(args[j + 1])
+        allowed = _TILE_INDEXING_VALUES \
+            if canon == "TileIndexing" else _TILE_SPACING_VALUES
+        if value is None \
+                or value.strip().lower() not in allowed:
+            raise EvalError(
+                f"tiledlayout: {canon} یکی از "
+                + "/".join(f"'{v}'" for v in allowed) + " است")
+        props[canon] = value.strip().lower()
+    if fig.get("tiled"):
+        fig["tiled"]["obj"].valid = False
+    obj = UIObject("tiledlayout", {
+        "GridSize": [float(rows), float(cols)],
+        "TileSpacing": props["TileSpacing"],
+        "Padding": props["Padding"],
+        "TileIndexing": props["TileIndexing"],
+        "Title": "", "XLabel": "", "YLabel": "",
+        "Tag": "", "Visible": "on"})
+    layout = {"obj": obj, "mode": mode,
+              "tile_spacing": props["TileSpacing"],
+              "padding": props["Padding"],
+              "tile_indexing": props["TileIndexing"],
+              "occupied": set(), "spans": {}, "next_k": 1,
+              "title": "", "xlabel": "", "ylabel": ""}
+    obj._fig = fig
+    obj._layout = layout
+    # A fresh layout owns the whole figure: old panels go.
+    fig["rows"], fig["cols"] = rows, cols
+    fig["axes"] = [_new_axes() for _ in range(rows * cols)]
+    fig["current"] = 0
+    fig["sgtitle"] = ""
+    fig["tiled"] = layout
+    _layout_sync_obj(fig, layout)
+    return obj
+
+
+def _nexttile_builtin(it, a):
+    """nexttile / nexttile(k) / nexttile([r c]), optionally
+    led by the layout handle nexttile(t, ...): make the next
+    (or k-th, or next r-by-c spanning) tile the current axes
+    and return its axes handle. With no layout in the current
+    figure a flow layout is created, as MATLAB does."""
+    args = list(a)
+    target = _layout_handle_target(it, args[0]) if args else None
+    if target is not None:
+        fig, layout = target
+        it.figure_number = fig["number"]
+        args = args[1:]
+    else:
+        fig = _ensure_figure(it)
+        layout = fig.get("tiled")
+        if layout is not None and not layout["obj"].valid:
+            # delete(t) removed the layout; nexttile starts a
+            # fresh flow layout, as with no layout at all.
+            del fig["tiled"]
+            layout = None
+        if layout is None:
+            _tiledlayout_builtin(it, ["flow"])
+            layout = fig["tiled"]
+    tile_k, span = None, None
+    for v in args:
+        if type(v) is np.ndarray and v.size == 2 \
+                and not np.iscomplexobj(v):
+            if span is not None:
+                raise EvalError(
+                    "nexttile: فقط یک بردار اسپن [r c] می‌آید")
+            vals = [float(x) for x in v.ravel()]
+            if any(x != round(x) or x < 1 for x in vals):
+                raise EvalError(
+                    "nexttile: اسپن [r c] عدد صحیح مثبت است")
+            span = (int(vals[0]), int(vals[1]))
+        elif type(v) is np.ndarray and v.size == 1 \
+                and not np.iscomplexobj(v):
+            if tile_k is not None:
+                raise EvalError(
+                    "nexttile: فقط یک شمارهٔ خانه می‌آید")
+            k = float(v.ravel()[0])
+            if k != round(k) or k < 1:
+                raise EvalError(
+                    "nexttile: شمارهٔ خانه عدد صحیح مثبت است")
+            tile_k = int(k)
+        else:
+            raise EvalError(
+                "nexttile: nexttile یا nexttile(k) یا "
+                "nexttile([r c]) یا nexttile(t, ...)")
+    if span is not None:
+        cell = _nexttile_span(it, fig, layout, tile_k, span)
+    elif tile_k is not None:
+        _layout_fit_tile(fig, layout, tile_k)
+        cell = _tile_cell(layout, fig["rows"], fig["cols"],
+                          tile_k)
+        layout["occupied"].add(cell)
+        layout["next_k"] = tile_k + 1
+    else:
+        cell = None
+        k = layout["next_k"]
+        while True:
+            if layout["mode"] == "fixed" \
+                    and k > fig["rows"] * fig["cols"]:
+                raise EvalError(
+                    "nexttile: خانهٔ خالی نمانده است؛ چیدمان "
+                    f"{fig['rows']}x{fig['cols']} پر است "
+                    "(با nexttile(k) به خانه‌ای برگرد)")
+            _layout_fit_tile(fig, layout, k)
+            cand = _tile_cell(layout, fig["rows"],
+                              fig["cols"], k)
+            if cand not in layout["occupied"]:
+                cell = cand
+                break
+            k += 1
+        layout["occupied"].add(cell)
+        layout["next_k"] = k + 1
+    fig["current"] = cell
+    return _axes_handle_code(it, fig, cell)
+
+
+def _nexttile_span(it, fig, layout, tile_k, span):
+    """Place an r-by-c spanning axes: at tile_k when given,
+    else at the first position (tile order) whose block is
+    free, growing flow/vertical/horizontal grids as needed."""
+    rspan, cspan = span
+    if layout["mode"] == "vertical" and cspan != 1:
+        raise EvalError(
+            "nexttile: چیدمان 'vertical' یک ستون دارد؛ "
+            "اسپن باید [r 1] باشد")
+    if layout["mode"] == "horizontal" and rspan != 1:
+        raise EvalError(
+            "nexttile: چیدمان 'horizontal' یک سطر دارد؛ "
+            "اسپن باید [1 c] باشد")
+
+    def block(r0, c0):
+        return [(r0 + dr) * fig["cols"] + c0 + dc
+                for dr in range(rspan) for dc in range(cspan)]
+
+    def free(r0, c0):
+        return r0 + rspan <= fig["rows"] \
+            and c0 + cspan <= fig["cols"] \
+            and not any(cell in layout["occupied"]
+                        for cell in block(r0, c0))
+
+    if tile_k is not None:
+        _layout_fit_tile(fig, layout, tile_k)
+        cell = _tile_cell(layout, fig["rows"], fig["cols"],
+                          tile_k)
+        r0, c0 = divmod(cell, fig["cols"])
+        if layout["mode"] != "fixed":
+            _layout_grow(fig, layout, r0 + rspan, c0 + cspan)
+            cell = r0 * fig["cols"] + c0
+        if not free(r0, c0):
+            raise EvalError(
+                f"nexttile: بلوک {rspan}x{cspan} از خانهٔ "
+                f"{tile_k} جا نمی‌شود یا روی خانهٔ پر می‌افتد")
+    else:
+        cell = None
+        while cell is None:
+            order = sorted(
+                range(fig["rows"] * fig["cols"]),
+                key=lambda cl: _tile_number(
+                    layout, fig["rows"], fig["cols"], cl))
+            for cand in order:
+                r0, c0 = divmod(cand, fig["cols"])
+                if free(r0, c0):
+                    cell = cand
+                    break
+            if cell is not None:
+                break
+            if layout["mode"] == "fixed":
+                raise EvalError(
+                    f"nexttile: بلوک خالی {rspan}x{cspan} در "
+                    "چیدمان نمانده است")
+            # Grow one step in the mode's direction and retry.
+            if layout["mode"] == "vertical":
+                _layout_grow(fig, layout, fig["rows"] + 1, 1)
+            elif layout["mode"] == "horizontal":
+                _layout_grow(fig, layout, 1, fig["cols"] + 1)
+            else:
+                _layout_grow(fig, layout, fig["rows"] + 1,
+                             max(fig["cols"], cspan))
+    r0, c0 = divmod(cell, fig["cols"])
+    layout["occupied"].update(block(r0, c0))
+    layout["spans"][cell] = span
+    layout["next_k"] = max(
+        layout["next_k"],
+        _tile_number(layout, fig["rows"], fig["cols"], cell) + 1)
+    return cell
+
+
+_LEGEND_PROPS = {
+    "location", "fontsize", "fontname", "fontweight", "fontangle",
+    "numcolumns", "orientation", "box", "textcolor", "color",
+    "edgecolor", "linewidth", "interpreter", "visible", "position",
+}
 
 
 def _legend_builtin(it, a):
@@ -65107,20 +68255,43 @@ def _legend_builtin(it, a):
         ax["legend"] = [f"data{i + 1}"
                         for i in range(len(ax["series"]))]
         return None
-    if len(a) == 1 and isinstance(a[0], str) \
-            and a[0].strip().lower() in ("off", "hide"):
+    # Gholam (step 1503): string-scalar labels legend("n = 1",...)
+    # (corpus48 butterworth line 93) and trailing name-value pairs
+    # legend('a','Location','best','FontSize',10).
+    if len(a) == 1 and _text_scalar(a[0]) is not None \
+            and _text_scalar(a[0]).strip().lower() in ("off", "hide"):
         ax["legend"] = []
         return None
-    if len(a) == 1 and isinstance(a[0], (CellArray, StringArray)):
-        if min(a[0].shape) != 1:
+    props_at = None
+    for j, v in enumerate(a):
+        t = _text_scalar(v)
+        if t is not None and t.lower() in _LEGEND_PROPS \
+                and j > 0 and (len(a) - j) % 2 == 0:
+            props_at = j
+            break
+    label_args = a if props_at is None else a[:props_at]
+    if len(label_args) == 1 and isinstance(
+            label_args[0], (CellArray, StringArray)) \
+            and _text_scalar(label_args[0]) is None:
+        if min(label_args[0].shape) != 1:
             raise EvalError("legend: برچسب‌ها بردار سلولی است")
-        labels = [str(v) for v in a[0].flat_column_major()]
-    elif all(isinstance(v, str) for v in a):
-        labels = list(a)
+        labels = [str(v) for v in label_args[0].flat_column_major()]
+    elif label_args and all(
+            _text_scalar(v) is not None for v in label_args):
+        labels = [_text_scalar(v) for v in label_args]
     else:
         raise EvalError(
             "legend: legend('الف','ب') یا legend({'الف','ب'}) "
             "یا legend('off')")
+    if props_at is not None:
+        rest = a[props_at:]
+        props = {}
+        for j in range(0, len(rest), 2):
+            key = _text_scalar(rest[j])
+            if key is None or key.lower() not in _LEGEND_PROPS:
+                raise EvalError(f"legend: ویژگی ناشناخته: {key!r}")
+            props[key] = rest[j + 1]
+        ax["legend_props"] = props
     ax["legend"] = labels
     return None
 
@@ -65172,7 +68343,11 @@ def svg_plot(series, title="", xlabel="", ylabel="", grid=False,
             if np.isinf(x) or np.isinf(y):
                 raise ValueError("saveas: مقدار نامتناهی رسم نمی‌شود")
             if not (np.isnan(x) or np.isnan(y)):
-                pts.append((float(x), float(y)))
+                # Gholam (step 1504): MATLAB ignores imaginary
+                # parts of complex plot data (with a warning);
+                # float(complex) leaked ComplexWarning and the
+                # cell math below crashed on corpus48 butterworth.
+                pts.append((float(np.real(x)), float(np.real(y))))
     if not pts:
         raise ValueError("saveas: نقطهٔ قابل رسم نیست")
     xmin = min(q[0] for q in pts); xmax = max(q[0] for q in pts)
@@ -65186,10 +68361,12 @@ def svg_plot(series, title="", xlabel="", ylabel="", grid=False,
     bottom = height - (60 if xlabel else 45)
 
     def px(x):
-        return left + (x - xmin) / (xmax - xmin) * (right - left)
+        return left + (float(np.real(x)) - xmin) / (xmax - xmin) \
+            * (right - left)
 
     def py(y):
-        return bottom - (y - ymin) / (ymax - ymin) * (bottom - top)
+        return bottom - (float(np.real(y)) - ymin) / (ymax - ymin) \
+            * (bottom - top)
 
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" '
            f'width="{width}" height="{height}" '
@@ -65290,14 +68467,21 @@ def svg_figure(fig, width=800, height=500):
     """SVG for a whole figure: one axes directly, a subplot
     grid as nested <svg> panels, sgtitle on top."""
     rows, cols = fig["rows"], fig["cols"]
-    if rows * cols == 1 and not fig["sgtitle"]:
+    # Gholam (step 1517): layout labels and tile spans.
+    layout = fig.get("tiled") or {}
+    if rows * cols == 1 and not fig["sgtitle"] \
+            and not layout.get("xlabel") \
+            and not layout.get("ylabel"):
         ax = fig["axes"][0]
         return svg_plot(ax["series"], title=ax["title"],
                         xlabel=ax["xlabel"], ylabel=ax["ylabel"],
                         grid=ax["grid"], width=width, height=height,
                         legend=ax["legend"])
     top = 34 if fig["sgtitle"] else 0
-    pw, ph = width // cols, (height - top) // rows
+    bottom = 26 if layout.get("xlabel") else 0
+    left = 26 if layout.get("ylabel") else 0
+    pw = (width - left) // cols
+    ph = (height - top - bottom) // rows
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" '
            f'width="{width}" height="{height}" '
            f'viewBox="0 0 {width} {height}">',
@@ -65307,19 +68491,36 @@ def svg_figure(fig, width=800, height=500):
                    f'text-anchor="middle" font-family="sans-serif" '
                    f'font-size="17">{_xml_escape(fig["sgtitle"])}'
                    '</text>')
+    spans = layout.get("spans", {})
     for i, ax in enumerate(fig["axes"]):
         if not ax["series"]:
             continue
+        rspan, cspan = spans.get(i, (1, 1))
         inner = svg_plot(ax["series"], title=ax["title"],
                          xlabel=ax["xlabel"], ylabel=ax["ylabel"],
-                         grid=ax["grid"], width=pw, height=ph,
+                         grid=ax["grid"], width=pw * cspan,
+                         height=ph * rspan,
                          legend=ax["legend"])
         body = inner[inner.index(">") + 1:inner.rindex("</svg>")]
-        x = (i % cols) * pw
+        x = left + (i % cols) * pw
         y = top + (i // cols) * ph
-        out.append(f'<svg x="{x}" y="{y}" width="{pw}" '
-                   f'height="{ph}" viewBox="0 0 {pw} {ph}">'
+        out.append(f'<svg x="{x}" y="{y}" width="{pw * cspan}" '
+                   f'height="{ph * rspan}" '
+                   f'viewBox="0 0 {pw * cspan} {ph * rspan}">'
                    f'{body}</svg>')
+    if layout.get("xlabel"):
+        out.append(
+            f'<text x="{width / 2:.1f}" y="{height - 8}" '
+            f'text-anchor="middle" font-family="sans-serif" '
+            f'font-size="14">'
+            f'{_xml_escape(layout["xlabel"])}</text>')
+    if layout.get("ylabel"):
+        cy = (top + height - bottom) / 2
+        out.append(
+            f'<text x="16" y="{cy:.1f}" text-anchor="middle" '
+            f'font-family="sans-serif" font-size="14" '
+            f'transform="rotate(-90 16 {cy:.1f})">'
+            f'{_xml_escape(layout["ylabel"])}</text>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
@@ -65405,7 +68606,11 @@ def _pdf_axes_ops(ax, x0, y0, width, height):
                 raise ValueError("saveas: مقدار نامتناهی "
                                  "رسم نمی‌شود")
             if not (np.isnan(x) or np.isnan(y)):
-                pts.append((float(x), float(y)))
+                # Gholam (step 1504): MATLAB ignores imaginary
+                # parts of complex plot data (with a warning);
+                # float(complex) leaked ComplexWarning and the
+                # cell math below crashed on corpus48 butterworth.
+                pts.append((float(np.real(x)), float(np.real(y))))
     if not pts:
         raise ValueError("saveas: نقطهٔ قابل رسم نیست")
     xmin = min(q[0] for q in pts); xmax = max(q[0] for q in pts)
@@ -65528,23 +68733,45 @@ def pdf_figure(fig, width=800, height=500):
     panels side by side, sgtitle on top, mirroring
     svg_figure."""
     rows, cols = fig["rows"], fig["cols"]
-    if rows * cols == 1 and not fig["sgtitle"]:
+    # Gholam (step 1517): layout labels and tile spans.
+    layout = fig.get("tiled") or {}
+    if rows * cols == 1 and not fig["sgtitle"] \
+            and not layout.get("xlabel") \
+            and not layout.get("ylabel"):
         ops = _pdf_axes_ops(fig["axes"][0], 0, 0, width, height)
         return _pdf_document([(width, height, ops)])
     top_band = 30 if fig["sgtitle"] else 0
-    pw, ph = width / cols, (height - top_band) / rows
+    bottom_band = 24 if layout.get("xlabel") else 0
+    left_band = 24 if layout.get("ylabel") else 0
+    pw = (width - left_band) / cols
+    ph = (height - top_band - bottom_band) / rows
     ops = []
     if fig["sgtitle"]:
         shown = _pdf_text(fig["sgtitle"])
         ops.append(f"BT /F2 15 Tf 0 0 0 rg "
                    f"{width / 2 - 0.3 * 15 * (len(shown) - 2):.1f} "
                    f"{height - 22:.1f} Td {shown} Tj ET")
+    spans = layout.get("spans", {})
     for i, ax in enumerate(fig["axes"]):
         if not ax["series"]:
             continue
-        x0 = (i % cols) * pw
-        y0 = height - top_band - (i // cols + 1) * ph
-        ops.append(_pdf_axes_ops(ax, x0, y0, pw, ph))
+        rspan, cspan = spans.get(i, (1, 1))
+        x0 = left_band + (i % cols) * pw
+        y0 = height - top_band \
+            - (i // cols + rspan) * ph
+        ops.append(_pdf_axes_ops(ax, x0, y0,
+                                 pw * cspan, ph * rspan))
+    if layout.get("xlabel"):
+        shown = _pdf_text(layout["xlabel"])
+        ops.append(f"BT /F1 13 Tf 0 0 0 rg "
+                   f"{width / 2 - 0.3 * 13 * (len(shown) - 2):.1f} "
+                   f"10 Td {shown} Tj ET")
+    if layout.get("ylabel"):
+        shown = _pdf_text(layout["ylabel"])
+        cy = (height - top_band + bottom_band) / 2
+        ops.append(f"BT /F1 13 Tf 0 0 0 rg 0 1 -1 0 14 "
+                   f"{cy - 0.3 * 13 * (len(shown) - 2):.1f} Tm "
+                   f"{shown} Tj ET")
     return _pdf_document([(width, height, "\n".join(ops))])
 
 
@@ -65628,26 +68855,159 @@ def _pdf_figure_ops(fig, x0, y0, width, height):
         ops.append(f"BT /F2 14 Tf 0 0 0 rg "
                    f"{x0 + width / 2 - 0.3 * 14 * (len(shown) - 2):.1f} "
                    f"{y0 + height - 18:.1f} Td {shown} Tj ET")
+    # Gholam (step 1517): tile spans widen the panel here
+    # too (publish PDF); layout labels ride pdf_figure.
+    spans = (fig.get("tiled") or {}).get("spans", {})
     for i, ax in enumerate(fig["axes"]):
         if ax["series"]:
+            rspan, cspan = spans.get(i, (1, 1))
             ops.append(_pdf_axes_ops(
                 ax, x0 + (i % cols) * pw,
-                y0 + height - top_band - (i // cols + 1) * ph,
-                pw, ph))
+                y0 + height - top_band
+                - (i // cols + rspan) * ph,
+                pw * cspan, ph * rspan))
     return "\n".join(ops)
 
+def png_figure(fig, width=800, height=500):
+    """Gholam (step 1505): raster PNG bytes for a whole figure
+    (exportgraphics(gcf,'x.png'), corpus48 FIR). Panels, axes
+    boxes, grid and series are drawn in the SVG colour order
+    on white; text (titles/labels/ticks) is not rasterised --
+    no font ships with Taraz, and inventing glyphs would be
+    worse than the documented gap; SVG/PDF carry the text."""
+    if width < 200 or height < 150:
+        raise ValueError("saveas: اندازهٔ PNG خیلی کوچک است "
+                         "(دست‌کم 200x150)")
+    img = np.full((height, width, 3), 255, dtype=np.uint8)
+    rows, cols = fig["rows"], fig["cols"]
+    pw, ph = width // cols, height // rows
+
+    def put(x, y, rgb):
+        if 0 <= x < width and 0 <= y < height:
+            img[y, x] = rgb
+
+    def segment(x0, y0, x1, y1, rgb, dash=None):
+        steps = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+        for k in range(steps + 1):
+            if dash and (k // dash) % 2:
+                continue
+            put(round(x0 + (x1 - x0) * k / steps),
+                round(y0 + (y1 - y0) * k / steps), rgb)
+
+    # Gholam (step 1517): a spanning tile draws over its
+    # whole block; covered cells hold no series.
+    spans = (fig.get("tiled") or {}).get("spans", {})
+    for i, ax in enumerate(fig["axes"]):
+        if not ax["series"]:
+            continue
+        rspan, cspan = spans.get(i, (1, 1))
+        ox, oy = (i % cols) * pw, (i // cols) * ph
+        pts = [(float(np.real(x)), float(np.real(y)))
+               for xs, ys, _m, _l in ax["series"]
+               for x, y in zip(xs, ys)
+               if not (np.isnan(x) or np.isnan(y))]
+        if not pts:
+            continue
+        if any(np.isinf(v) for pt in pts for v in pt):
+            raise ValueError("saveas: مقدار نامتناهی رسم نمی‌شود")
+        xmin = min(q[0] for q in pts); xmax = max(q[0] for q in pts)
+        ymin = min(q[1] for q in pts); ymax = max(q[1] for q in pts)
+        if xmin == xmax:
+            xmin, xmax = xmin - 1, xmax + 1
+        if ymin == ymax:
+            ymin, ymax = ymin - 1, ymax + 1
+        left, right = ox + 55, ox + pw * cspan - 15
+        top = oy + (38 if ax["title"] else 15)
+        bottom = oy + ph * rspan - (45 if ax["xlabel"] else 32)
+
+        def px(x, left=left, right=right):
+            return left + (float(np.real(x)) - xmin) \
+                / (xmax - xmin) * (right - left)
+
+        def py(y, top=top, bottom=bottom):
+            return bottom - (float(np.real(y)) - ymin) \
+                / (ymax - ymin) * (bottom - top)
+
+        if ax["grid"]:
+            for k in range(5):
+                gx = round(left + (right - left) * k / 4)
+                gy = round(top + (bottom - top) * k / 4)
+                segment(gx, top, gx, bottom, (221, 221, 221))
+                segment(left, gy, right, gy, (221, 221, 221))
+        for si, (xs, ys, marker, line) in enumerate(ax["series"]):
+            hex_color = _SVG_COLORS[si % len(_SVG_COLORS)]
+            rgb = tuple(int(hex_color[j:j + 2], 16)
+                        for j in (1, 3, 5))
+            dash = {"dashed": 6, "dotted": 2}.get(line)
+            prev = None
+            for x, y in zip(xs, ys):
+                if np.isnan(x) or np.isnan(y):
+                    prev = None
+                    continue
+                cur = (px(x), py(y))
+                if line and prev is not None:
+                    segment(prev[0], prev[1], cur[0], cur[1],
+                            rgb, dash)
+                prev = cur
+                if marker:
+                    cx, cy = round(cur[0]), round(cur[1])
+                    if marker in "x+":
+                        segment(cx - 4, cy - 4, cx + 4, cy + 4, rgb)
+                        segment(cx - 4, cy + 4, cx + 4, cy - 4, rgb)
+                    elif marker == "o":
+                        for ang in range(0, 360, 15):
+                            put(round(cx + 4 * np.cos(
+                                np.radians(ang))),
+                                round(cy + 4 * np.sin(
+                                    np.radians(ang))), rgb)
+                    else:
+                        for dx in range(-3, 4):
+                            put(cx + dx, cy - 3, rgb)
+                            put(cx + dx, cy + 3, rgb)
+                            put(cx - 3, cy + dx, rgb)
+                            put(cx + 3, cy + dx, rgb)
+        segment(left, top, right, top, (0, 0, 0))
+        segment(left, bottom, right, bottom, (0, 0, 0))
+        segment(left, top, left, bottom, (0, 0, 0))
+        segment(right, top, right, bottom, (0, 0, 0))
+    raw = b"".join(b"\x00" + img[row].tobytes()
+                   for row in range(height))
+    ihdr = _struct_mod.pack(">IIBBBBB", width, height,
+                            8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n"
+            + _png_chunk(b"IHDR", ihdr)
+            + _png_chunk(b"IDAT", zlib.compress(raw))
+            + _png_chunk(b"IEND", b""))
+
+
 def _saveas_builtin(it, a):
-    """saveas('fig.svg'|'fig.pdf'[, width, height]) /
-    exportgraphics: write the current figure as vector SVG
-    or one-page vector PDF (width/height in points for PDF).
-    The figure stays current afterwards, so a later drawnow
-    still prints it."""
-    if not a or not isinstance(a[0], str):
+    """saveas('fig.svg'|'fig.pdf'|'fig.png'[, width, height]) /
+    saveas(fig, file) / exportgraphics(fig, file[, props]):
+    write a figure (current, or the handle given) as vector
+    SVG, one-page vector PDF, or raster PNG (Gholam step
+    1505; width/height in points for PDF, pixels for PNG,
+    'Resolution' scales the PNG from the 800x500 base at
+    150 dpi). The figure stays current afterwards, so a
+    later drawnow still prints it."""
+    handle = None
+    if a and _text_of(a[0]) is None:
+        # Gholam (step 1505): exportgraphics(gcf, 'x.png') and
+        # saveas(fig, 'x.png') lead with the figure handle.
+        try:
+            handle = int(scalar(a[0]))
+        except Exception:
+            raise EvalError(
+                "saveas: saveas('fig.svg') یا "
+                "exportgraphics(gcf, 'fig.png')") from None
+        a = a[1:]
+    if not a or _text_of(a[0]) is None:
         raise EvalError("saveas نام فایل می‌خواهد: saveas('fig.svg')")
-    path = a[0]
+    path = _text_of(a[0])
     is_pdf = path.lower().endswith(".pdf")
-    if not is_pdf and not path.lower().endswith(".svg"):
-        raise EvalError("saveas: فقط خروجی .svg و .pdf "
+    is_png = path.lower().endswith(".png")
+    if not is_pdf and not is_png \
+            and not path.lower().endswith(".svg"):
+        raise EvalError("saveas: فقط خروجی .svg و .pdf و .png "
                         f"پشتیبانی می‌شود: {path}")
     width, height = 800, 500
     rest = a[1:]
@@ -65665,16 +69025,37 @@ def _saveas_builtin(it, a):
                 width = int(scalar(rest[i + 1]))
             elif name.lower() == "height":
                 height = int(scalar(rest[i + 1]))
+            elif name.lower() == "resolution":
+                # Gholam (step 1505): exportgraphics dpi; the
+                # 800x500 base is 150 dpi, scale both sides.
+                dpi = scalar(rest[i + 1])
+                if not dpi > 0:
+                    raise EvalError(
+                        "saveas: Resolution مثبت است")
+                width = round(800 * dpi / 150)
+                height = round(500 * dpi / 150)
+            elif name.lower() in ("contenttype",
+                                  "backgroundcolor",
+                                  "colorspace"):
+                if _text_of(rest[i + 1]) is None:
+                    raise EvalError(
+                        f"saveas: {name} رشته می‌خواهد")
             else:
                 raise EvalError(f"saveas: گزینهٔ ناشناخته {name!r}؛ "
-                                "گزینه‌ها: Width، Height")
-    fig = it.figures.get(it.figure_number)
+                                "گزینه‌ها: Width، Height، "
+                                "Resolution")
+    fig = it.figures.get(
+        handle if handle is not None else it.figure_number)
     if not fig or not any(ax["series"] for ax in fig["axes"]):
         raise EvalError("saveas: شکلی نیست؛ نخست plot را صدا بزن")
     try:
         if is_pdf:
             with open(path, "wb") as f:
                 f.write(pdf_figure(fig, width=width,
+                                   height=height))
+        elif is_png:
+            with open(path, "wb") as f:
+                f.write(png_figure(fig, width=width,
                                    height=height))
         else:
             with open(path, "w", encoding="utf-8") as f:
@@ -65797,9 +69178,23 @@ def _savefig_builtin(it, a):
     fig = it.figures.get(number)
     if fig is None:
         raise EvalError("savefig: شکلی نیست؛ نخست plot را صدا بزن")
+    # Gholam (step 1517): tiledlayout spans/labels ride the
+    # .fig payload so openfig renders the same grid.
+    layout = fig.get("tiled") or {}
     payload = {"format": "taraz-fig", "version": 1, "figure": {
         "rows": fig["rows"], "cols": fig["cols"],
         "current": fig["current"], "sgtitle": fig["sgtitle"],
+        "tiled": ({"mode": layout["mode"],
+                   "tile_spacing": layout["tile_spacing"],
+                   "padding": layout["padding"],
+                   "tile_indexing": layout["tile_indexing"],
+                   "spans": {str(k): list(v) for k, v
+                             in layout["spans"].items()},
+                   "occupied": sorted(layout["occupied"]),
+                   "title": layout["title"],
+                   "xlabel": layout["xlabel"],
+                   "ylabel": layout["ylabel"]}
+                  if layout else None),
         "axes": [{"series": [[[float(v) for v in xs],
                               [float(v) for v in ys], marker, line]
                              for xs, ys, marker, line in ax["series"]],
@@ -65837,9 +69232,40 @@ def _fig_from_taraz(text, filename):
                 "grid": bool(ax.get("grid", False)),
                 "hold": bool(ax.get("hold", False)),
                 "legend": list(ax.get("legend", []))})
-        return {"rows": int(node["rows"]), "cols": int(node["cols"]),
-                "current": int(node.get("current", 0)),
-                "sgtitle": node.get("sgtitle", ""), "axes": axes}
+        fig = {"rows": int(node["rows"]),
+               "cols": int(node["cols"]),
+               "current": int(node.get("current", 0)),
+               "sgtitle": node.get("sgtitle", ""), "axes": axes}
+        # Gholam (step 1517): restore the tiledlayout (spans,
+        # labels, occupancy) with a fresh handle object.
+        saved = node.get("tiled")
+        if saved:
+            obj = UIObject("tiledlayout", {
+                "GridSize": [float(fig["rows"]),
+                             float(fig["cols"])],
+                "TileSpacing": saved["tile_spacing"],
+                "Padding": saved["padding"],
+                "TileIndexing": saved["tile_indexing"],
+                "Title": saved["title"],
+                "XLabel": saved["xlabel"],
+                "YLabel": saved["ylabel"],
+                "Tag": "", "Visible": "on"})
+            layout = {
+                "obj": obj, "mode": saved["mode"],
+                "tile_spacing": saved["tile_spacing"],
+                "padding": saved["padding"],
+                "tile_indexing": saved["tile_indexing"],
+                "occupied": set(saved["occupied"]),
+                "spans": {int(k): tuple(v) for k, v
+                          in saved["spans"].items()},
+                "next_k": len(saved["occupied"]) + 1,
+                "title": saved["title"],
+                "xlabel": saved["xlabel"],
+                "ylabel": saved["ylabel"]}
+            obj._fig = fig
+            obj._layout = layout
+            fig["tiled"] = layout
+        return fig
     except (ValueError, KeyError, TypeError, IndexError) as e:
         raise EvalError(f"openfig: فایل {filename} خراب است ({e})") \
             from None
@@ -74707,7 +78133,11 @@ def _qqplot_builtin(it, a):
     fig = _ensure_figure(it)
     ax = fig["axes"][fig["current"]]
     if ax["series"] and not ax["hold"]:
-        if fig["rows"] * fig["cols"] == 1 and len(it.figures) == 1:
+        # Gholam (step 1517): same 1x1-layout flush trap as
+        # _plot_builtin -- a tile is replaced, not flushed.
+        if fig["rows"] * fig["cols"] == 1 \
+                and len(it.figures) == 1 \
+                and not fig.get("tiled"):
             _flush_figure(it)
             fig = _ensure_figure(it)
             ax = fig["axes"][0]
@@ -77547,18 +80977,23 @@ def _ff2n_builtin(it, a):
 
 
 def _anovan_builtin(it, a):
-    """anovan(y, group): N-way ANOVA of a balanced full
-    factorial; group columns are factor levels per run.
-    [p, tbl, stats] with stats.df and stats.s (sqrt MSE)."""
-    if len(a) != 2:
+    """anovan(y, group[, name, value...]): N-way ANOVA by
+    general regression; group is {g1,g2,...} or an n-by-k
+    level matrix. Options model/varnames/display/
+    continuous/nested/random/alpha/sstype; the default
+    model is linear. [p, tbl, stats, terms] with p a column
+    per term."""
+    # غلام (گام ۱۵۱۴): گزینه‌ها با _name_value موجود خوانده
+    # می‌شوند و موتور ie_anovan هر چهار خروجی را می‌سازد.
+    if len(a) < 2:
         raise EvalError(
-            "anovan دو ورودی می‌خواهد: [p, tbl] = anovan(y, group)")
-    p, rows, mse, df_error = ie_anovan(a[0], a[1])
-    tbl = _anova_tbl(rows)
-    stats = StructArray(["df", "s"], [[{
-        "df": _scalar_array(float(df_error)),
-        "s": _scalar_array(float(np.sqrt(mse)))}]])
-    return _multi_out(it, [p, tbl, stats])
+            "anovan دست‌کم دو ورودی می‌خواهد: "
+            "[p, tbl, stats, terms] = anovan(y, {g1,g2})")
+    opts = _name_value(
+        "anovan", list(a[2:]),
+        ["model", "varnames", "display", "continuous",
+         "nested", "random", "alpha", "sstype"])
+    return _multi_out(it, list(ie_anovan(a[0], a[1], opts)))
 
 
 def _ccdesign_builtin(it, a):
@@ -77926,28 +81361,111 @@ def _bootstrp_builtin(it, a):
 
 
 def _lhsdesign_builtin(it, a):
-    """lhsdesign(n, p[, 'smooth', 'off']): Latin hypercube sample,
-    MATLAB form: an n-by-p matrix in (0,1) whose every column puts
-    exactly one point in each of the n equal strata. 'smooth'
-    'off' places points at stratum midpoints instead of uniform
-    jitter inside the stratum."""
+    """lhsdesign(n, p[, 'smooth', 'off'][, 'criterion', c]
+    [, 'iterations', k]): Latin hypercube sample, MATLAB form:
+    an n-by-p matrix in (0,1) whose every column puts exactly
+    one point in each of the n equal strata. 'smooth' 'off'
+    places points at stratum midpoints instead of uniform
+    jitter inside the stratum. 'criterion' is 'maximin'
+    (default: maximise the minimum distance between points),
+    'correlation' (minimise the sum of between-column squared
+    correlations; always discrete, as if 'smooth' were 'off')
+    or 'none' (no iteration); the algorithm uses up to
+    'iterations' tries (default 5) to improve the criterion
+    by within-column swaps that preserve the strata."""
+    # غلام (گام ۱۵۲۰): فرم مستند criterion/iterations تا امروز
+    # خطای «گزینه شناخته نیست» می‌داد؛ بهبود با جابه‌جایی درون‌ستونی
+    # است تا iterations بیشتر با همان بذر هرگز بدتر نشود.
     if len(a) < 2:
         raise EvalError(
             "lhsdesign دو ورودی می‌خواهد: X = lhsdesign(20, 3)")
-    opts = _name_value("lhsdesign", list(a[2:]), ["smooth"])
+    opts = _name_value("lhsdesign", list(a[2:]),
+                       ["smooth", "criterion", "iterations"])
     smooth = opts.get("smooth", "on")
     if not isinstance(smooth, str) or smooth.strip().lower() \
             not in ("on", "off"):
         raise EvalError("lhsdesign: smooth 'on' یا 'off' است")
+    criterion = opts.get("criterion", "maximin")
+    if not isinstance(criterion, str) or criterion.strip().lower() \
+            not in ("maximin", "correlation", "none"):
+        raise EvalError(
+            "lhsdesign: criterion 'maximin' یا 'correlation' "
+            "یا 'none' است")
+    criterion = criterion.strip().lower()
+    iterations = opts.get("iterations", 5)
+    try:
+        k_val = scalar(iterations)
+        k = int(k_val)
+    except Exception:
+        k_val, k = None, 0
+    if k < 1 or k_val != k:
+        raise EvalError(
+            "lhsdesign: iterations عدد صحیح مثبت است")
     n, p = int(scalar(a[0])), int(scalar(a[1]))
     if n < 1 or p < 1 or scalar(a[0]) != n or scalar(a[1]) != p:
         raise EvalError("lhsdesign: n و p عدد صحیح مثبت‌اند")
-    X = np.empty((n, p))
-    for j in range(p):
-        perm = it._rng.permutation(n).astype(float)
-        jitter = it._rng.random(n) \
-            if smooth.strip().lower() == "on" else np.full(n, 0.5)
-        X[:, j] = (perm + jitter) / n
+    # 'correlation' always gives a discrete design (documented).
+    discrete = smooth.strip().lower() == "off" \
+        or criterion == "correlation"
+    tries = 1 if criterion == "none" else k
+
+    def candidate():
+        X = np.empty((n, p))
+        for j in range(p):
+            perm = it._rng.permutation(n).astype(float)
+            jitter = np.full(n, 0.5) if discrete \
+                else it._rng.random(n)
+            X[:, j] = (perm + jitter) / n
+        return X
+
+    def score(X):
+        # Higher is better for both criteria. Maximin carries a
+        # capped-distance tiebreak so swaps that do not move the
+        # bottleneck pair still register progress.
+        if criterion == "maximin":
+            if n < 2:
+                return (0.0, 0.0)
+            best, capped = np.inf, 0.0
+            for i in range(0, n, 512):
+                block = X[i:i + 512]
+                d = np.sqrt(((block[:, None, :] - X[None, :, :])
+                             ** 2).sum(axis=2))
+                d[np.arange(len(block)), i + np.arange(len(block))] \
+                    = np.inf
+                best = min(best, float(d.min()))
+                capped += float(np.minimum(d, 0.5).sum())
+            return (best, capped)
+        if p < 2 or n < 2:
+            return 0.0
+        C = np.corrcoef(X, rowvar=False)
+        return -float((C ** 2).sum() - p) / 2.0
+
+    X = candidate()
+    if criterion == "none" or n < 2:
+        return X
+    # غلام (گام ۱۵۲۰): هر iteration یک دور بهبود موضعی است، نه
+    # یک نامزد تازه؛ جابه‌جایی دو خانه در یک ستون طبقه‌ها را نگه
+    # می‌دارد و فقط وقتی می‌نشیند که معیار بهتر شود، پس iterations
+    # بیشتر با همان بذر هرگز نتیجه را بدتر نمی‌کند. شمار پیشنهاد
+    # هر دور با بودجهٔ کار ثابت مقیاس می‌شود تا n بزرگ نایستد.
+    if criterion == "maximin":
+        proposals = max(3, min(300, int(2_000_000 / (n * n * p))))
+    else:
+        proposals = max(5, min(500, int(2_000_000 / (n * p))))
+    cur = score(X)
+    for _ in range(tries):
+        for _ in range(proposals):
+            j = int(it._rng.integers(p))
+            r1 = int(it._rng.integers(n))
+            r2 = int(it._rng.integers(n))
+            if r1 == r2:
+                continue
+            X[r1, j], X[r2, j] = X[r2, j], X[r1, j]
+            s = score(X)
+            if s > cur:
+                cur = s
+            else:
+                X[r1, j], X[r2, j] = X[r2, j], X[r1, j]
     return X
 
 
@@ -79886,6 +83404,14 @@ def _double_builtin(it, a):
     if len(a) != 1:
         raise EvalError("double یک ورودی می‌گیرد: double(x)")
     v = a[0]
+    if isinstance(v, SymExpr):
+        # Gholam (step 1507): double(sym) needs no free vars
+        if v.kind == "vec":
+            return np.array(
+                [[complex(_sym_eval(x, {}))] for x in v.args],
+                dtype=complex).reshape(len(v.args), 1) \
+                if v.args else np.empty((0, 1))
+        return _scalar_array(complex(_sym_eval(v, {})))
     if isinstance(v, CategoricalArray):
         return np.array(
             [[float(v.cats.index(x) + 1) if x in v.cats else np.nan
@@ -84051,7 +87577,7 @@ _HELP_CATEGORIES = [
                       "kaiser", "bohmanwin", "flattopwin",
                       "nuttallwin", "blackmanharris", "barthannwin",
                       "window", "grpdelay", "phasez", "impz",
-                      "stepz", "freqs", "tf2zp", "zp2tf", "tf2ss",
+                      "stepz", "freqs", "zplane", "tf2zp", "zp2tf", "tf2ss",
                       "ss2tf", "bilinear", "residuez", "cheby2",
                       "zp2sos", "tf2sos", "sos2tf", "sos2zp",
                       "zp2ss", "sos2ss", "ss2sos", "cheb2ord",
@@ -84224,7 +87750,10 @@ _HELP_CATEGORIES = [
     ("کلاس و شیء", ["isa", "class", "isobject", "properties",
                     "methods", "isprop", "ismethod", "enumeration",
                     "addlistener", "notify", "copy", "onCleanup",
-                    "clear", "clearvars", "builtin"]),
+                    "clear", "clearvars", "builtin",
+                    # Gholam step1509
+                    "inputParser", "addRequired", "addOptional",
+                    "addParameter", "parse"]),
     ("تابع", ["help", "nargin", "nargout", "arrayfun", "bsxfun",
                "plus", "minus", "uminus", "uplus", "times",
                "rdivide", "ldivide", "mtimes", "mpower", "power",
@@ -84246,6 +87775,7 @@ _HELP_CATEGORIES = [
     ("نمودار متنی", ["plot", "title", "xlabel", "ylabel", "hold", "grid",
                      "clf", "drawnow", "saveas", "exportgraphics",
                      "print", "figure", "gcf", "close", "subplot",
+                     "tiledlayout", "nexttile",
                      "legend", "sgtitle", "openfig", "savefig"]),
     ("رابط کاربری متنی", ["uifigure", "uibutton", "uilabel",
                           "uieditfield", "uislider", "uidropdown",
@@ -85617,6 +89147,9 @@ BUILTIN_HELP = {
     "freqs": "[h, w] = freqs(b, a, w)  یا  freqs(b, a, n)\n"
              "پاسخ فرکانسی آنالوگ H(jw) با b و a در توان‌های نزولی s؛ 1/(s+1) در w=1 برابر (1-j)/2 است. n اسکالر (پیش‌فرض 200) نقطه‌های لگاریتمی 0.1 تا 10 rad/s و بردار w خود فرکانس‌هاست؛ بی‌خروجی اندازه بر حسب dB متنی رسم می‌شود.\n"
              "مثال: [h, w] = freqs(1, [1 1], [0 1])",
+    "zplane": "zplane(b, a)  یا  zplane(z, p)\n"
+              "نمودار قطب و صفر روی دایرهٔ واحد: صفرها دایره و قطب‌ها ضربدر. ورودی ردیفی ضریب‌های صورت و مخرج (توان‌های z^-1) و ورودی ستونی خود صفرها و قطب‌هاست؛ در شکل جاری رسم می‌شود تا title و exportgraphics رویش کار کنند.\n"
+              "مثال: zplane([1 1], [1 0])",
     "tf2zp": "[z, p, k] = tf2zp(b, a)\n"
              "صفرها و قطب‌های ستونی و بهرهٔ k تابع انتقال ضریبی؛ tf2zp([2 0], [1 0.5]) صفر 0 و قطب ‎-0.5‎ و بهرهٔ 2 می‌دهد. وارونه‌اش zp2tf است.\n"
              "مثال: [z, p, k] = tf2zp([2 0], [1 0.5])",
@@ -86898,12 +90431,15 @@ BUILTIN_HELP = {
     "fullfact": "D = fullfact(levels)\n"
                 "طرح فاکتوریل کامل: levels(k) شمار سطح عامل k است و D به شمار prod(levels) سطر اجرا و یک ستون برای هر عامل دارد با درایه‌های 1 تا levels(k)؛ عامل نخست سریع‌تر از همه عوض می‌شود، همان قرارداد متلب. ستون‌های D را می‌توان مستقیم به‌عنوان group به anovan داد.\n"
                 "مثال: D = fullfact([2 3])",
+    # غلام (گام ۱۵۱۴): مدل پیش‌فرض anovan خطی است.
     "ff2n": "D = ff2n(k)\n"
-            "طرح فاکتوریل کامل دوسطحی 2^k با کدگذاری -1 و +1: هر سطر یک اجراست، عامل نخست سریع‌تر عوض می‌شود و ستون‌ها متعامدند (حاصل‌ضرب داخلی هر دو ستون صفر). برای پاسخ y روی همین اجراها anovan(y, D) اثرهای اصلی و متقابل را می‌آزماید.\n"
+            "طرح فاکتوریل کامل دوسطحی 2^k با کدگذاری -1 و +1: هر سطر یک اجراست، عامل نخست سریع‌تر عوض می‌شود و ستون‌ها متعامدند (حاصل‌ضرب داخلی هر دو ستون صفر). برای پاسخ y روی همین اجراها anovan(y, D) اثرهای اصلی و با 'model','full' متقابل‌ها را هم می‌آزماید.\n"
             "مثال: D = ff2n(3)",
-    "anovan": "[p, tbl, stats] = anovan(y, group)\n"
-              "آنالیز واریانس چندعاملهٔ طرح فاکتوریل کامل متوازن: y پاسخ هر اجرا و ستون j از group سطح عامل j در آن اجراست؛ هر ترکیب سطح باید به یک شمار تکرار آمده باشد. اثرهای اصلی و همهٔ اثرهای متقابل متعامدند و جدول tbl سطرهای X1 و X2 و X1*X2 و ... و Error و Total را با SS و df و MS و F و Prob>F می‌دهد؛ p سطر p-value همان جمله‌ها به همان ترتیب است. با یک تکرار، بالاترین اثر متقابل به‌عنوان Error ادغام می‌شود و آزموده نمی‌شود. خروجی تکی همان p است.\n"
-              "مثال: [p, tbl] = anovan([10 12 14 16 11 13 15 17], [ff2n(2); ff2n(2)])",
+    # غلام (گام ۱۵۱۴): help anovan با مدل پیش‌فرض linear،
+    # گزینه‌ها و خروجی چهارم terms به‌روز شد.
+    "anovan": "[p, tbl, stats, terms] = anovan(y, group)  یا  anovan(y, {g1,g2}, 'model', 'interaction')\n"
+              "آنالیز واریانس چندعامله با رگرسیون عمومی، متوازن یا نامتوازن: y پاسخ هر مشاهده و group یا سلول {g1,g2,...} است که هر gi بردار عددی/رشته‌ای/سلولی سطح‌های عامل i است، یا ماتریس عددی n×k که ستون j سطح عامل j در هر مشاهده است. مدل پیش‌فرض 'linear' فقط اثرهای اصلی است؛ 'model' می‌تواند 'interaction' (تا دوطرفه)، 'full' (همهٔ متقابل‌ها)، عدد صحیح مرتبه، یا ماتریس terms صفر و یک باشد. گزینه‌های دیگر: 'varnames' نام عامل‌ها، 'display' با 'on'/'off'، 'continuous' شاخص عامل‌های پیوسته، 'nested' ماتریس صفر و یک تودرتویی، 'random' شاخص عامل‌های تصادفی، 'alpha' سطح بازهٔ واریانس و 'sstype' یکی از 1 و 2 و 3 (پیش‌فرض) و 'h'. p ستون p-value جمله‌ها به ترتیب terms است؛ tbl جدول سلولی با ستون‌های Source و SS و df و MS و Singular? و F و Prob>F است و با عامل تصادفی ستون‌های Type و Expected MS و مخرج F و مؤلفهٔ واریانس هم دارد. stats شامل coeffs و coeffnames و vars و resid و df و s است و با تصادفی ems و denom و rtnames و varest و varci هم دارد.\n"
+              "مثال: y=[52.7;57.5;45.9;44.5;53;57;45.9;44]; g1=[1;2;1;2;1;2;1;2]; g2={'hi';'hi';'lo';'lo';'hi';'hi';'lo';'lo'}; [p, tbl, stats, terms] = anovan(y, {g1,g2}, 'model', 'interaction', 'varnames', {'g1','g2'})",
     "ccdesign": "D = ccdesign(k)  یا  ccdesign(k, 'type', 'face', 'center', 5)\n"
                 "طرح مرکب مرکزی سطح پاسخ در واحد کدشده: مکعب فاکتوریل 2^k، نقطه‌های محوری ±alpha روی هر محور و نقطه‌های مرکزی (پیش‌فرض 3؛ center می‌تواند [nf nc] هم باشد). alpha چرخش‌پذیر (2^k)^(1/4) است؛ type='face' نقطهٔ محوری را روی وجه مکعب می‌گذارد (alpha=1) و 'inscribed' مکعب را کوچک می‌کند تا محوری‌ها ±1 شوند. پاسخ اجراها را با rsmfit برازش کن.\n"
                 "مثال: D = ccdesign(2)",
@@ -86931,9 +90467,9 @@ BUILTIN_HELP = {
     "bootstrp": "[bootstat, bootsam] = bootstrp(nboot, fun, x)\n"
                 "بوت‌استرپ ناپارامتری به صورت متلب: هر بازنمونه به اندازهٔ x با جایگذاری از x می‌کشد و fun را روی ستون صدا می‌زند؛ bootsam اندیس‌های ۱-مبنای کشیده‌شده است. برای تکرارپذیری نخست rng(seed) بزن.\n"
                 "مثال: rng(1); bootstat = bootstrp(200, @mean, [2 4 4 5 7 9])",
-    "lhsdesign": "X = lhsdesign(n, p)  یا  lhsdesign(n, p, 'smooth', 'off')\n"
-                 "نمونهٔ مکعب لاتین به صورت متلب: ماتریس n×p در بازهٔ (0,1) که هر ستونش در هر یک از n طبقهٔ برابر دقیقاً یک نقطه دارد؛ 'smooth' 'off' نقطه‌ها را وسط طبقه می‌گذارد.\n"
-                 "مثال: rng(1); X = lhsdesign(10, 3)",
+    "lhsdesign": "X = lhsdesign(n, p)  یا  lhsdesign(n, p, 'smooth', 'off', 'criterion', 'correlation', 'iterations', 20)\n"
+                 "نمونهٔ مکعب لاتین به صورت متلب: ماتریس n×p در بازهٔ (0,1) که هر ستونش در هر یک از n طبقهٔ برابر دقیقاً یک نقطه دارد؛ 'smooth' 'off' نقطه‌ها را وسط طبقه می‌گذارد. 'criterion' یعنی 'maximin' (پیش‌فرض، بیشینه‌کردن کمینهٔ فاصلهٔ نقطه‌ها)، 'correlation' (کمینه‌کردن مجموع مربع همبستگی ستون‌ها و همیشه گسسته) یا 'none'؛ 'iterations' شمار تلاش برای بهترکردن معیار است (پیش‌فرض 5).\n"
+                 "مثال: rng(1); X = lhsdesign(10, 3, 'criterion', 'correlation', 'iterations', 20)",
     "std": "s = std(A)  یا  s = std(A, w)  یا  s = std(A, w, dim)  یا  std(A, w, 'all', 'omitnan')\n"
            "انحراف معیار روی نخستین بعد ناتکی (بردار اسکالر، ماتریس ستون‌به‌ستون) یا dim و 'all'. w=0 نمونه‌ای با مخرج N-1 (پیش‌فرض) و w=1 جمعیتی با مخرج N است؛ 'omitnan' NaNها را حذف می‌کند وگرنه نتیجه NaN است. برای دادهٔ مختلط قدر مطلق انحراف از میانگین شمرده می‌شود.\n"
            "مثال: s = std([2 4 4 4 5 5 7 9])",
@@ -88047,9 +91583,9 @@ BUILTIN_HELP = {
     "controlchart": "stats = controlchart(X)  یا  [stats, plotdata] = controlchart(X, 'sigma', 'range')\n"
                 "آمار زیرگروه نمودار کنترل شوهارت برای ماتریسی که سطرهایش زیرگروه‌اند: stats فیلدهای mean و std و range هر زیرگروه و n اندازهٔ زیرگروه و mu میانگین کل و sigma برآورد فرایند را دارد؛ روش sigma پیش‌فرض 'std' است (میانگین انحراف زیرگروه بر c4) و 'range' یعنی Rbar بر d2 و 'variance' یعنی انحراف تجمیعی. plotdata حدهای نمودار xbar است (pts و cl و ucl و lcl)؛ شکل رسم نمی‌شود.\n"
                 "مثال: stats = controlchart(X); stats.mu",
-    "capability": "[idx, mu, sigmaWithin, sigmaOverall] = capability(data, LSL, USL)\n"
-                  "قابلیت فرایند: idx سطر [Cp Cpk Pp Ppk] است. data بردار اندازه‌گیری یا ماتریسی با سطرهای زیرگروه (اندازهٔ ۲ تا ۱۰) است؛ با زیرگروه sigmaWithin = Rbar/d2 شاخص‌های Cp/Cpk و انحراف معیار کلی s شاخص‌های Pp/Ppk را می‌سازد و با بردار هر دو یکی‌اند. [] یک سمت مشخصه را باز می‌گذارد (یک‌طرفه: Cp و Pp برابر NaN). Cp = (USL-LSL)/(6*sigma) و Cpk کمینهٔ فاصلهٔ میانگین تا دو حد بر 3*sigma است؛ 1.33 قاعدهٔ سرانگشتی قابلیت است. خروجی تکی همان idx است.\n"
-                  "مثال: [idx, mu] = capability([8 9 10 11 12], 4, 16)",
+    "capability": "S = capability(x, [LSL USL])  یا  [idx, mu, sigmaWithin, sigmaOverall] = capability(data, LSL, USL)\n"
+                  "قابلیت فرایند. فرم مستند دوورودی struct برمی‌گرداند: S.P احتمال داخل مشخصات، S.Pl زیر LSL و S.Pu بالای USL (جمعشان 1)، S.Cp و S.Cpl و S.Cpu و S.Cpk هر یک با بازهٔ اطمینان 95٪ دو سطری (CpCI و CplCI و CpuCI و CpkCI؛ CpCI دقیق خی‌دو و بقیه تقریب Bissell)، S.Distribution برابر 'Normal' و S.mu و S.sigma میانگین و انحراف معیار نمونه‌اند؛ NaN داده کنار گذاشته می‌شود و سمت باز با -Inf یا Inf است. فرم سه‌ورودی تراز: idx سطر [Cp Cpk Pp Ppk] است و data بردار اندازه‌گیری یا ماتریسی با سطرهای زیرگروه (اندازهٔ ۲ تا ۱۰)؛ با زیرگروه sigmaWithin = Rbar/d2 و با بردار هر دو sigma یکی‌اند و [] سمت باز است (Cp و Pp برابر NaN). Cp = (USL-LSL)/(6*sigma) و Cpk کمینهٔ فاصلهٔ میانگین تا دو حد بر 3*sigma است؛ 1.33 قاعدهٔ سرانگشتی قابلیت است.\n"
+                  "مثال: S = capability([8 9 10 11 12], [4 16]); S.Cpk",
     "pareto": "[sorted, cumPct, labels] = pareto(counts, labels)\n"
               "نمودار پارتوی متنی شش‌سیگما: شمارش دسته‌ها نزولی مرتب و با میله و درصد تجمعی چاپ می‌شود؛ برش «اقلیت حیاتی» همان‌جاست که درصد تجمعی از سهم برگزیده (قراردادی 80٪) می‌گذرد. labels سلول رشته‌هاست و خروجی سوم برچسب‌ها به ترتیب مرتب‌شده؛ تساوی‌ها ترتیب ورودی را نگه می‌دارند.\n"
               "مثال: [s, c] = pareto([40 25 15 10 10], {'الف','ب','ج','د','ه'})",
@@ -88114,6 +91650,12 @@ BUILTIN_HELP = {
             "'o' فقط نشانگر، '-o' خط و نشانگر، '--' خط‌چین، ':' نقطه‌چین؛ حرف رنگ پذیرفته و نادیده گرفته می‌شود. "
             "NaN گسست نمودار است. شکل در پایان برنامه یا با drawnow چاپ می‌شود.\n"
             "مثال: plot([1 4 9 16])",
+    "ezplot": "ezplot('sin(x)', [-pi pi])  یا  ezplot(f, [a b])\n"
+              "عبارت نمادین یا رشته‌ای را روی بازه رسم می‌کند؛ بازهٔ پیش‌فرض [-2*pi 2*pi] است.\n"
+              "مثال: ezplot('sin(2*x)', [-pi pi])",
+    "fplot": "fplot(@(t) t.^2, [0 2])  یا  fplot(f, [a b])\n"
+             "تابع یا عبارت نمادین را روی بازه رسم می‌کند؛ بازهٔ پیش‌فرض [-5 5] است.\n"
+             "مثال: fplot(@(t) sin(t), [0 pi])",
     "title": "title('...')\n"
              "عنوان شکل جاری؛ پس از plot صدا زده می‌شود.\n"
              "مثال: plot([1 4 9]); title('growth')",
@@ -88150,11 +91692,11 @@ BUILTIN_HELP = {
     "box": "box  یا  box on  یا  box off\n"
            "قاب دور محور جاری را روشن و خاموش می‌کند؛ box تنها حالت را برمی‌گرداند.\n"
            "مثال: plot([1 2]); box off",
-    "xlim": "lim = xlim()  یا  xlim([lo hi])  یا  xlim('auto')\n"
-            "حدهای محور x شکل جاری را می‌دهد یا می‌نشاند.\n"
+    "xlim": "lim = xlim()  یا  xlim([lo hi])  یا  xlim padded\n"
+            "حدهای محور x شکل جاری را می‌دهد یا می‌نشاند؛ حالت‌های auto و tight و padded برازش خودکار، manual تثبیت حد کنونی و mode گزارش حالت است.\n"
             "مثال: plot([1 2]); xlim([0 5]); lim = xlim()",
-    "ylim": "lim = ylim()  یا  ylim([lo hi])  یا  ylim('auto')\n"
-            "حدهای محور y شکل جاری را می‌دهد یا می‌نشاند.\n"
+    "ylim": "lim = ylim()  یا  ylim([lo hi])  یا  ylim padded\n"
+            "حدهای محور y شکل جاری را می‌دهد یا می‌نشاند؛ حالت‌های auto و tight و padded برازش خودکار، manual تثبیت حد کنونی و mode گزارش حالت است.\n"
             "مثال: plot([1 2]); ylim([0 5]); lim = ylim()",
     "subplot": "subplot(m, n, p)  یا  subplot(mnp)\n"
                "شکل جاری را شبکهٔ m سطر و n ستون می‌کند و خانهٔ p (سطر‌به‌سطر از بالا چپ، قرارداد متلب) را محور جاری می‌کند؛ plot و title و legend بعدی روی همان خانه می‌نشینند و خانه‌ها کنار هم چاپ می‌شوند. صورت فشرده subplot(221) همان subplot(2,2,1) است. plot تازه در خانهٔ پر، بی‌hold، محتوای همان خانه را جایگزین می‌کند.\n"
@@ -88165,6 +91707,12 @@ BUILTIN_HELP = {
     "sgtitle": "sgtitle('عنوان')\n"
                "عنوان کلی شکل جاری، بالای همهٔ خانه‌های subplot چاپ می‌شود (در SVG هم).\n"
                "مثال: subplot(1,2,1); plot([1 2]); subplot(1,2,2); plot([2 1]); sgtitle('دو نمودار')",
+    "tiledlayout": "t = tiledlayout(m, n)  یا  t = tiledlayout('flow'|'vertical'|'horizontal')\n"
+                   "شکل جاری را شبکهٔ خانه‌های نمودار می‌کند و دستگیرهٔ چیدمان t را می‌دهد؛ nexttile خانهٔ بعدی را محور جاری می‌کند و plot و title بعدی روی همان خانه می‌نشینند و خانه‌ها کنار هم چاپ می‌شوند. 'flow' با افزودن خانه رشد می‌کند، 'vertical' یک ستون و 'horizontal' یک سطر است. ویژگی‌های نام-مقدار: 'TileSpacing' و 'Padding' با 'loose'/'compact'/'tight'/'none' و 'TileIndexing' با 'rowmajor' (پیش‌فرض) یا 'columnmajor'. عنوان و برچسب کلی چیدمان با title(t,'...') و xlabel(t,'...') و ylabel(t,'...') است و ویژگی‌ها با t.TileSpacing خوانده و نوشته می‌شوند.\n"
+                   "مثال: t = tiledlayout(2,2); nexttile; plot([1 2]); nexttile; plot([2 1]); title(t, 'دو نمودار')",
+    "nexttile": "ax = nexttile  یا  ax = nexttile(k)  یا  ax = nexttile([r c])  یا  ax = nexttile(t, ...)\n"
+                "خانهٔ بعدی چیدمان tiledlayout را محور جاری می‌کند و دستگیرهٔ axes آن را می‌دهد؛ nexttile(k) به خانهٔ k می‌پرد (خانهٔ پر با plot تازه بی‌hold جایگزین می‌شود) و nexttile([r c]) محوری می‌سازد که r سطر و c ستون را می‌پوشاند. اگر در شکل جاری چیدمانی نباشد، چیدمان 'flow' ساخته می‌شود.\n"
+                "مثال: tiledlayout(1,2); nexttile; plot([1 2]); ax = nexttile; plot([2 1]); title(ax, 'دوم')",
     "uifigure": "fig = uifigure('Name', 'برنامه', 'Position', [100 100 640 480])\n"
                 "پنجرهٔ رابط کاربری متنی App Designer در REPL: کنترل‌ها با uibutton و uilabel و مانندشان به آن افزوده می‌شوند و درخت با uishow(fig) یا disp(fig) به‌صورت متن چاپ می‌شود. شیء handle است: fig2 = fig همان پنجره است و delete(fig) همهٔ زیردرخت را نامعتبر می‌کند (isvalid). ویژگی‌ها: Name و Position و Visible و Tag و Color و Children فقط‌خواندنی.\n"
                 "مثال: fig = uifigure('Name', 'سلام'); lbl = uilabel(fig, 'Text', 'درود'); uishow(fig)",
@@ -88204,6 +91752,22 @@ BUILTIN_HELP = {
     "onCleanup": "c = onCleanup(@task)\n"
                "کار task هنگام نابودی c اجرا می‌شود: clear متغیر، خروج از تابع (حتی با خطا)، بازانتساب آخرین ارجاع، یا delete(c). نام مستعار دوم نابودی را عقب می‌اندازد و کار دقیقاً یک بار اجرا می‌شود.\n"
                "مثال: c = onCleanup(@() disp('done'))",
+    # Gholam step1509: inputParser family help.
+    "inputParser": "p = inputParser\n"
+               "طرح ورودی تابع: addRequired/addOptional/addParameter روی p صدا زده می‌شود و parse(p, ...) نتیجه را در p.Results می‌نشاند. پیش‌فرض‌ها: PartialMatching و StructExpand روشن، CaseSensitive و KeepUnmatched خاموش.\n"
+               "مثال: p = inputParser; addRequired(p, 'x', @isnumeric); addParameter(p, 'Scale', 1); parse(p, 3, 'Scale', 2); y = p.Results.Scale",
+    "addRequired": "addRequired(p, 'name'[, validator])\n"
+               "ورودی اجباری موقعیتی به طرح inputParser اضافه می‌کند؛ اعتبارسنج دستگیرهٔ تابع است و باید true برگرداند یا خطا بدهد.\n"
+               "مثال: p = inputParser; addRequired(p, 'x', @isnumeric); parse(p, 3); y = p.Results.x",
+    "addOptional": "addOptional(p, 'name', default[, validator])\n"
+               "ورودی اختیاری موقعیتی؛ اگر ورودی بعدی نام پارامتر یا struct باشد، اختیاری پیش‌فرضش را می‌گیرد.\n"
+               "مثال: p = inputParser; addOptional(p, 'y', 10, @isnumeric); parse(p); y = p.Results.y",
+    "addParameter": "addParameter(p, 'name', default[, validator])\n"
+               "پارامتر نام/مقدار؛ نام با تطابق جزئی یکتا و بی‌حساسیت به بزرگی حروف هم شناخته می‌شود (مگر PartialMatching/CaseSensitive را عوض کنی).\n"
+               "مثال: p = inputParser; addParameter(p, 'Scale', 1, @isnumeric); parse(p, 'Scale', 2); y = p.Results.Scale",
+    "parse": "parse(p, inputs...)  یا  p.parse(inputs...)\n"
+               "ورودی‌ها را با طرح inputParser می‌خواند و p.Results و p.UsingDefaults و p.Unmatched را پر می‌کند؛ پیش‌فرض‌ها اعتبارسنجی نمی‌شوند.\n"
+               "مثال: p = inputParser; addRequired(p, 'x'); addParameter(p, 'Scale', 1); parse(p, 3, 'Scale', 2); y = p.Results.Scale",
     "clear": "clear  یا  clear x y  یا  clear('x')  یا  clear all\n"
                "متغیرها را از فضای کاری پاک می‌کند؛ نابودی onCleanup و شیء handle بی‌ارجاع همان‌جا رخ می‌دهد. clear all تابع‌ها و کلاس‌ها و globalها را هم می‌برد، clear global و clear functions و clear classes و clear import گزینه‌های دیگرند و clear f متغیرهای persistent تابع f را از نو می‌کند.\n"
                "مثال: clear x",
@@ -89136,7 +92700,9 @@ def _cum_builtin(name):
             dim = next((i + 1 for i, n in enumerate(arr.shape)
                         if n > 1), 1)
         if dim > arr.ndim:
-            return arr.copy()
+            # غلام step1513: sparse input keeps sparse storage
+            return a[0].copy() if isinstance(a[0], SparseArray) \
+                else arr.copy()
         axis = dim - 1
         work = np.flip(arr, axis=axis) if reverse else arr
 
@@ -89170,7 +92736,13 @@ def _cum_builtin(name):
             out = accumulate(work)
         if reverse:
             out = np.flip(out, axis=axis)
-        return np.array(out, copy=True)
+        out = np.array(out, copy=True)
+        # غلام step1513: cumsum/cumprod of a sparse matrix stay
+        # sparse (columnwise functions preserve storage class;
+        # cumprod was dense, cumsum only via ext_compat262).
+        if isinstance(a[0], SparseArray) and out.ndim == 2:
+            return SparseArray(out)
+        return out
     return run
 
 
@@ -89888,7 +93460,13 @@ def _compat_builtin(name):
         if name in ("isnan", "isinf", "isfinite"):
             fn = {"isnan": np.isnan, "isinf": np.isinf,
                   "isfinite": np.isfinite}[name]
-            return fn(arr)
+            out = fn(arr)
+            # غلام step1513: unary functions preserve sparse
+            # storage (MathWorks Sparse Matrix Operations);
+            # isfinite/isinf lost it because ext_compat1109's
+            # call_named interception bypassed ext_compat1104's
+            # sparse-keep wrapper, so the wrap lives in core.
+            return SparseArray(out) if sparse_in else out
         if name in ("flip", "fliplr", "flipud", "rot90"):
             # step 1050 (fuzz1046 D1/D3): rearrangement preserves
             # the input class -- logical stays logical, as in
@@ -90223,8 +93801,11 @@ def _minmax_builtin(name):
 
     def parse_options(opts):
         """dim (None | 'all' | tuple of 0-based axes), omitnan,
-        comparison method, from the reduction option tail."""
-        dim, omitnan, method = None, True, "auto"
+        comparison method and the 'linear' index flag, from
+        the reduction option tail (step 1510: 'linear' is
+        documented with a scalar dim too, e.g.
+        [M, I] = max(A, [], 2, "linear"))."""
+        dim, omitnan, method, linear = None, True, "auto", False
         i = 0
         while i < len(opts):
             arg = opts[i]
@@ -90241,6 +93822,11 @@ def _minmax_builtin(name):
                     if dim is not None:
                         raise EvalError(f"{name}: dim دوبار داده شد")
                     dim = "all"
+                elif key == "linear":
+                    # غلام step1510: I becomes the linear
+                    # index into A (documented for dim,
+                    # vecdim and 'all' alike).
+                    linear = True
                 elif key == "comparisonmethod":
                     i += 1
                     if i >= len(opts) or _text_of(opts[i]) is None:
@@ -90255,7 +93841,8 @@ def _minmax_builtin(name):
                 else:
                     raise EvalError(
                         f"{name}: گزینهٔ '{text}' شناخته نیست؛ "
-                        "'omitnan' یا 'includenan' یا 'all'")
+                        "'omitnan' یا 'includenan' یا 'all' "
+                        "یا 'linear'")
             else:
                 if dim is not None:
                     raise EvalError(f"{name}: dim دوبار داده شد")
@@ -90271,7 +93858,7 @@ def _minmax_builtin(name):
                     dims.append(int(float(d)) - 1)
                 dim = tuple(dict.fromkeys(dims))
             i += 1
-        return dim, omitnan, method
+        return dim, omitnan, method, linear
 
     def elementwise(a):
         char = isinstance(a[0], str) and isinstance(a[1], str)
@@ -90283,7 +93870,11 @@ def _minmax_builtin(name):
             raise EvalError(f"{name}: دو ورودی عددی می‌خواهد")
         omitnan, method = True, "auto"
         if len(a) > 2:
-            _, omitnan, method = parse_options(a[2:])
+            _, omitnan, method, linear = parse_options(a[2:])
+            if linear:
+                raise EvalError(
+                    f"{name}(A, B) با 'linear' نمی‌آید؛ "
+                    "'linear' فقط صورت کاهشی است")
         try:
             xb, yb = np.broadcast_arrays(x, y)
         except ValueError:
@@ -90325,7 +93916,12 @@ def _minmax_builtin(name):
                 ph = as_array(opts[0])
                 if not isinstance(ph, str) and ph.size == 0:
                     opts = opts[1:]
-            dim, omitnan, _method = parse_options(opts)
+            dim, omitnan, _method, linear = \
+                parse_options(opts)
+            if linear:
+                raise EvalError(
+                    f"{name} روی tall با 'linear' پشتیبانی "
+                    "نمی‌شود؛ gather کن و بعد بگیر")
             dims = dim if dim == "all" or dim is None else \
                 tuple(d + 1 for d in dim)
             return v._extend(("agg", name, dims, omitnan), None)
@@ -90353,7 +93949,11 @@ def _minmax_builtin(name):
             if it._nout_stack[-1] > 1:
                 raise EvalError(
                     f"{name}(A, B) یک خروجی دارد")
-            _dim, omitnan, _m = parse_options(a[2:])
+            _dim, omitnan, _m, _lin = parse_options(a[2:])
+            if _lin:
+                raise EvalError(
+                    f"{name}(A, B) با 'linear' نمی‌آید؛ "
+                    "'linear' فقط صورت کاهشی است")
 
             def pick_pair(x, y):
                 if x is None or y is None:
@@ -90387,7 +93987,7 @@ def _minmax_builtin(name):
             if not isinstance(placeholder, str) \
                     and placeholder.size == 0:
                 opts = opts[1:]
-        dim, omitnan, method = parse_options(opts)
+        dim, omitnan, method, linear = parse_options(opts)
         if isinstance(v, _GRID):
             # Step 110: grid types follow the same rule -- no dim
             # is the first non-singleton dimension, dim/vecdim/
@@ -90417,9 +94017,13 @@ def _minmax_builtin(name):
                 axis = _first_nonsingleton(v.shape) \
                     if dim is None else dim[0]
                 if axis >= len(v.shape):
-                    return _multi_out(
-                        it, [v.copy(),
-                             np.ones(v.shape, dtype=float)])
+                    # غلام step1510: with 'linear' the index
+                    # of each element is its own linear index.
+                    idx = (np.arange(1, v.size + 1, dtype=float)
+                           .reshape(v.shape, order="F")
+                           if linear else
+                           np.ones(v.shape, dtype=float))
+                    return _multi_out(it, [v.copy(), idx])
                 flat_all = v.flat_column_major()
                 strides, acc = [], 1
                 for d in v.shape:
@@ -90444,19 +94048,27 @@ def _minmax_builtin(name):
                     return x is None or (isinstance(x, float)
                                          and np.isnan(x))
                 picks, idxs = [], []
-                for sl in slices:
+                for combo, sl in zip(combos, slices):
                     present = [(k, x) for k, x in enumerate(sl)
                                if not miss_g(x)]
                     if not omitnan and len(present) != len(sl):
                         k = next(k for k, x in enumerate(sl)
                                  if miss_g(x))
-                        picks.append(sl[k]); idxs.append(k + 1)
+                        pick = sl[k]
                     elif not present:
-                        picks.append(sl[0]); idxs.append(1)
+                        k, pick = 0, sl[0]
                     else:
                         k, pick = (min if name == "min" else max)(
                             present, key=rank_key)
-                        picks.append(pick); idxs.append(k + 1)
+                    picks.append(pick)
+                    if linear:
+                        # غلام step1510: linear index into A,
+                        # not the subscript along the axis.
+                        base = sum(c * strides[d] for c, d
+                                   in zip(combo, rest))
+                        idxs.append(base + k * strides[axis] + 1)
+                    else:
+                        idxs.append(k + 1)
                 out_shape = list(v.shape)
                 out_shape[axis] = 1
                 out_shape = tuple(out_shape)
@@ -90523,7 +94135,12 @@ def _minmax_builtin(name):
         # The vecdim index rule still follows the
         # original dimension list.
         vecdim = len(dim) > 1
-        dim = tuple(d for d in dim if d < arr.ndim)
+        # غلام step1510 (fuzz1041 D1): vecdim order must not
+        # change tie-breaking; the block below is traversed
+        # in ascending-axis column-major order, so sort the
+        # operating axes to match and the first extremum is
+        # the smallest linear index, as documented.
+        dim = tuple(sorted(d for d in dim if d < arr.ndim))
         if not dim:
             out = arr.copy()
             if logical:
@@ -90533,7 +94150,10 @@ def _minmax_builtin(name):
                               np.asarray(out).ravel(order="F"))
             elif isinstance(v, SparseArray):
                 out = SparseArray(out)
-            return _multi_out(it, [out, np.ones(arr.shape)])
+            idx = (np.arange(1, arr.size + 1, dtype=float)
+                   .reshape(arr.shape, order="F")
+                   if linear else np.ones(arr.shape))
+            return _multi_out(it, [out, idx])
         nd = arr.ndim
         padded = arr
         out_shape = list(padded.shape)
@@ -90554,10 +94174,11 @@ def _minmax_builtin(name):
             value, k = pick_slice(block.ravel(order="F"),
                                   omitnan, method)
             out[pos] = value
-            if not vecdim:
+            if not vecdim and not linear:
                 idx[pos] = float(k + 1)
             else:
-                # vecdim: I is the linear index into A, as 'all'.
+                # vecdim / 'linear': I is the linear index
+                # into A, as 'all' (step 1510).
                 coords = list(pos)
                 inner = np.unravel_index(
                     k, [padded.shape[d] for d in dim], order="F")
@@ -95650,7 +99271,7 @@ BUILTIN_ARITY = {
     "wblfit": (-4, 3), "wblrel": (3, 3), "mtbf": (-1, 2),
     "avail": (2, 2), "sysrel": (-1, 1),
     "pchart": (2, 2), "npchart": (2, 2), "cchart": (1, 2),
-    "uchart": (2, 2), "capability": (3, 4),
+    "uchart": (2, 2), "capability": (-3, 4),
     "controlchart": (-1, 2),
     "holt": (-1, 3), "holtwinters": (-1, 4),
     "trendfc": (-1, 5), "seasidx": (2, 2),
@@ -95674,6 +99295,10 @@ BUILTIN_ARITY = {
     "isa": (2, 1), "class": (1, 1), "isobject": (1, 1),
     "enumeration": (1, 1), "addlistener": (3, 1), "notify": (-1, 1),
     "copy": (1, 1), "onCleanup": (1, 1), "clear": (-1, 0),
+    # Gholam step1509
+    "inputParser": (0, 1), "addRequired": (-1, 0),
+    "addOptional": (-1, 0), "addParameter": (-1, 0),
+    "parse": (-1, 0),
     "builtin": (-1, -1),
     "clearvars": (-1, 0),
     "properties": (1, 1), "methods": (1, 1), "isprop": (2, 1),
@@ -95681,9 +99306,11 @@ BUILTIN_ARITY = {
     "all": (2, 1), "and": (2, 1), "or": (2, 1), "xor": (2, 1),
     "not": (1, 1), "nnz": (1, 1), "true": (-1, 1), "false": (-1, 1),
     "plot": (-1, 0), "title": (1, 0), "xlabel": (1, 0),
+    "ezplot": (-1, 0), "fplot": (-1, 0),
     "ylabel": (1, 0), "hold": (-1, 0), "grid": (-1, 0), "clf": (0, 0),
     "drawnow": (0, 0), "figure": (-1, 1), "gcf": (0, 1),
     "close": (-1, 0), "subplot": (-1, 1), "legend": (-1, 0),
+    "tiledlayout": (-1, 1), "nexttile": (-1, 1),
     "axis": (-1, 1), "box": (-1, 0), "xlim": (-1, 1),
     "ylim": (-1, 1),
     "sgtitle": (1, 0), "saveas": (-1, 0), "openfig": (-1, 1),
@@ -95792,7 +99419,7 @@ BUILTIN_ARITY = {
     "nuttallwin": (1, 1), "blackmanharris": (1, 1),
     "barthannwin": (1, 1), "window": (-1, 1),
     "grpdelay": (-1, 2), "phasez": (-1, 2), "impz": (-1, 2),
-    "stepz": (-1, 2), "freqs": (-1, 2), "tf2zp": (-1, 3),
+    "stepz": (-1, 2), "freqs": (-1, 2), "zplane": (2, 0), "tf2zp": (-1, 3),
     "zp2tf": (3, 2), "tf2ss": (-1, 4), "ss2tf": (-1, 2),
     "bilinear": (-1, 3), "residuez": (-1, 3),
     "cheby2": (-1, 4),
@@ -95893,7 +99520,7 @@ BUILTIN_ARITY = {
     "t2chart": (-1, 4), "mewma": (-1, 4),
     "pcares": (2, 2),
     "predict": (2, 2), "anova1": (-1, 3), "anova2": (-1, 3),
-    "anovan": (2, 3), "fullfact": (1, 1), "ff2n": (1, 1),
+    "anovan": (-1, 4),  # غلام (گام ۱۵۱۴): نام-مقدار و خروجی چهارم terms "fullfact": (1, 1), "ff2n": (1, 1),
     "ccdesign": (-1, 1), "bbdesign": (-1, 1), "rsmfit": (2, 1),
     "rsmpredict": (2, 1), "steepest": (-1, 3),
     "pareto": (-1, 3), "histogram": (-1, 3),
@@ -95971,6 +99598,803 @@ def _creator(a, name, fn):
     return _created(name, a, 1 if name == "ones" else 0)
 
 
+# ---------------------------------------------------------- symbolic
+# Gholam (step 1507): a real symbolic layer, scoped honestly.
+# Witness: corpus48 Lec_4_symbolic.m died at line 3 sin(x) after
+# `syms x z`: the ext symbolic layer (steps 682/685) already
+# had syms/solve/expand/simplify as a struct-carried expression,
+# but elementary functions did not dispatch on sym at all and
+# ezplot did not exist.  This core SymExpr is the bridge type:
+# sin(x) on a sym returns it, operators and diff/double/ezplot
+# work on it, and the ext layer accepts it back through its
+# text (to_node in ext_fuzz682, is_sym/to_node in
+# ext_compat685), so simplify/solve/int/factor keep one owner.  Semantics are rebuilt from the
+# documented MATLAB behaviour, never copied: exact rational
+# coefficients (Fraction), polynomial canonicalisation over
+# atoms (variables and function calls like sin(x)), so
+# (x+z)*(x-z) is x^2 - z^2 as in MATLAB and expand() then
+# matters for trig/exp sums.  solve is exact for degree <= 2
+# (rational, sqrt and complex roots), numeric for degree >= 3
+# (MATLAB returns radicals there; that gap is documented, the
+# roots themselves satisfy the equation).  simplify cancels an
+# exact polynomial factor and applies sin^2+cos^2 = 1; it is
+# not MuPAD.  Sym matrices, assumptions with effect, and
+# relational operators other than == are out of scope and
+# raise clear Persian errors instead of guessing.
+
+class SymExpr:
+    """One symbolic expression (or equation, or column of them).
+
+    kind: num (Fraction, or complex/float for numeric roots),
+    var, add, mul, pow, func, div, eq, vec.  Immutable by
+    convention; constructors below canonicalise."""
+    __slots__ = ("kind", "val", "args")
+
+    def __init__(self, kind, val=None, args=()):
+        self.kind = kind
+        self.val = val
+        self.args = tuple(args)
+
+    def _key(self):
+        return (self.kind,
+                str(self.val) if self.kind == "num" else self.val,
+                tuple(a._key() for a in self.args))
+
+    def __hash__(self):
+        return hash(self._key())
+
+    def __eq__(self, other):
+        return isinstance(other, SymExpr) \
+            and self._key() == other._key()
+
+    def __repr__(self):
+        return "sym(%s)" % _sym_text(self)
+
+
+def _sym_num(v):
+    if isinstance(v, Fraction):
+        return SymExpr("num", v)
+    if isinstance(v, int):
+        return SymExpr("num", Fraction(v))
+    return SymExpr("num", v)  # float/complex: numeric root
+
+
+def _sym_var(name):
+    return SymExpr("var", name)
+
+
+def _sym_is_num(e, value=None):
+    return e.kind == "num" and (value is None or e.val == value)
+
+
+# --- polynomial view: dict monomial -> Fraction, where a
+# monomial is a tuple of (atom SymExpr, positive int exponent)
+# sorted by atom text.  None when the expression is not a
+# polynomial over its atoms (division, fractional power,
+# complex coefficient, equation).
+def _sym_to_poly(e):
+    if e.kind == "num":
+        return {(): e.val} if isinstance(e.val, Fraction) else None
+    if e.kind in ("var", "func"):
+        return {((e, 1),): Fraction(1)}
+    if e.kind == "add":
+        out = {}
+        for t in e.args:
+            p = _sym_to_poly(t)
+            if p is None:
+                return None
+            for m, c in p.items():
+                out[m] = out.get(m, Fraction(0)) + c
+        return {m: c for m, c in out.items() if c}
+    if e.kind == "mul":
+        out = {(): Fraction(1)}
+        for f in e.args:
+            p = _sym_to_poly(f)
+            if p is None:
+                return None
+            out = _poly_mul(out, p)
+        return out
+    if e.kind == "pow" and e.args[1].kind == "num" \
+            and isinstance(e.args[1].val, Fraction) \
+            and e.args[1].val.denominator == 1 \
+            and e.args[1].val >= 0:
+        base = _sym_to_poly(e.args[0])
+        if base is None:
+            return None
+        out = {(): Fraction(1)}
+        for _ in range(int(e.args[1].val)):
+            out = _poly_mul(out, base)
+        return out
+    return None
+
+
+def _poly_mul(p, q):
+    out = {}
+    for m1, c1 in p.items():
+        for m2, c2 in q.items():
+            exps = {}
+            for atom, k in m1 + m2:
+                exps[atom] = exps.get(atom, 0) + k
+            m = tuple(sorted(exps.items(),
+                             key=lambda kv: _sym_text(kv[0])))
+            out[m] = out.get(m, Fraction(0)) + c1 * c2
+    return {m: c for m, c in out.items() if c}
+
+
+def _poly_to_sym(poly):
+    if not poly:
+        return _sym_num(0)
+    terms = sorted(
+        poly.items(),
+        key=lambda kv: (-sum(k for _, k in kv[0]),
+                        tuple(_sym_text(a) for a, _ in kv[0])))
+    built = []
+    for mono, coeff in terms:
+        factors = []
+        if coeff != 1 or not mono:
+            factors.append(_sym_num(coeff))
+        for atom, k in mono:
+            factors.append(atom if k == 1 else
+                           SymExpr("pow", None,
+                                   (atom, _sym_num(k))))
+        built.append(factors[0] if len(factors) == 1
+                     else SymExpr("mul", None, factors))
+    return built[0] if len(built) == 1 \
+        else SymExpr("add", None, built)
+
+
+def _raw_add(terms):
+    flat = []
+    for t in terms:
+        flat.extend(t.args if t.kind == "add" else (t,))
+    const = None
+    rest = []
+    for t in flat:
+        if t.kind == "num":
+            const = t.val if const is None else const + t.val
+        else:
+            rest.append(t)
+    if const is not None and (const != 0 or not rest):
+        rest.append(_sym_num(const))
+    if not rest:
+        return _sym_num(0)
+    return rest[0] if len(rest) == 1 else SymExpr("add", None, rest)
+
+
+def _raw_mul(factors):
+    flat = []
+    for f in factors:
+        flat.extend(f.args if f.kind == "mul" else (f,))
+    coeff = None
+    rest = []
+    for f in flat:
+        if f.kind == "num":
+            coeff = f.val if coeff is None else coeff * f.val
+        else:
+            rest.append(f)
+    if coeff is not None and coeff == 0:
+        return _sym_num(0)
+    if coeff is not None and (coeff != 1 or not rest):
+        rest.insert(0, _sym_num(coeff))
+    if not rest:
+        return _sym_num(1)
+    return rest[0] if len(rest) == 1 else SymExpr("mul", None, rest)
+
+
+def _sym_add(terms):
+    terms = list(terms)
+    probe = SymExpr("add", None, terms)
+    poly = _sym_to_poly(probe)
+    if poly is not None:
+        return _poly_to_sym(poly)
+    return _raw_add(terms)
+
+
+def _sym_mul(factors):
+    factors = list(factors)
+    if any(_sym_is_num(f, 0) for f in factors):
+        return _sym_num(0)
+    probe = SymExpr("mul", None, factors)
+    poly = _sym_to_poly(probe)
+    if poly is not None:
+        return _poly_to_sym(poly)
+    return _raw_mul(factors)
+
+
+def _sym_neg(e):
+    return _sym_mul([_sym_num(-1), e])
+
+
+def _sym_sub(a, b):
+    return _sym_add([a, _sym_neg(b)])
+
+
+def _sym_pow(base, exp):
+    if exp.kind == "num" and isinstance(exp.val, Fraction):
+        if exp.val == 0:
+            return _sym_num(1)
+        if exp.val == 1:
+            return base
+        if base.kind == "num" and isinstance(base.val, Fraction) \
+                and exp.val.denominator == 1:
+            return _sym_num(base.val ** int(exp.val))
+        if exp.val.denominator == 1 and exp.val < 0:
+            return _sym_div(_sym_num(1),
+                            _sym_pow(base, _sym_num(-exp.val)))
+    probe = SymExpr("pow", None, (base, exp))
+    poly = _sym_to_poly(probe)
+    if poly is not None:
+        return _poly_to_sym(poly)
+    return probe
+
+
+def _sym_div(a, b):
+    if _sym_is_num(a, 0):
+        return _sym_num(0)
+    if b.kind == "num":
+        if b.val == 0:
+            raise EvalError("تقسیم نمادین بر صفر تعریف نشده است")
+        return _sym_mul([a, _sym_num(Fraction(1, 1) / b.val
+                                      if isinstance(b.val, Fraction)
+                                      else 1 / b.val)])
+    if a == b:
+        return _sym_num(1)
+    return SymExpr("div", None, (a, b))
+
+
+def _sym_func(name, arg):
+    if arg.kind == "num" and isinstance(arg.val, Fraction):
+        exact = {("sin", 0): 0, ("cos", 0): 1, ("tan", 0): 0,
+                 ("exp", 0): 1, ("log", 1): 0, ("asin", 0): 0,
+                 ("acos", 1): 0, ("atan", 0): 0, ("sinh", 0): 0,
+                 ("cosh", 0): 1, ("tanh", 0): 0}
+        hit = exact.get((name, arg.val))
+        if hit is not None:
+            return _sym_num(hit)
+        if name == "abs":
+            return _sym_num(abs(arg.val))
+        if name == "sqrt" and arg.val >= 0:
+            root = _sym_sqrt_fraction(arg.val)
+            if root is not None:
+                return root
+    return SymExpr("func", name, (arg,))
+
+
+def _sym_sqrt_fraction(fr):
+    """Exact sqrt of a Fraction as a SymExpr, square factors
+    pulled out (sqrt(12) -> 2*sqrt(3)); None if fr < 0."""
+    if fr < 0:
+        return None
+    def split(n):
+        out, d = 1, 2
+        while d * d <= n:
+            while n % (d * d) == 0:
+                n //= d * d
+                out *= d
+            d += 1
+        return out, n
+    an, rn = split(fr.numerator)
+    ad, rd = split(fr.denominator)
+    coeff = Fraction(an, ad)
+    if rn == 1 and rd == 1:
+        return _sym_num(coeff)
+    inside = Fraction(rn, rd)
+    root = SymExpr("func", "sqrt", (_sym_num(inside),))
+    return root if coeff == 1 else _sym_mul([_sym_num(coeff), root])
+
+
+def _sym_free_vars(e):
+    if e.kind == "var":
+        return {e.val}
+    out = set()
+    for a in e.args:
+        out |= _sym_free_vars(a)
+    return out
+
+
+def _sym_default_var(e):
+    names = _sym_free_vars(e)
+    if not names:
+        return None
+    if "x" in names:
+        return "x"
+    return sorted(names, key=lambda n: (abs(ord(n[0]) - ord("x")),
+                                        n))[0]
+
+
+
+def _sym_eval(e, env):
+    """Numeric value (float/complex) with vars bound in env."""
+    if e.kind == "num":
+        return complex(e.val) if isinstance(e.val, complex) \
+            else float(e.val)
+    if e.kind == "var":
+        if e.val not in env:
+            raise EvalError(
+                f"متغیر نمادین {e.val} مقدار عددی ندارد؛ "
+                "نخست subs کن")
+        return env[e.val]
+    vals = [_sym_eval(a, env) for a in e.args]
+    if e.kind == "add":
+        return sum(vals)
+    if e.kind == "mul":
+        out = 1.0
+        for v in vals:
+            out *= v
+        return out
+    if e.kind == "pow":
+        return vals[0] ** vals[1]
+    if e.kind == "div":
+        return vals[0] / vals[1]
+    if e.kind == "func":
+        fn = getattr(cmath, e.val, None) \
+            or getattr(math, e.val, None)
+        if fn is None:
+            raise EvalError(f"{e.val} نمادین عددی نمی‌شود")
+        return fn(vals[0])
+    raise EvalError("این عبارت نمادین عددی نمی‌شود")
+
+
+def _sym_num_text(v):
+    if isinstance(v, Fraction):
+        return str(v.numerator) if v.denominator == 1 \
+            else f"{v.numerator}/{v.denominator}"
+    if isinstance(v, complex):
+        re, im = v.real, v.imag
+        if abs(im) < 1e-12:
+            return _sym_num_text(re)
+        imag = ("1i" if abs(abs(im) - 1) < 1e-12
+                else _sym_num_text(abs(im)) + "i")
+        if abs(re) < 1e-12:
+            return ("-" if im < 0 else "") + imag
+        return (f"{_sym_num_text(re)} "
+                f"{'-' if im < 0 else '+'} {imag}")
+    if float(v) == int(v) and abs(v) < 1e15:
+        return str(int(v))
+    return format(float(v), ".10g")
+
+
+def _sym_text(e, prec=0):
+    if e.kind == "num":
+        return _sym_num_text(e.val)
+    if e.kind == "var":
+        return e.val
+    if e.kind == "vec":
+        if not e.args:
+            return "Empty sym: 0-by-1"
+        return "\n".join("    " + _sym_text(a) for a in e.args)
+    if e.kind == "eq":
+        return f"{_sym_text(e.args[0])} == {_sym_text(e.args[1])}"
+    if e.kind == "func":
+        return f"{e.val}({_sym_text(e.args[0])})"
+    if e.kind == "pow":
+        base, exp = e.args
+        if exp.kind == "num" and exp.val == Fraction(1, 2):
+            return f"sqrt({_sym_text(base)})"
+        b = _sym_text(base, 3)
+        if base.kind in ("add", "mul", "div", "num") \
+                and not (base.kind == "num"
+                         and isinstance(base.val, Fraction)
+                         and base.val >= 0):
+            b = f"({b})"
+        x = _sym_text(exp, 3)
+        if exp.kind in ("add", "mul", "div"):
+            x = f"({x})"
+        return f"{b}^{x}"
+    if e.kind == "div":
+        a, b = e.args
+        ta = _sym_text(a, 2)
+        if a.kind == "add":
+            ta = f"({ta})"
+        tb = _sym_text(b, 2)
+        if b.kind in ("add", "mul", "div"):
+            tb = f"({tb})"
+        return f"{ta}/{tb}"
+    if e.kind == "mul":
+        parts = []
+        for f in e.args:
+            t = _sym_text(f, 2)
+            if f.kind == "add":
+                t = f"({t})"
+            parts.append(t)
+        return "*".join(parts)
+    if e.kind == "add":
+        out = ""
+        for t in e.args:
+            neg, body = _sym_term_sign(t)
+            if not out:
+                out = ("-" if neg else "") + body
+            else:
+                out += (" - " if neg else " + ") + body
+        return out
+    return "?"
+
+
+def _sym_term_sign(t):
+    """(is_negative, text of absolute term) for add display."""
+    if t.kind == "num" and isinstance(t.val, (Fraction, float)) \
+            and t.val < 0:
+        return True, _sym_num_text(-t.val)
+    if t.kind == "mul" and t.args and t.args[0].kind == "num" \
+            and isinstance(t.args[0].val, (Fraction, float)) \
+            and t.args[0].val < 0:
+        coeff = -t.args[0].val
+        rest = list(t.args[1:])
+        if coeff != 1:
+            rest.insert(0, _sym_num(coeff))
+        return True, _sym_text(_raw_mul(rest), 2)
+    return False, _sym_text(t, 1)
+
+
+def _is_struct_sym(v):
+    return isinstance(v, StructArray) and v.data and v.data[0] \
+        and isinstance(v.data[0][0], dict) \
+        and "SymExpr" in v.data[0][0]
+
+
+def _sym_from_value(v):
+    """Taraz value -> SymExpr (scalar numeric or sym), else None.
+    The ext symbolic layer (steps 682/685) represents sym as a
+    struct with a SymExpr text field; converting through that
+    text is the bridge between the two representations."""
+    if isinstance(v, SymExpr):
+        return v
+    if _is_struct_sym(v):
+        return _sym_parse_text(v.data[0][0]["SymExpr"])
+    if type(v) is np.ndarray and v.size == 1:
+        x = v.ravel()[0]
+        if np.iscomplexobj(v):
+            return _sym_num(complex(x))
+        return _sym_num(Fraction(float(x)).limit_denominator(10**9)
+                        if float(x) != int(float(x))
+                        else Fraction(int(float(x))))
+    return None
+
+
+def _sym_binop(op, lv, rv):
+    a, b = _sym_from_value(lv), _sym_from_value(rv)
+    if a is None or b is None:
+        raise EvalError(
+            f"عملگر {op} روی sym با این مقدار کار نمی‌کند؛ "
+            "ماتریس نمادین هنوز پشتیبانی نمی‌شود")
+    if a.kind == "vec" or b.kind == "vec":
+        if a.kind == "vec" and b.kind == "vec" \
+                and len(a.args) == len(b.args) and op in (
+                        "+", "-", "*", ".*", "/", "./"):
+            return SymExpr("vec", None, [
+                _sym_binop(op, x, y)
+                for x, y in zip(a.args, b.args)])
+        if a.kind == "vec" and op in ("+", "-", "*", ".*", "/",
+                                      "./"):
+            return SymExpr("vec", None, [
+                _sym_binop(op, x, b) for x in a.args])
+        if b.kind == "vec" and op in ("+", "-", "*", ".*"):
+            return SymExpr("vec", None, [
+                _sym_binop(op, a, y) for y in b.args])
+        raise EvalError(f"عملگر {op} روی بردار نمادین کار نمی‌کند")
+    if op in ("+", "-"):
+        return _sym_add([a, b]) if op == "+" else _sym_sub(a, b)
+    if op in ("*", ".*"):
+        return _sym_mul([a, b])
+    if op in ("/", "./"):
+        return _sym_div(a, b)
+    if op in ("\\", ".\\"):
+        return _sym_div(b, a)
+    if op in ("^", ".^"):
+        return _sym_pow(a, b)
+    if op == "==":
+        if a.kind == "num" and b.kind == "num":
+            return _logical_scalar(a.val == b.val)
+        return SymExpr("eq", None, (a, b))
+    raise EvalError(
+        f"عملگر {op} روی sym پشتیبانی نمی‌شود؛ "
+        "فقط == معادله می‌سازد و solve حلش می‌کند")
+
+
+def _sym_unop(op, v):
+    if op == "-":
+        return _sym_neg(v)
+    if op == "+":
+        return v
+    raise EvalError(f"عملگر یکانی {op} روی sym کار نمی‌کند")
+
+
+
+def _poly_div_exact(num, den):
+    """Exact multivariate polynomial quotient, or None.  Tries
+    each atom of den as the main variable; the leading
+    coefficient of den in that atom must be a single monomial
+    (covers (x^3-z^3)/(x-z) and (sin^2-cos^2)/(sin-cos))."""
+    if not num:
+        return {}
+    atoms = {atom for mono in den for atom, _ in mono}
+    for atom in atoms:
+        def split(poly):
+            out = {}
+            for mono, c in poly.items():
+                k = dict(mono).get(atom, 0)
+                rest = tuple((a, e) for a, e in mono if a != atom)
+                out.setdefault(k, {})[rest] = c
+            return out
+        n_by, d_by = split(num), split(den)
+        d_deg = max(d_by)
+        if d_deg == 0:
+            continue
+        lead = d_by[d_deg]
+        if len(lead) != 1:
+            continue
+        (lead_mono, lead_c), = lead.items()
+        rem = {k: dict(v) for k, v in n_by.items()}
+        quo = {}
+        ok = True
+        while rem and max(rem) >= d_deg:
+            k = max(rem) - d_deg
+            coeff = {}
+            for mono, c in rem[max(rem)].items():
+                exps = dict(mono)
+                for a, e in lead_mono:
+                    if exps.get(a, 0) < e:
+                        ok = False
+                        break
+                    exps[a] -= e
+                    if not exps[a]:
+                        del exps[a]
+                if not ok:
+                    break
+                m = tuple(sorted(exps.items(),
+                                 key=lambda kv: _sym_text(kv[0])))
+                coeff[m] = c / lead_c
+            if not ok:
+                break
+            quo[k] = coeff
+            for dk, dc in d_by.items():
+                prod = _poly_mul(coeff, dc)
+                target = rem.setdefault(k + dk, {})
+                for m, c in prod.items():
+                    target[m] = target.get(m, Fraction(0)) - c
+                    if not target[m]:
+                        del target[m]
+                if not target:
+                    del rem[k + dk]
+        if ok and not rem:
+            out = {}
+            for k, coeff in quo.items():
+                for mono, c in coeff.items():
+                    exps = dict(mono)
+                    if k:
+                        exps[atom] = exps.get(atom, 0) + k
+                    m = tuple(sorted(
+                        exps.items(),
+                        key=lambda kv: _sym_text(kv[0])))
+                    out[m] = out.get(m, Fraction(0)) + c
+            return {m: c for m, c in out.items() if c}
+    return None
+
+
+def _sym_simplify(e):
+    if e.kind == "vec":
+        return SymExpr("vec", None,
+                       [_sym_simplify(a) for a in e.args])
+    if e.kind == "div":
+        num, den = e.args
+        p_num, p_den = _sym_to_poly(num), _sym_to_poly(den)
+        if p_num is not None and p_den is not None:
+            if not p_num:
+                return _sym_num(0)
+            quo = _poly_div_exact(p_num, p_den)
+            if quo is not None:
+                return _sym_simplify(_poly_to_sym(quo))
+            # common monomial factor
+            def gcd_mono(poly):
+                common = None
+                for mono in poly:
+                    d = dict(mono)
+                    common = d if common is None else {
+                        a: min(common.get(a, 0), d.get(a, 0))
+                        for a in set(common) | set(d)}
+                return {a: k for a, k in (common or {}).items() if k}
+            g_num, g_den = gcd_mono(p_num), gcd_mono(p_den)
+            shared = {a: min(g_num.get(a, 0), g_den.get(a, 0))
+                      for a in set(g_num) & set(g_den)}
+            shared = {a: k for a, k in shared.items() if k}
+            if shared:
+                def strip(poly):
+                    out = {}
+                    for mono, c in poly.items():
+                        exps = dict(mono)
+                        for a, k in shared.items():
+                            exps[a] -= k
+                            if not exps[a]:
+                                del exps[a]
+                        m = tuple(sorted(
+                            exps.items(),
+                            key=lambda kv: _sym_text(kv[0])))
+                        out[m] = c
+                    return out
+                return _sym_simplify(_sym_div(
+                    _poly_to_sym(strip(p_num)),
+                    _poly_to_sym(strip(p_den))))
+        return _sym_div(_sym_simplify(num), _sym_simplify(den))
+    if e.kind == "func" and e.args[0].kind == "func" and \
+            (e.val, e.args[0].val) in (("exp", "log"),
+                                       ("log", "exp")):
+        return _sym_simplify(e.args[0].args[0])
+    poly = _sym_to_poly(e)
+    if poly is not None:
+        # sin(u)^2 + cos(u)^2 = 1, term pair by term pair
+        changed = True
+        while changed:
+            changed = False
+            for mono, coeff in list(poly.items()):
+                for atom, k in mono:
+                    if atom.kind != "func" or k < 2 \
+                            or atom.val not in ("sin", "cos"):
+                        continue
+                    other = SymExpr(
+                        "func",
+                        "cos" if atom.val == "sin" else "sin",
+                        atom.args)
+                    exps = dict(mono)
+                    exps[atom] -= 2
+                    if not exps[atom]:
+                        del exps[atom]
+                    rest = tuple(sorted(
+                        exps.items(),
+                        key=lambda kv: _sym_text(kv[0])))
+                    pair_exps = dict(rest)
+                    pair_exps[other] = pair_exps.get(other, 0) + 2
+                    pair = tuple(sorted(
+                        pair_exps.items(),
+                        key=lambda kv: _sym_text(kv[0])))
+                    if poly.get(pair) == coeff:
+                        del poly[mono], poly[pair]
+                        poly[rest] = poly.get(rest, Fraction(0)) \
+                            + coeff
+                        if not poly[rest]:
+                            del poly[rest]
+                        changed = True
+                        break
+                if changed:
+                    break
+        return _poly_to_sym(poly)
+    return e
+
+
+def _sym_diff(e, name):
+    if e.kind == "num":
+        return _sym_num(0)
+    if e.kind == "var":
+        return _sym_num(1 if e.val == name else 0)
+    if e.kind == "add":
+        return _sym_add([_sym_diff(a, name) for a in e.args])
+    if e.kind == "mul":
+        terms = []
+        for i, f in enumerate(e.args):
+            d = _sym_diff(f, name)
+            if _sym_is_num(d, 0):
+                continue
+            terms.append(_sym_mul(
+                [d] + [g for j, g in enumerate(e.args) if j != i]))
+        return _sym_add(terms) if terms else _sym_num(0)
+    if e.kind == "pow":
+        base, exp = e.args
+        if exp.kind == "num":
+            return _sym_mul([
+                exp, _sym_pow(base,
+                              _sym_sub(exp, _sym_num(1))),
+                _sym_diff(base, name)])
+        return _sym_mul([e, _sym_diff(
+            _sym_mul([exp, _sym_func("log", base)]), name)])
+    if e.kind == "div":
+        num, den = e.args
+        return _sym_div(
+            _sym_sub(_sym_mul([_sym_diff(num, name), den]),
+                     _sym_mul([num, _sym_diff(den, name)])),
+            _sym_pow(den, _sym_num(2)))
+    if e.kind == "func":
+        u, du = e.args[0], _sym_diff(e.args[0], name)
+        if _sym_is_num(du, 0):
+            return _sym_num(0)
+        table = {
+            "sin": lambda: _sym_func("cos", u),
+            "cos": lambda: _sym_neg(_sym_func("sin", u)),
+            "tan": lambda: _sym_div(
+                _sym_num(1),
+                _sym_pow(_sym_func("cos", u), _sym_num(2))),
+            "exp": lambda: _sym_func("exp", u),
+            "log": lambda: _sym_div(_sym_num(1), u),
+            "sqrt": lambda: _sym_div(
+                _sym_num(1),
+                _sym_mul([_sym_num(2), _sym_func("sqrt", u)])),
+            "asin": lambda: _sym_div(
+                _sym_num(1), _sym_func("sqrt", _sym_sub(
+                    _sym_num(1), _sym_pow(u, _sym_num(2))))),
+            "acos": lambda: _sym_neg(_sym_div(
+                _sym_num(1), _sym_func("sqrt", _sym_sub(
+                    _sym_num(1), _sym_pow(u, _sym_num(2)))))),
+            "atan": lambda: _sym_div(
+                _sym_num(1),
+                _sym_add([_sym_num(1),
+                          _sym_pow(u, _sym_num(2))])),
+            "sinh": lambda: _sym_func("cosh", u),
+            "cosh": lambda: _sym_func("sinh", u),
+        }
+        if e.val not in table:
+            raise EvalError(
+                f"مشتق {e.val} نمادین پشتیبانی نمی‌شود")
+        return _sym_mul([table[e.val](), du])
+    if e.kind == "vec":
+        return SymExpr("vec", None,
+                       [_sym_diff(a, name) for a in e.args])
+    raise EvalError("مشتق این عبارت نمادین پشتیبانی نمی‌شود")
+
+
+
+def _sym_parse_text(text):
+    """'sin(2*x)' -> SymExpr, through Taraz's own parser with
+    every free name bound as a sym (ezplot/sym string form)."""
+    names = [n for n in re.findall(r"[A-Za-z]\w*", text)
+             if n not in _SYM_FUNC_NAMES and n != "pi"]
+    interp = Interpreter()
+    for n in dict.fromkeys(names):
+        interp.env[n] = _sym_num(1j) if n in ("i", "j") \
+            else _sym_var(n)
+    interp.run(parse_source("__sym_expr = (" + text + ");"))
+    value = interp.env.get("__sym_expr")
+    expr = _sym_from_value(value)
+    if expr is None:
+        raise EvalError(f"عبارت نمادین خوانده نشد: {text}")
+    return expr
+
+
+_SYM_FUNC_NAMES = {
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh",
+    "tanh", "exp", "log", "log10", "sqrt", "abs"}
+
+
+
+def _ezplot_builtin(it, a, default=(-2 * math.pi, 2 * math.pi),
+                    name="ezplot"):
+    if not a or len(a) > 2:
+        raise EvalError(f"{name} یک عبارت و بازهٔ اختیاری "
+                        f"می‌خواهد: {name}('sin(x)', [-pi pi])")
+    text = _text_of(a[0])
+    if text is not None:
+        expr = _sym_parse_text(text)
+    elif isinstance(a[0], SymExpr) or _is_struct_sym(a[0]):
+        expr = _sym_from_value(a[0])
+    elif isinstance(a[0], FunctionHandle):
+        expr = None
+    else:
+        raise EvalError(f"{name}: عبارت رشته‌ای یا sym می‌خواهد")
+    lo, hi = default
+    if len(a) == 2:
+        rng = as_array(a[1]).ravel()
+        if rng.size != 2:
+            raise EvalError(f"{name}: بازه [a b] است")
+        lo, hi = float(rng[0]), float(rng[1])
+    xs = np.linspace(lo, hi, 400)
+    if expr is not None:
+        var = _sym_default_var(expr) or "x"
+        ys = np.array([complex(_sym_eval(expr, {var: float(x)}))
+                       for x in xs])
+    else:
+        ys = np.array([complex(_call_handle_scalar(it, a[0], x))
+                       for x in xs])
+    if np.all(np.abs(ys.imag) < 1e-12):
+        ys = ys.real
+    return _plot_builtin(it, [xs.reshape(1, -1),
+                              np.asarray(ys).reshape(1, -1)])
+
+
+def _call_handle_scalar(it, handle, x):
+    out = it.call_handle(handle, [_scalar_array(float(x))], 1)
+    return scalar(out[0] if isinstance(out, list) else out)
+
+
+
+
+
 BUILTINS = {
     "nargin": _arity_builtin("nargin"),
     "nargout": _arity_builtin("nargout"),
@@ -96017,12 +100441,23 @@ BUILTINS = {
     "isa": _isa_builtin, "enumeration": _enumeration_builtin,
     "addlistener": _addlistener_builtin, "notify": _notify_builtin,
     "copy": _copy_builtin, "onCleanup": _oncleanup_builtin,
+    # Gholam step1509
+    "inputParser": _parser_builtin("inputParser"),
+    "addRequired": _parser_builtin("addRequired"),
+    "addOptional": _parser_builtin("addOptional"),
+    # addParameter stays registered by ext_fuzz899 (its older
+    # two-number form); that module delegates the inputParser
+    # form back to _parser_method (step 1509).
+    "parse": _parser_builtin("parse"),
     "clear": lambda it, a: _clear_builtin(it, a),
     "clearvars": lambda it, a: _clear_builtin(it, a, vars_only=True),
     "builtin": _builtin_builtin,
     "class": lambda it, a: _class_name(a[0]),
-    "isobject": lambda it, a: _logical_scalar(
-        isinstance(a[0], ClassObject)),
+    # Gholam step1509: the built-in handle classes are objects
+    # too, not only user classdef objects.
+    "isobject": lambda it, a: _logical_scalar(isinstance(
+        a[0], (ClassObject, InputParserObject, MapObject,
+               CleanupObject, UIObject))),
     "properties": _properties_builtin,
     "methods": _methods_builtin,
     "isprop": _isprop_builtin,
@@ -96211,7 +100646,8 @@ BUILTINS = {
     "grpdelay": _grpdelay_builtin, "phasez": _phasez_builtin,
     "impz": _imp_step_builtin("impz"),
     "stepz": _imp_step_builtin("stepz"),
-    "freqs": _freqs_builtin, "tf2zp": _tf2zp_builtin,
+    "freqs": _freqs_builtin, "zplane": _zplane_builtin,
+    "tf2zp": _tf2zp_builtin,
     "zp2tf": _zp2tf_builtin, "tf2ss": _tf2ss_builtin,
     "ss2tf": _ss2tf_builtin, "bilinear": _bilinear_builtin,
     "residuez": _residuez_builtin, "cheby2": _cheby2_builtin,
@@ -97032,6 +101468,12 @@ BUILTINS = {
     "jackson": _jackson_builtin,
     # ASCII plotting
     "plot": _plot_builtin,
+    # Gholam (step 1507): ezplot/fplot are new; sym/syms/
+    # solve/expand/simplify/subs/int/factor stay with the ext
+    # symbolic layer (steps 682/685), bridged to SymExpr.
+    "ezplot": lambda it, a: _ezplot_builtin(it, a),
+    "fplot": lambda it, a: _ezplot_builtin(
+        it, a, default=(-5.0, 5.0), name="fplot"),
     "title": _label_builtin("title"),
     "xlabel": _label_builtin("xlabel"),
     "ylabel": _label_builtin("ylabel"),
@@ -97041,6 +101483,10 @@ BUILTINS = {
     "drawnow": _drawnow_builtin,
     "figure": _figure_builtin, "gcf": _gcf_builtin,
     "close": _close_builtin, "subplot": _subplot_builtin,
+    # Gholam (step 1517): tiledlayout/nexttile (see the
+    # layout block after _subplot_builtin for why core).
+    "tiledlayout": _tiledlayout_builtin,
+    "nexttile": _nexttile_builtin,
     "axis": _axis_builtin, "box": _box_builtin,
     "xlim": _xylim_builtin("xlim"), "ylim": _xylim_builtin("ylim"),
     "legend": _legend_builtin, "sgtitle": _sgtitle_builtin,
@@ -97403,6 +101849,7 @@ def _ext_helpers():
         "CategoricalArray": CategoricalArray,
         "empty_array": _empty_array,
         "logical_scalar": _logical_scalar,
+        "SymExpr": SymExpr, "sym_text": _sym_text,
         "version": VERSION,
         "lazy_import": _lazy_import, "lazy_attr": _lazy_attr,
         "SparseArray": SparseArray,
@@ -97866,8 +102313,25 @@ def _init_extensions_lazy(index, paths, help_map):
             if owner != -1:
                 state["mod_names"].setdefault(
                     mods[owner], []).append(name)
+    # Gholam (step 1517): the index fingerprint covers ext
+    # files only, so a new CORE builtin (tiledlayout/nexttile)
+    # was missing from the cached categories in lazy mode.
+    # Merge core-category names the cache does not know into
+    # their core category; cached ext categories stay as-is.
+    _core_cats = [(t, list(ns)) for t, ns in _HELP_CATEGORIES]
     _HELP_CATEGORIES[:] = [(t, list(ns))
                            for t, ns in index["cats"]]
+    _cached = {n for _t, _ns in _HELP_CATEGORIES for n in _ns}
+    for _title, _names in _core_cats:
+        _missing = [n for n in _names if n not in _cached]
+        if not _missing:
+            continue
+        for _t, _ns in _HELP_CATEGORIES:
+            if _t == _title:
+                _ns.extend(_missing)
+                break
+        else:
+            _HELP_CATEGORIES.append((_title, _missing))
     # Full ext help loads with the index (measured ~22 ms CPU
     # for the 2.1 MB cache): a lazy help dict made every
     # dict(BUILTIN_HELP) snapshot in a preloaded register()
@@ -98911,6 +103375,10 @@ def _cm1440_strvcat(it, a):
                 rows.extend(_char1440_grid(cell))
         else:
             return _CM1440_DELEGATE
+    # Gholam (step 1516): documented strvcat ignores empty
+    # inputs -- strvcat('', 'ab') is 1x2 'ab', not a blank row
+    # padded to 2x2 (Octave 8.4 agrees; fuzz366 witness).
+    rows = [r for r in rows if r != ""]
     return _char1440_make(rows)
 
 
@@ -99335,6 +103803,12 @@ def _format_table(t):
 
 
 def format_value(v):
+    if isinstance(v, SymExpr):
+        return _sym_text(v)
+    if _is_struct_sym(v):
+        # Gholam (step 1507): a sym displays as its expression,
+        # not as the struct that carries it (steps 682/685)
+        return v.data[0][0]["SymExpr"]
     if isinstance(v, CleanupObject):
         state = "done" if v.done else "pending"
         return f"onCleanup object ({state}): {v.task!r}"
@@ -99397,6 +103871,22 @@ def format_value(v):
             else:
                 label = _format_number(key)
             lines.append(f"    {label} : {_struct_field_text(val)}")
+        return "\n".join(lines)
+    if isinstance(v, InputParserObject):
+        # Gholam step1509: scheme + settings, MATLAB-style head.
+        lines = ["inputParser with properties:",
+                 f"       FunctionName: '{v.function_name}'",
+                 "         Parameters: "
+                 + (", ".join(e["name"] for e in v.scheme)
+                    or "(none)"),
+                 f"      KeepUnmatched: "
+                 f"{str(v.keep_unmatched).lower()}",
+                 f"    PartialMatching: "
+                 f"{str(v.partial_matching).lower()}",
+                 f"      CaseSensitive: "
+                 f"{str(v.case_sensitive).lower()}",
+                 f"       StructExpand: "
+                 f"{str(v.struct_expand).lower()}"]
         return "\n".join(lines)
     if isinstance(v, MapObject):
         lines = ["containers.Map with properties:",
