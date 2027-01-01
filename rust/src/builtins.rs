@@ -311,7 +311,7 @@ pub fn call(
         "length" => {
             let v = args.first().ok_or("length: missing argument")?;
             let n = match v {
-                Value::Matrix(m) => m.rows.max(m.cols),
+                Value::Matrix(m) | Value::Logical(m) => m.rows.max(m.cols),
                 Value::Cell(c) => c.rows.max(c.cols),
                 Value::Str(s) => s.chars().count(),
                 Value::Struct(_) => 1,
