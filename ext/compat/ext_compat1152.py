@@ -235,16 +235,17 @@ def register(H):
     )
     _ADDED_LOWER = {f.lower(): f for f in _ADDED_FIELDS}
 
-    def strip_added_struct(v):
+    def strip_added_struct(v, keep=()):
         if not isinstance(v, StructArray) or v.size != 1:
             return v
         drop = tuple(f for f in v.fields
-                     if f.lower() in _ADDED_LOWER)
+                     if f.lower() in _ADDED_LOWER
+                     and f.lower() not in keep)
         if not drop:
             return v
         return struct_copy(v, drop=drop)
 
-    def strip_added_args(a):
+    def strip_added_args(a, keep=()):
         """Options structs among the arguments, with this
         step's added fields removed; a problem struct's nested
         options likewise.  Everything else untouched."""
@@ -256,14 +257,14 @@ def register(H):
                         d.get("options"), StructArray):
                     v = struct_copy(v, {
                         "options": strip_added_struct(
-                            d["options"])})
+                            d["options"], keep)})
                 elif any(f.lower() in _ADDED_LOWER
                          for f in v.fields) and (
                         "Display" in v.fields
                         or "TolX" in v.fields
                         or "Algorithm" in v.fields
                         or "MaxIter" in v.fields):
-                    v = strip_added_struct(v)
+                    v = strip_added_struct(v, keep)
             out.append(v)
         return out
 
@@ -293,8 +294,10 @@ def register(H):
         "ScaleProblem": ("fmincon",),
         "TypicalX": _DERIV_SOLVERS,
         "FiniteDifferenceStepSize": _DERIV_SOLVERS,
+        # غلام step1515: particleswarm documents ObjectiveLimit
+        # too (exitflag -3); its solver now honours it
         "ObjectiveLimit": ("fmincon", "fminunc", "lsqnonlin",
-                           "lsqcurvefit"),
+                           "lsqcurvefit", "particleswarm"),
         "CreationFcn": ("ga", "gamultiobj"),
         "FitnessScalingFcn": ("ga", "gamultiobj"),
         "SelectionFcn": ("ga", "gamultiobj"),
@@ -1661,7 +1664,9 @@ def register(H):
         try:
             out = delegate_nout(
                 it, "particleswarm",
-                strip_added_args([handle] + list(a[1:])),
+                # غلام step1515: solver honours ObjectiveLimit
+                strip_added_args([handle] + list(a[1:]),
+                                 keep=("objectivelimit",)),
                 max(requested, 4))
         except _SolverStop:
             x = best[0] if best[0] is not None \

@@ -896,6 +896,12 @@ def register(H):
         return ctor
 
     def parse557(it, a):
+        # Gholam step1509: parse(p, inputs...) is the
+        # inputParser form (core); mission parse below stays.
+        if a:
+            import mr as _mr
+            if isinstance(a[0], _mr.InputParserObject):
+                return _mr._parser_method(it, a[0], "parse", a[1:])
         name = "parse"
         if len(a) != 2 or cls_of(a[0]) not in (
                 "multirotorMissionParser",
@@ -1718,8 +1724,8 @@ def register(H):
         "'TransitionRadius',15,'TakeoffPitch',10); "
         "s = parser.TakeoffPitch")
     reg("parse", parse557,
-        "trajectory = parse(parser,mission)\n"
-        "ساخت مسیر پرواز NED از مأموریت UAV.\n"
+        "parse(p, inputs...)  یا  trajectory = parse(parser,mission)\n"
+        "با inputParser ورودی‌ها را با طرحش می‌خواند و p.Results را پر می‌کند؛ با پارسر مأموریت UAV مسیر پرواز NED می‌سازد.\n"
         "مثال: m = uavMission('Frame','LocalENU',"
         "'Speed',5); addTakeoff(m,20); "
         "addWaypoint(m,[10 0 30]); addLand(m,[70 0 0]); "

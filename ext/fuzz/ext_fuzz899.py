@@ -85,6 +85,14 @@ def register(H):
         code = SPECS[name]
 
         def fn(it, a):
+            # Gholam step1509: addParameter(p, 'name', default
+            # [, validator]) is the inputParser form (core);
+            # the two-number registry form below stays.
+            if name == "addParameter" and a:
+                import mr as _mr
+                if isinstance(a[0], _mr.InputParserObject):
+                    return _mr._parser_method(
+                        it, a[0], "addParameter", a[1:])
             if len(a) != 2:
                 err(name, "شمار آرگومان نادرست است")
             dim1 = posint(name, a[0], "Dim1", 1)
@@ -129,7 +137,7 @@ def register(H):
         "getQualifiedName":
             "نشاندن تحلیلی نام واجدشرایط در رجیستری؛ عنصری خوانده نمی‌شود.",
         "addParameter":
-            "نشاندن تحلیلی افزودن پارامتر در رجیستری؛ پارامتری افزوده نمی‌شود.",
+            "addParameter(p, 'name', default[, validator]) پارامتر نام/مقدار به طرح inputParser می‌افزاید؛ صورت دونعددی نشاندن تحلیلی رجیستری است.",
         "resetToDefault":
             "نشاندن تحلیلی بازگردانی به پیش‌فرض در رجیستری؛ مقداری بازنشانی نمی‌شود.",
     }
@@ -144,6 +152,8 @@ def register(H):
         "resetToDefault": "h=resetToDefault(2,4); s=h.Stored;",
     }
     ARITY = {nm: (2, 1) for nm in SPECS}
+    # Gholam step1509: inputParser form takes 3-4 inputs.
+    ARITY["addParameter"] = (-1, 1)
 
     out = {}
     for nm in SPECS:

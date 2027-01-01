@@ -1,0 +1,248 @@
+{
+ "corpus": "corpus48",
+ "count": 48,
+ "measured_step": 1496,
+ "pass": 33,
+ "files": [
+  {
+   "file": "numerical-methods-uzh/Chapter2/fixedPointIterationMethodScript.m",
+   "sha256": "8840878684db2067166b2f5a3975468a2c544b2d4b90abdc014832bc21f69fd5",
+   "bytes": 442
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter2/iterMethRootFindingScript.m",
+   "sha256": "d7612e73458829d39ad9bda023ce394425fcc9eb0f3ead96958354b3dafa3ddd",
+   "bytes": 432
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter2/newtonMethodScript.m",
+   "sha256": "fe25622ae8440d07db48dc75263303036f3fc55a8abe02400bb7cecd10fb614e",
+   "bytes": 704
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter2/secantMethodScript.m",
+   "sha256": "88967ff98294533c12e4e955db389907716d1e3840253600b75ef30454a1aaa8",
+   "bytes": 435
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter3/interpolationMethodsScript.m",
+   "sha256": "7356cfe3b034c62cd429f6bb36e21c2d81fd6aeaf96f09807cd782c4f817dba8",
+   "bytes": 748
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter4/piecewieseInterpolationMethodsScript.m",
+   "sha256": "1134bfaa68721769b8d35d8b2e910dcf21f4899283dc320ef0a5ebd0f1383ca5",
+   "bytes": 1127
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter5/leastSquareMethodScript.m",
+   "sha256": "83f1f68b3be501e707ea1495bb900379cecaa04d11ea717420d853e9d1d31d82",
+   "bytes": 411
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter6/LUFactorisationScript.m",
+   "sha256": "3ce3d06bae069145db7abcaeaca6bc8304e61a7a33e9926e62ea535e2a7c5348",
+   "bytes": 800
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter6/decompositionScript.m",
+   "sha256": "994eb1b3be0b908faaa324ddc580b51c3169f8305da0e78fe945898c078e8dac",
+   "bytes": 1395
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter6/gaussianEliminationScript.m",
+   "sha256": "e09e77af18e2b64e02f98413e5b10888c6de151fe6d96821d5693c193896693c",
+   "bytes": 418
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter6/substitutionMethodsScript.m",
+   "sha256": "e6939aef0710cb4195e50151846c79ef8857a993a8807febd75b81392134fc62",
+   "bytes": 698
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter7/LUFactorisationScript.m",
+   "sha256": "6875dfe246dc186d000b61db0da903f8d3bf96161a2d78b4c98721730d1376e3",
+   "bytes": 694
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter7/iterativeMethodsScript.m",
+   "sha256": "08f7aa2fc8d22b4916bba7086f4682aa05c97a89037ddc3438ef49b686dfe03d",
+   "bytes": 419
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter8/eigenvalueScript.m",
+   "sha256": "8aa6d5f7f99d1518bd5dd48b4491fc230348bee8c211caede5fb5a215e32ae2c",
+   "bytes": 1212
+  },
+  {
+   "file": "numerical-methods-uzh/Chapter9/integrationMethodsScript.m",
+   "sha256": "5fe0971665ec0133460adc8b314718ca937c23c40533d124242d8ce7ff259409",
+   "bytes": 771
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_2.m",
+   "sha256": "36d8f263b9bd1c9788c91ff5255b8bebcdbbbda95a65e6c3a4495a7714dfa609",
+   "bytes": 247
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_3.m",
+   "sha256": "f25feaed4ba5e83016879165aee63ff47b065e1e33947ecb12e9b2893c734698",
+   "bytes": 352
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_4_symbolic.m",
+   "sha256": "b4fdf5482d2e182b4eb45767158f17178b5f816bddbd7201316ec8fc80b2ca3c",
+   "bytes": 571
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_5.m",
+   "sha256": "668e014437f710fcff87a0da0afb6aae7a7396e5aa82daa5be8bdc70616e5f49",
+   "bytes": 697
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_6.m",
+   "sha256": "55cbc2d8b4f9cd4926f3619a4fd593f31ead1142df70b8c18564c3b318c8a433",
+   "bytes": 1262
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_7_newton_forward_diff.m",
+   "sha256": "f5fabade062c12f335928be6dfc4cfa74885cf21acd2a5f483805bf8d7ff189d",
+   "bytes": 1325
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_8_Gauss_Legendre_Quadrature.m",
+   "sha256": "9c84e6f84a0e73ec30bc364dd58fefe538b1538cc061c1eba1986085c5250130",
+   "bytes": 463
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_8_trapezoidal_rule.m",
+   "sha256": "60a06191b2e50a7871a9f68404ca3f8a8b5a6dd47a925c5b41f6ca41645e2ace",
+   "bytes": 819
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_9_rref_GE_GJ.m",
+   "sha256": "cedda9ee54ac1966e3f38551cacdc02944b3a5b7625b9182137165b6f3a8c11b",
+   "bytes": 1717
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_10_LUDec.m",
+   "sha256": "8ce5a52ff5d6043d4786ec2722b9d824f962b1f73223901e7ccc8f9bb2ea9bc9",
+   "bytes": 1043
+  },
+  {
+   "file": "Numerical-Methods-with-MATLAB/Programs/Lec_11.m",
+   "sha256": "9114f8127367314db70c13d6f3da4f44bf1e6829ba18aecb4f63f2d9a4e9645d",
+   "bytes": 1001
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Image Filtering in the Spatial Domain/gaussian_filter.m",
+   "sha256": "0622cdea2f70873243380fd4496efe1eb085a62fde72b6d6882ae2d228780b7f",
+   "bytes": 996
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Image Filtering in the Spatial Domain/mean_filter.m",
+   "sha256": "559787570fedd82caf02e0ed77c3801973f279de20288f891d6d691f4c0de947",
+   "bytes": 960
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Image Filtering in the Spatial Domain/median_filter.m",
+   "sha256": "2571a8bfe088b43e436ab705b69ad421b70b0470d3bed5c91208675080cf88d6",
+   "bytes": 982
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Image Filtering in the Spatial Domain/noise.m",
+   "sha256": "6d83b89813d88dd0fe8b220f1e66fffc8889a4895bacd4eb7757df655ab15fea",
+   "bytes": 460
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Image segmentation/otsu.m",
+   "sha256": "51220d8ff9d14bc0a366223265fab527408c31a683a13f0226caeb5ef82daea9",
+   "bytes": 251
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Image segmentation/threshold.m",
+   "sha256": "ff58b832638a0058d7585c98db22e30e9bc282365ecb63d70fe326ad39e0197e",
+   "bytes": 169
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Morphology/closing.m",
+   "sha256": "b9500022cf06f65c747d33763a661a320adf2f5446b9732a9c3404e3d2ae4722",
+   "bytes": 651
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Morphology/dilatation.m",
+   "sha256": "ea2857adb9aca2cdcfd1d3a767695fcda1f0a20351db3301df968bc7f680e24e",
+   "bytes": 500
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Morphology/erosion.m",
+   "sha256": "19bbafa42a625bd7e73c46b9536fac397f367fa67b092ff5723bcacce9e34e4f",
+   "bytes": 510
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Morphology/opening.m",
+   "sha256": "78b026942c6ed9e643fb52ce3ac750830df378542a3b78e22386e72ab7ad884d",
+   "bytes": 648
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Intensity transformations/histogram_equalization.m",
+   "sha256": "d2a69cc1c6952a538e9b6bf9077630e09b8a5858c343026f368a08d680f08d0f",
+   "bytes": 396
+  },
+  {
+   "file": "Image-Processing-in-Matlab/Edge detection/first_order_edge_detection.m",
+   "sha256": "4b3aca19473afa0839eb060c96d80cac08d1d334416b0773021c22207e485c02",
+   "bytes": 524
+  },
+  {
+   "file": "MATLAB-Image-Processing-Assignments/Assignment4/Assignment4.m",
+   "sha256": "cf656cd43ac8c39ce848e52cc9abdfab2a7664720291eff23eb90e697256e794",
+   "bytes": 548
+  },
+  {
+   "file": "MATLAB-Image-Processing-Assignments/Assignment5/Assignment5.m",
+   "sha256": "9dc12d9321635b2da2a5fb849ae5a5113691475f8ee4e4a15f8369b2c67987c9",
+   "bytes": 906
+  },
+  {
+   "file": "MATLAB-Image-Processing-Assignments/Assignment7/Assignment7.m",
+   "sha256": "6aa276fba6a2f04a05f4624312fa0831688e192348a9b1d23acc162fe6dbab80",
+   "bytes": 731
+  },
+  {
+   "file": "MATLAB-Image-Processing-Assignments/Assignment8/Assignment8.m",
+   "sha256": "cb3843e316e337070635c84d0c9847bbd5072d97ca21d3e65b53bbffe0800838",
+   "bytes": 290
+  },
+  {
+   "file": "control-systems-and-automation/practices/FAa-08/code/FAa08_MATLAB.m",
+   "sha256": "674497dadafd218d501cd73085096d0463f15373619e3ceaa8fa15616c47f6ac",
+   "bytes": 7864
+  },
+  {
+   "file": "control-systems-and-automation/practices/FBa-08/code/FBa08_MATLAB.m",
+   "sha256": "0eb19ac0d75d1b476b670d9c2fbabb8f0a52aad2bef8b2cea01abc6b89441745",
+   "bytes": 10763
+  },
+  {
+   "file": "control-systems-and-automation/practices/FCa-16/code/FCa16_MATLAB.m",
+   "sha256": "9c3ad77522d03d487509c702652554b97d79b5dd521c4a54116dd5e62a57a4cc",
+   "bytes": 10763
+  },
+  {
+   "file": "butterworth-filter-analysis/src/project.m",
+   "sha256": "e8d14947c865097ac635ad495f080b5ebe1ad7316a93b75eaf5cf0e078df9d16",
+   "bytes": 8136
+  },
+  {
+   "file": "MATLAB_DSP/AM_FM_modulation_demodulation/project.m",
+   "sha256": "5d460387f6f92b5dfcab5bc330e95d756f360a7193cd2feae0c00e45c9ed3c24",
+   "bytes": 2701
+  },
+  {
+   "file": "FIR-Filter-Design-Z-Transform/fir_filter_design.m",
+   "sha256": "81547be1e4afe3f848110a103c4fd092017d7784972a38dbc725f73733fabfe4",
+   "bytes": 2926
+  }
+ ]
+}

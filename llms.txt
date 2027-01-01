@@ -12,6 +12,10 @@
 >
 > Author: Alireza Bozorgi. Licence: MIT.
 
+Agents working in this repository: read AGENTS.md first (branch
+rule, verification commands, structure rules), then CONTRIBUTING.md.
+This file carries the measured numbers and limits.
+
 ## Install and first result
 
 ```bash
@@ -27,8 +31,13 @@ standalone Windows/macOS/Linux binary release yet.
 
 ## Measured numbers (dated; method in benchmarks.json)
 
-- 7,451 built-in functions (registry count measured in-process
-  2027-01-01 after PR #50 merge into step 1471; wheel smoke confirmed 7,451;
+- 7,530 built-in functions (registry count measured in-process
+  2027-01-01 at step 1523 (aoctool added; cusum and daugment step 1521; lhsdesign documented 'criterion'/'iterations' forms step 1520, no count change; sprintf/length JIT string locals step 1519; D-optimal signatures corrected step 1518; tiledlayout/nexttile added step 1517;
+  matchpairs landed at step 1512, inputParser at step 1509);
+  step 1514 rebuilt anovan as a general regression engine
+  (cell groups, 'model'/'varnames'/'continuous'/'nested'/
+  'random'/'sstype' options, column p, terms output) with
+  no count change;
   the count moves as lanes land —
   verify with `help <name>`, do not quote it as frozen).
 - 1,869 core tests passing (core green through PR #50 merge,
@@ -53,11 +62,17 @@ standalone Windows/macOS/Linux binary release yet.
   need MathWorks demo data (cameraman.tif, coins.png, pout.tif,
   rice.png), which is copyrighted and not bundled. Step 1042
   landed Taraz's own synthetic replacements for cameraman.tif,
-  coins.png and pout.tif (ext/data/); rice.png has no replacement
-  and the corpus has not been re-measured since, so the current
-  pass rate is unmeasured.
-- Zero to first correct result: 54 seconds in a fresh venv using only
-  public docs (measured 2026-12-23).
+  coins.png and pout.tif (ext/data/); rice.png has no replacement.
+  Current fixed-corpus reading (re-measured every step since the
+  corpus48 runner landed, notes/corpus48/): 41/48 passing at
+  step 1523, and the 7 non-passes are verified non-gaps (2
+  upstream author typos, 1 interactive input() script, 1
+  hardcoded Windows path, 3 scripts assuming their data
+  directory is on the path), so the corpus is at its non-gap
+  ceiling.
+- Zero to first correct result: 61 seconds in a fresh venv, PyPI
+  install (taraz-ie 2.0.0a2), using only public docs (measured
+  2027-01-01, notes/usersim/usersim-2027-01-01-fa.md).
 - Head-to-head vs GNU Octave 8.4.0, identical workloads, median of 5,
   Ubuntu 24.04 VM (4 vCPU, 8 GB) under parallel load (loadavg
   2.6–4.9), 2026-12-29: linear solve 1000: 0.222 s vs Octave 0.235 s;
@@ -718,9 +733,10 @@ standalone Windows/macOS/Linux binary release yet.
   that and is far slower; the opt-in warm daemon mitigates
   repeated calls, first call still pays), or
   unmodified MATLAB course scripts as a
-  drop-in (20/48 passed exit-0 in the 2026-12-29 re-measure, numeric
-  correctness unchecked; synthetic demo-data replacements landed
-  step 1042 and the corpus has not been re-measured since).
+  drop-in (fixed corpus48 now reads 41/48 passing at step 1523 and
+  the 7 non-passes are verified non-gaps, so the corpus is at its
+  non-gap ceiling; pass = exit code 0 only, numeric correctness of
+  outputs unchecked, so 41/48 is a ceiling, not a correctness rate).
 - A packaged desktop app for Windows/macOS: not released yet;
   install is via pip.
 
@@ -1048,8 +1064,9 @@ standalone Windows/macOS/Linux binary release yet.
 - [Migration from MATLAB](https://github.com/alirvzv/taraz/blob/main/MIGRATION-fa.md)
 - [Compatibility: known differences from MATLAB](https://github.com/alirvzv/taraz/blob/main/COMPAT-fa.md)
 - [Function reference (English)](https://github.com/alirvzv/taraz/blob/main/FUNCTIONS-en.md):
-  note — generated for an earlier alpha (2,691 functions listed);
-  `help <name>` in the interpreter is the current source of truth
+  all 7,530 builtins with signature and example, generated from the
+  help registry (step 1486); `help <name>` in the interpreter is
+  the same source of truth
 - [Issues](https://github.com/alirvzv/taraz/issues) and
   [good first issues](https://github.com/alirvzv/taraz/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 - [PyPI: taraz-ie](https://pypi.org/project/taraz-ie/)

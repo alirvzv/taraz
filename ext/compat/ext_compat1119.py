@@ -497,6 +497,11 @@ def register(H):
             return None
         # nonuniform form resample(x, tx[, method])
         if is_vec(a[1]) and arr(a[1]).size > 1:
+            # غلام (گام ۱۵۲۷): x غیرعددی (مثل opc.hda.Data)
+            # مال این هندلر نیست؛ به مسیر پیشین واگذار کن تا
+            # صاحبش (ext_compat733) اجراش کند، خطای عددی نده.
+            if arr(a[0]) is None:
+                return None
             xa = num("resample", a[0], "x")
             if min(xa.shape) != 1:
                 return None

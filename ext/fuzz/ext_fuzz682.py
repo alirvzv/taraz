@@ -577,6 +577,12 @@ def register(H):
             "SymExpr" in v.data[0][0]
 
     def to_node(name, v):
+        # Gholam (step 1507): core SymExpr (elementary dispatch
+        # on sym, ezplot) converts through its text, the same
+        # bridge the struct representation already used.
+        _SymExpr = H.get("SymExpr")
+        if _SymExpr is not None and isinstance(v, _SymExpr):
+            return parse(name, H["sym_text"](v))
         t = text_of(v)
         if t is not None:
             return parse(name, t)

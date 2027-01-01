@@ -26,7 +26,9 @@ min/max/bounds/mink/maxk) computed independently in Python/NumPy:
   - mink/maxk: k smallest/largest along dim (default first
     nonsingleton), sorted ascending/descending, [B,I] subscripts
     along dim, ties keep the smaller index first; k must be a
-    positive integer not exceeding the slice length.
+    positive integer; k >= the slice length sorts the
+    whole slice (MathWorks mink/maxk reference; step 1510
+    corrected the earlier oracle, which expected an error).
   - logical input keeps logical class; min([]) is [] (0x0).
 Deliberately not asserted (oracle not certain enough to pin a defect):
 index of an all-NaN slice, NaN inside mink/maxk, bounds vecdim and
@@ -430,6 +432,14 @@ check("scalar", "y = min(7)", np.array([[7.0]]))
 check_multi("scalar", "[y,ii] = max(-2)", {"y": np.array([[-2.0]]),
                                            "ii": np.array([[1.0]])})
 
+# k past the extent sorts the whole slice (documented, step 1510)
+check_multi("mink-maxk", "[y,ii] = maxk([3 1 2], 4)",
+            {"y": np.array([[3.0, 2.0, 1.0]]),
+             "ii": np.array([[1.0, 3.0, 2.0]])})
+check_multi("mink-maxk", "[y,ii] = mink([3 1; 2 4], 3, 1)",
+            {"y": np.array([[2.0, 1.0], [3.0, 4.0]]),
+             "ii": np.array([[2.0, 1.0], [1.0, 2.0]])})
+
 # ---- 10. documented errors ---------------------------------------------------
 for src in [
     "y = min([3 1], [], 0)",
@@ -441,9 +451,7 @@ for src in [
     "y = max([3 1], [], 'all', 'foo')",
     "y = mink([3 1 2], 0)",
     "y = mink([3 1 2], -1)",
-    "y = maxk([3 1 2], 4)",
     "y = mink([3 1 2], 1.5)",
-    "y = mink([3 1; 2 4], 3, 1)",
     "y = bounds([3 1], 0)",
     "y = bounds([3 1], 'foo')",
 ]:

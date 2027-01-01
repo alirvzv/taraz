@@ -14,7 +14,7 @@
 [![PyPI](https://img.shields.io/pypi/v/taraz-ie.svg)](https://pypi.org/project/taraz-ie/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
-[![Core tests](https://img.shields.io/badge/core%20tests-1%2C868%20passing-22c55e.svg)](#proof-not-promises)
+[![Core tests](https://img.shields.io/badge/core%20tests-1%2C869%20passing-22c55e.svg)](#proof-not-promises)
 [![NIST StRD](https://img.shields.io/badge/NIST%20StRD-58%2F58-22c55e.svg)](#proof-not-promises)
 [![External scripts](https://img.shields.io/badge/external%20scripts-144%2F144-22c55e.svg)](#proof-not-promises)
 
@@ -65,7 +65,7 @@ because none of them gives you all of this in one install:
 | IE / OR toolbox included | ✅ free | 💲 paid add-ons | ❌ | ❌ assemble it yourself |
 | Native binary from your script | ✅ `taraz build` | 💲 Compiler add-on | ❌ | ❌ |
 | Free and open source | ✅ MIT | ❌ | ✅ | ✅ |
-| Help with a runnable example per function | ✅ 7,451 builtins | partial | partial | varies |
+| Help with a runnable example per function | ✅ 7,530 builtins | partial | partial | varies |
 
 ## Proof, not promises
 
@@ -73,11 +73,11 @@ Every number below is measured, and the evidence lives in this repository.
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,451** | every one ships help text with a runnable example |
+| Built-in functions | **7,530** | every one ships help text with a runnable example |
 | Core test suite | **1,869 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
 | External real-world scripts | **144 / 144 passing** | `samples/external/` |
-| Zero to first correct result | **54 seconds** | fresh venv, docs only — [USER-SIM-fa.md](USER-SIM-fa.md) |
+| Zero to first correct result | **61 seconds** | Fresh venv, PyPI install, docs only, 2027-01-01, [notes/usersim/usersim-2027-01-01-fa.md](notes/usersim/usersim-2027-01-01-fa.md) |
 | Cold start | **31–55 ms** | `taraz --version` |
 | Hot loop, compiled vs Octave | **≈400× faster** | [BENCHMARK-fa.md](BENCHMARK-fa.md) |
 
@@ -94,11 +94,11 @@ the roadmap below with the plan that closes them.
 
 | Workload | Taraz | Octave 8.4 | Python + NumPy |
 |---|---:|---:|---:|
-| Scalar loop, 1M iterations | 3.189 s · **0.004 s compiled** | 1.669 s | 0.050 s |
-| Matrix multiply 500×500 | **0.198 s** | 0.199 s | 0.091 s |
-| Linear solve 1000×1000 | 0.446 s | 0.392 s | 0.259 s |
-| FFT, 1M points | 0.032 s | **0.029 s** | 0.063 s |
-| Sort, 1M values | **0.305 s** | 0.322 s | 0.014 s |
+| General scalar loop, 1M iterations (`s=s+mod(i,7)`) | **0.169 s** | 3.254 s | — |
+| Matrix multiply 500×500 | **0.016 s** | 0.085 s | 0.085 s |
+| Linear solve 1000×1000 | **0.225 s** | 0.240 s | 0.259 s |
+| FFT, 1M points | 0.042 s | **0.008 s** | 0.026 s |
+| Sort, 1M values | **0.015 s** | 0.228 s | 0.014 s |
 
 The interpreter loop is Taraz's honest weak spot — so Taraz compiles it.
 `taraz build hot.m -o hot` turns the numeric subset (scalars, 2-D arrays,
@@ -117,7 +117,7 @@ r = mm1(8, 10);                 % M/M/1 queue → [0.8  4  3.2  0.5  0.4]
 x = linprog([-3;-5], [1 0; 0 2; 3 2], [4; 12; 18]);
 disp(x')                        % LP optimum → 2  6
 
-help eoq                        % help with a runnable example, for all 7,451 builtins
+help eoq                        % help with a runnable example, for all 7,530 builtins
 ```
 
 ```bash
@@ -151,7 +151,7 @@ The goal is stated plainly: **the most complete free numerical language for
 industrial engineering** — MATLAB's syntax, the toolboxes MATLAB sells,
 and speed that does not ask you to leave. The plan, in order:
 
-- [x] Language + IE toolbox, 7,451 builtins, NIST-validated
+- [x] Language + IE toolbox, 7,530 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head-to-head against GNU Octave
 - [x] **PyPI release `taraz-ie`** — published via Trusted Publishing; `pip install taraz-ie`

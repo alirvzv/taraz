@@ -111,8 +111,20 @@ def register(H):
 
     parse = CORE["parse"]
     sym_struct = CORE["sym_struct"]
-    is_sym = CORE["is_sym"]
-    to_node = CORE["to_node"]
+    _struct_is_sym = CORE["is_sym"]
+    _struct_to_node = CORE["to_node"]
+
+    # Gholam (step 1507): core SymExpr values (sin(x) on a sym,
+    # ezplot) are sym here too, converted through their text,
+    # so simplify/solve/int/factor/diff accept both shapes.
+    def is_sym(v):
+        return _struct_is_sym(v) \
+            or isinstance(v, _mr.SymExpr)
+
+    def to_node(name, v):
+        if isinstance(v, _mr.SymExpr):
+            return parse(name, _mr._sym_text(v))
+        return _struct_to_node(name, v)
     canon_str = CORE["canon_str"]
     node_str = CORE["node_str"]
     vars_of = CORE["vars_of"]
@@ -152,11 +164,15 @@ def register(H):
         return np.array([[float(x)]])
 
     def expr_of(v):
+        if isinstance(v, _mr.SymExpr):
+            return _mr._sym_text(v)
         return v.data[0][0]["SymExpr"]
 
     def class_of(v):
+        if isinstance(v, _mr.SymExpr):
+            return "sym"
         return v.data[0][0].get("SymClass", "sym") \
-            if is_sym(v) else None
+            if _struct_is_sym(v) else None
 
     def make(node, expr=None, cls="sym", args=None):
         return sym_struct(node, cls=cls, args=args, expr=expr)
@@ -580,6 +596,13 @@ def register(H):
         return nd
 
     def b_simplify(it, a):
+        if a and isinstance(a[0], _mr.SymExpr):
+            # Gholam (step 1507): core simplify cancels an exact
+            # polynomial factor over atoms, e.g.
+            # (sin(x)^2-cos(x)^2)/(sin(x)-cos(x)) -> sin(x)+cos(x)
+            # (corpus48 Lec_4), which the node path below leaves
+            # expanded over (sin(x)-cos(x))^-1.
+            return _mr._sym_simplify(a[0])
         if not a or not is_sym(a[0]):
             return ORIG["simplify"](it, a)
         nd = simplify_node(to_node("simplify", a[0]))

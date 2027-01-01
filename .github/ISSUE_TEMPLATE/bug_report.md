@@ -11,6 +11,7 @@ labels: bug
 
 **What Taraz did**
 
-**What you expected** (MATLAB/Octave result, textbook value, or reference)
+**What you expected** (MATLAB/Octave result, textbook value, or
+reference — and the MATLAB/Octave version you saw it on, if any)
 
 **Environment** — `taraz --version`, Python version, OS

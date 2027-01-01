@@ -12,7 +12,7 @@
 [![PyPI](https://img.shields.io/pypi/v/taraz-ie.svg)](https://pypi.org/project/taraz-ie/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f59e0b.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
-[![Core tests](https://img.shields.io/badge/core%20tests-1%2C868%20passing-22c55e.svg)](#proof-not-promises)
+[![Core tests](https://img.shields.io/badge/core%20tests-1%2C869%20passing-22c55e.svg)](#proof-not-promises)
 [![NIST StRD](https://img.shields.io/badge/NIST%20StRD-58%2F58-22c55e.svg)](#proof-not-promises)
 [![External scripts](https://img.shields.io/badge/external%20scripts-144%2F144-22c55e.svg)](#proof-not-promises)
 
@@ -22,7 +22,7 @@
 
 MATLAB gives industrial engineers the right syntax, then sells the toolboxes separately. Octave is free, but the IE toolbox is not in it. Python is free, but matrix code reads nothing like the course script.
 
-Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,451 builtins, help text for every one.
+Taraz is a free, open-source numerical language with MATLAB-like syntax, matrix-first and 1-based, with the Industrial Engineering and Operations Research toolbox built in: queueing, inventory, scheduling, simulation, quality control and production planning sit next to linear algebra, optimization, statistics, signal processing and control. 7,530 builtins, help text for every one.
 
 ```bash
 pip install taraz-ie
@@ -31,6 +31,10 @@ taraz -e "disp(eoq(10000, 50, 2))"     # 707.107
 
 <sub>On PyPI as [`taraz-ie`](https://pypi.org/project/taraz-ie/).
 Requires Python 3.10+ with NumPy and SciPy.</sub>
+
+Working in this repo with an AI agent? Start with [AGENTS.md](AGENTS.md)
+(branch rule, verification commands, structure rules) and
+[llms.txt](llms.txt) (measured numbers and limits).
 
 <div align="center">
 
@@ -52,8 +56,8 @@ Wins and losses in the same table. Where Taraz loses, it says so.
 | MATLAB syntax, 1-based matrices | Yes | Yes | Yes | No |
 | IE / OR toolbox included | Yes, free | Paid add-ons | No | Assemble it yourself |
 | Native binary from your script | Yes, `taraz build` | Paid Compiler add-on | No | Not built in |
-| Help per function | All 7,451 builtins | Partial | Partial | Varies |
-| Scalar loop speed | 0.52x Octave interpreted, 417x compiled | Not measured here | Baseline | Not measured here |
+| Help per function | All 7,530 builtins | Partial | Partial | Varies |
+| Scalar loop speed | 19x Octave on a general 1M loop, 417x compiled | Not measured here | Baseline | Not measured here |
 | Drop-in MATLAB replacement | Not yet, differences documented | Reference | Partial | No |
 | Maturity and ecosystem | Young, growing by witnessed steps | Large | Mature | Large |
 
@@ -67,17 +71,18 @@ python verify.py
 
 | KPI | Result | Evidence |
 |---|---:|---|
-| Built-in functions | **7,451** | Help text for every one, an example line for most |
+| Built-in functions | **7,530** | Help text for every one, an example line for most |
 | Core test suite | **1,869 passing** | `python3 test_mr.py` |
 | NIST StRD reference datasets | **58 / 58** | `validation/` |
 | External real-world scripts | **144 / 144 passing** | `samples/external/` |
-| Zero to first correct result | **54 seconds** | Fresh venv, docs only, [USER-SIM-fa.md](USER-SIM-fa.md) |
-| Cold start, real script | **about 376 ms CPU** | `taraz -e "disp(1+1)"`, median of 9 interleaved runs, 2026-12-30 |
-| Hot loop, compiled vs Octave | **417x faster** | 0.004 s vs 1.669 s, table below |
+| Unmodified MATLAB course scripts (fixed corpus) | **41 / 48 passing** | `notes/corpus48/`; the 7 non-passes are verified non-gaps (2 upstream author typos, 1 interactive `input()` script, 1 hardcoded Windows path, 3 assuming their data directory is on the path); pass = exit code 0, numeric correctness unchecked |
+| Zero to first correct result | **61 seconds** | Fresh venv, PyPI install, docs only, 2027-01-01, [notes/usersim/usersim-2027-01-01-fa.md](notes/usersim/usersim-2027-01-01-fa.md) |
+| Cold start, real script | **about 463 ms CPU** | `taraz -e "disp(1+1)"`, median of 9 runs, 2027-01-01 |
+| Hot loop, compiled vs Octave | **417x faster** | 0.004 s vs 1.669 s, [BENCHMARK-fa.md](BENCHMARK-fa.md) |
 
 ## Speed, measured against GNU Octave 8.4
 
-Same scripts on both engines, median of 5 runs. On matrix work Taraz stands next to Octave. The interpreter loop is the honest weak spot, so Taraz compiles it: `taraz build hot.m -o hot` turns the numeric subset (scalars, 2-D arrays, loops, user functions) into one native binary with no Python at run time. Anything outside the subset fails the build with the construct named, never silently changing behaviour.
+Same scripts on both engines, median of 5 warmed runs, kernel time, measured 2027-01-01 (FFT: median of 15, Octave FFTW at steady state). Taraz wins the loop, sort and matrix rows and loses FFT to FFTW, stated plainly. For a hot numeric subset Taraz also compiles it: `taraz build hot.m -o hot` turns the numeric subset (scalars, 2-D arrays, loops, user functions) into one native binary with no Python at run time. Anything outside the subset fails the build with the construct named, never silently changing behaviour.
 
 <div align="center">
 <img src="assets/benchmark.svg" alt="Taraz speed versus GNU Octave 8.4, log scale, wins and losses" width="92%">
@@ -85,11 +90,13 @@ Same scripts on both engines, median of 5 runs. On matrix work Taraz stands next
 
 | Workload | Taraz | Octave 8.4 | Python + NumPy |
 |---|---:|---:|---:|
-| Scalar loop, 1M iterations | 3.189 s, **0.004 s compiled** | 1.669 s | 0.050 s |
-| Matrix multiply 500x500 | **0.198 s** | 0.199 s | 0.091 s |
-| Linear solve 1000x1000 | 0.446 s | 0.392 s | 0.259 s |
-| FFT, 1M points | 0.032 s | **0.029 s** | 0.063 s |
-| Sort, 1M values | **0.305 s** | 0.322 s | 0.014 s |
+| General scalar loop, 1M iterations (`s=s+mod(i,7)`) | **0.169 s** | 3.254 s | — |
+| Matrix multiply 500x500 | **0.016 s** | 0.085 s | 0.085 s |
+| Linear solve 1000x1000 | **0.225 s** | 0.240 s | 0.259 s |
+| FFT, 1M points | 0.042 s | **0.008 s** | 0.026 s |
+| Sort, 1M values | **0.015 s** | 0.228 s | 0.014 s |
+
+A closed-form loop (`s=s+i`, 1M iterations) runs in about 0.00005 s; the general loop above is the honest interpreter number.
 
 
 ### Small kernels against NumPy, warmed
@@ -117,7 +124,7 @@ disp(x')                        % LP optimum: 2  6
 A = [1 2; 3 4];
 disp(inv(A))                    % -2  1 / 1.5  -0.5
 
-help eoq                        % help for all 7,451 builtins
+help eoq                        % help for all 7,530 builtins
 ```
 
 ```bash
@@ -153,11 +160,11 @@ Documentation: [DOCS-fa.md](DOCS-fa.md) (Persian docs, runnable IE examples), [O
 
 Goal, stated plainly: the most complete free numerical language for industrial engineering. Done so far, and the measured gaps still open:
 
-- [x] Language and IE toolbox, 7,451 builtins, NIST-validated
+- [x] Language and IE toolbox, 7,530 builtins, NIST-validated
 - [x] Native AOT compiler for the numeric subset (`taraz build`)
 - [x] Benchmarked head to head against GNU Octave, losses included
 - [x] PyPI releases via Trusted Publishing, gated by CI and a wheel smoke test
-- [ ] Close the measured gaps: small FFT about 1.1x NumPy, scalar interpreter loop (compiled path already 417x Octave), real-script pass rate on a clean HEAD
+- [ ] Close the measured gaps: FFT about 5x behind Octave's FFTW, small FFT about 1.1x NumPy
 - [ ] Wider AOT coverage, so more of a real script compiles instead of interpreting
 - [ ] Rust engine: language and 1,869-test core stay, interpreter core moves to compiled Rust, closing the scalar-loop gap instead of working around it
 - [ ] Standalone distribution: single-binary releases for Windows, macOS and Linux, installed like an app, not a Python package

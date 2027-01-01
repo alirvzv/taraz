@@ -251,8 +251,11 @@ def register(H):
                     i, j, _v = ORIG["find"](shim(it, 3), a)
                 i = np.asarray(i, dtype=float)
                 j = np.asarray(j, dtype=float)
+                # Gholam: جهت v باید جهت i/j باشد (بردار سطری سطری
+                # می‌ماند، گام ۱۰۳۵)؛ reshape(-1,1) ثابت آن را ستونی
+                # می‌کرد و compat265 را قرمز نگه داشته بود.
                 v = A[i.ravel().astype(int) - 1,
-                      j.ravel().astype(int) - 1].reshape(-1, 1)
+                      j.ravel().astype(int) - 1].reshape(i.shape)
                 return multi_out(it, [i, j, v])
         return ORIG["find"](it, a)
 

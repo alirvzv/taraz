@@ -4,7 +4,11 @@
 <!-- The test, reference value, or independent computation that proves it.
      Paste the command and its result. -->
 
-- [ ] `python3 test_mr.py` stays green (1,868 tests)
+- [ ] `python3 test_mr.py` stays green (1,869 tests)
+- [ ] Guard suite for the family I touched stays green
+      (`python3 -m unittest discover -s tests/<family>`, see
+      CONTRIBUTING.md for the `PYTHONPATH`)
+- [ ] Based on a fork/topic branch — no direct push to `master`/`main`
 - [ ] New behavior has a guard test or witness script
 - [ ] Numbers in docs are measured, not estimated
 

@@ -1642,20 +1642,48 @@ def register(H):
     def make_find_wrapper(fname, respect_hidden):
         cell = {"delegate": None}
 
+        def delegate():
+            # Gholam (step 1522): the lazy loader restores the
+            # predecessor placeholder through BUILTINS before a
+            # later owner registers; the intercept below used to
+            # record that placeholder (chain position of this
+            # very module) as the delegate, so the wrapper
+            # called itself until the recursion guard fired
+            # (witness: jitter 'Plot' then findall(0,'type',
+            # 'figure')).  A missing or self-pointing delegate
+            # resolves to the final chain owner instead, which
+            # loads the legacy module on first use.
+            d = cell["delegate"]
+            lazy = getattr(_mr, "_EXT_LAZY", None)
+            if lazy is not None:
+                chain = lazy["chains"].get(fname, [])
+                if chain and lazy["mods"][chain[-1]] != \
+                        "ext_compat1010" and (
+                        d is None or (
+                            type(d).__name__ == "_LazyBuiltin"
+                            and getattr(d, "_pos", None)
+                            is not None
+                            and d._pos < len(chain)
+                            and lazy["mods"][chain[d._pos]]
+                            == "ext_compat1010")):
+                    d = _mr._LazyBuiltin(fname, len(chain) - 1)
+                    cell["delegate"] = d
+            return d
+
         def wrapper(it, a):
             handled, result, delegate_if_empty = \
                 find_graphics(it, fname, a, respect_hidden)
             if handled:
                 if result.size == 0 and delegate_if_empty \
-                        and cell["delegate"] is not None:
-                    legacy = cell["delegate"](it, a)
+                        and delegate() is not None:
+                    legacy = delegate()(it, a)
                     legacy_size = getattr(legacy, "size", 0)
                     if legacy_size:
                         return legacy
                 return result
-            if cell["delegate"] is None:
+            if delegate() is None:
                 err(fname, "پیاده‌سازی پیشین در دسترس نیست")
-            return cell["delegate"](it, a)
+            return delegate()(it, a)
         wrapper._gfx1010_cell = cell
         WRAPPED[fname] = {"fn": wrapper, "cell": cell}
         return wrapper
@@ -1688,7 +1716,12 @@ def register(H):
         def __setitem__(self, key, value):
             slot = WRAPPED.get(key)
             if slot is not None and value is not slot["fn"]:
-                slot["cell"]["delegate"] = value
+                # Gholam (step 1522): a lazy placeholder seat is
+                # the loader restoring a predecessor, not a new
+                # delegate; recording it made the wrapper call
+                # itself (see delegate() above).
+                if type(value).__name__ != "_LazyBuiltin":
+                    slot["cell"]["delegate"] = value
                 value = slot["fn"]
             dict.__setitem__(self, key, value)
 

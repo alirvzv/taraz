@@ -504,6 +504,20 @@ def register(H):
 
     def h_patternsearch(it, a, requested):
         a = list(a)
+        # غلام step1521: documented 9-argument form
+        # patternsearch(fun,x0,A,b,Aeq,beq,lb,ub,nonlcon) has
+        # no options argument; dispatch a real nonlcon to the
+        # nonlcon solver (which already treats options as
+        # optional) and drop an empty nonlcon, instead of
+        # letting the phase-282 path read argument 9 as
+        # options. A struct in position 9 stays the legacy
+        # options form handled below.
+        if len(a) == 9 and not isinstance(a[8], StructArray):
+            if a[8] is None or is_empty(a[8]):
+                a = a[:8]
+            else:
+                return patternsearch_nonlcon(
+                    it, a, requested)
         if len(a) >= 10:
             nonlcon = a[8]
             options = a[9] if len(a) > 9 else None
@@ -648,7 +662,14 @@ def register(H):
                        "NodeSelection"),
         "fmincon": ("HessianApproximation",),
         "fminunc": ("HessianApproximation",),
-        "particleswarm": ("UseVectorized", "InertiaRange"),
+        # غلام step1515: documented particleswarm options the
+        # solver now honours (span/points/weights/stall/limits)
+        "particleswarm": ("UseVectorized", "InertiaRange",
+                          "InitialSwarmSpan", "InitialPoints",
+                          "SelfAdjustmentWeight",
+                          "SocialAdjustmentWeight",
+                          "MaxStallIterations", "ObjectiveLimit",
+                          "MaxTime"),
         "patternsearch": ("UseVectorized", "PollMethod"),
         "simulannealbnd": ("InitialTemperature",
                            "ReannealInterval"),
@@ -695,6 +716,46 @@ def register(H):
                 err("optimoptions",
                     "InertiaRange بردار دو عضوی متناهی است")
             return a.reshape(1, 2)
+        # غلام step1515: particleswarm option validation
+        if low == "initialswarmspan":
+            a = num_arr(value)
+            if a is None or a.size < 1 \
+                    or not np.all(np.isfinite(a)) \
+                    or np.any(a <= 0):
+                err("optimoptions",
+                    "InitialSwarmSpan اسکالر یا بردار مثبت است")
+            return a.reshape(1, -1)
+        if low == "initialpoints":
+            a = num_arr(value)
+            if a is None or a.ndim != 2 or a.size == 0 \
+                    or not np.all(np.isfinite(a)):
+                err("optimoptions",
+                    "InitialPoints ماتریس متناهی است")
+            return a
+        if low in ("selfadjustmentweight",
+                   "socialadjustmentweight", "maxtime"):
+            a = num_arr(value)
+            if a is None or a.size != 1 \
+                    or np.isnan(a.ravel()[0]) \
+                    or a.ravel()[0] < 0:
+                err("optimoptions",
+                    f"{name} عدد نامنفی است")
+            return scalar_arr(a.ravel()[0])
+        if low == "maxstalliterations":
+            a = num_arr(value)
+            if a is None or a.size != 1 \
+                    or a.ravel()[0] != int(a.ravel()[0]) \
+                    or a.ravel()[0] < 1:
+                err("optimoptions",
+                    "MaxStallIterations عدد صحیح مثبت است")
+            return scalar_arr(a.ravel()[0])
+        if low == "objectivelimit":
+            a = num_arr(value)
+            if a is None or a.size != 1 \
+                    or np.isnan(a.ravel()[0]):
+                err("optimoptions",
+                    "ObjectiveLimit اسکالر است")
+            return scalar_arr(a.ravel()[0])
         if low == "mutationfcn":
             if isinstance(value, CellArray) \
                     or hasattr(value, "name") \

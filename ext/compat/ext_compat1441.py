@@ -156,6 +156,44 @@ def register(H):
             ctype = "truecolor alpha"
         return ("tiff", vals[256], vals[257], vals.get(258, 8), ctype)
 
+    def _jpeg_info(data):
+        # Gholam (step 1506): imread learned baseline JPEG, so
+        # imfinfo reads its SOF segment too (any SOF type: the
+        # metadata is valid even for progressive files imread
+        # refuses to decode).
+        if len(data) < 4 or data[:2] != b"\xff\xd8":
+            return None
+        pos = 2
+        while pos + 4 <= len(data):
+            if data[pos] != 0xFF:
+                return None
+            marker = data[pos + 1]
+            if marker == 0xFF:
+                pos += 1
+                continue
+            if marker in (0xD9, 0xDA):
+                return None
+            if 0xD0 <= marker <= 0xD7 or marker == 0x01:
+                pos += 2
+                continue
+            seg_len = _struct.unpack_from(">H", data, pos + 2)[0]
+            seg = data[pos + 4:pos + 2 + seg_len]
+            if seg_len < 2 or len(seg) != seg_len - 2:
+                return None
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8,
+                                                        0xCC):
+                if len(seg) < 6:
+                    return None
+                depth = seg[0]
+                height = _struct.unpack_from(">H", seg, 1)[0]
+                width = _struct.unpack_from(">H", seg, 3)[0]
+                ncomp = seg[5]
+                ctype = ("grayscale" if ncomp == 1 else
+                         "truecolor" if ncomp == 3 else "CMYK")
+                return ("jpg", width, height, depth, ctype)
+            pos += 2 + seg_len
+        return None
+
     def imfinfo(it, a):
         name = "imfinfo"
         if len(a) != 1 or text_of(a[0]) is None:
@@ -168,9 +206,9 @@ def register(H):
         except OSError:
             err(name, f"{filename!r} یافت نشد")
         info = (_png_info(data) or _bmp_info(data) or _pnm_info(data)
-                or _tiff_info(data))
+                or _tiff_info(data) or _jpeg_info(data))
         if info is None:
-            err(name, "قالب فایل شناخته نشد؛ PNG و BMP و PNM و TIFF")
+            err(name, "قالب فایل شناخته نشد؛ PNG و BMP و PNM و TIFF و JPEG")
         fmt, width, height, depth, ctype = info
         fields = ["Filename", "Format", "Width", "Height",
                   "BitDepth", "ColorType"]

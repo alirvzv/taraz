@@ -448,9 +448,9 @@
  "counts": [
   {
    "date": "2027-01-01",
-   "method": "Registry length measured in-process (len(mr.BUILTINS)) = 7,451 on 2027-01-01 after PR #50 merge into local step 1471; installed-wheel smoke also reported 7,451 builtins.",
+   "method": "Registry length measured in-process (len(mr.BUILTINS)) = 7,530 on 2027-01-02 at step 1527 (cov2corr added).",
    "name": "built_in_functions",
-   "value": 7451
+   "value": 7530
   },
   {
    "date": "2027-01-01",
@@ -471,10 +471,10 @@
    "value": "144/144"
   },
   {
-   "date": "2026-12-29",
-   "method": "48 unmodified real MATLAB course scripts run end-to-end, re-measured 2026-12-29 (step 1006, notes/COMPETITOR-COMPAT-REMEASURE-2026-12-29c-fa.md): 19/48 before the figure('Name',...) fix, 20/48 reproducible after it (a recorded 21/48 included one transient pass while mr.py was being edited in parallel and is not claimed). Corpus rebuilt from the same 8 public repos as the first probe (4/48, 19/48 with shim, notes/COMPETITOR-COMPAT-2026-12-29-fa.md); file selection may differ, so the comparison is approximate. Pass = exit code 0 only; numeric correctness unchecked, so 20/48 is a ceiling. Largest first-failure class: 14/29 need copyrighted MathWorks demo data (cameraman.tif, coins.png, pout.tif, rice.png), not bundled. Fixes in repo HEAD, not yet in PyPI taraz-ie 2.0.0a2. Re-run 2026-12-29 step 1034 on the same corpus and runner: 20/48 again, unchanged; the only per-script difference vs the step-1006 after-set was the previously transient rice.png pass now failing. Largest first-failure class in that re-run: 14/28 need MathWorks demo data. Step 1042 landed Taraz's own synthetic replacements for cameraman.tif, coins.png and pout.tif (ext/data/); rice.png has none; corpus not re-measured since, current rate unmeasured.",
+   "date": "2027-01-01",
+   "method": "48 unmodified real MATLAB course scripts run end-to-end, re-measured 2026-12-29 (step 1006, notes/COMPETITOR-COMPAT-REMEASURE-2026-12-29c-fa.md): 19/48 before the figure('Name',...) fix, 20/48 reproducible after it (a recorded 21/48 included one transient pass while mr.py was being edited in parallel and is not claimed). Corpus rebuilt from the same 8 public repos as the first probe (4/48, 19/48 with shim, notes/COMPETITOR-COMPAT-2026-12-29-fa.md); file selection may differ, so the comparison is approximate. Pass = exit code 0 only; numeric correctness unchecked, so 20/48 is a ceiling. Largest first-failure class: 14/29 need copyrighted MathWorks demo data (cameraman.tif, coins.png, pout.tif, rice.png), not bundled. Fixes in repo HEAD, not yet in PyPI taraz-ie 2.0.0a2. Re-run 2026-12-29 step 1034 on the same corpus and runner: 20/48 again, unchanged; the only per-script difference vs the step-1006 after-set was the previously transient rice.png pass now failing. Largest first-failure class in that re-run: 14/28 need MathWorks demo data. Step 1042 landed Taraz's own synthetic replacements for cameraman.tif, coins.png and pout.tif (ext/data/); rice.png has none; Current fixed-corpus reading (notes/corpus48/, re-measured every step since the runner landed): 41/48 passing at step 1523 (2027-01-01), and the 7 non-passes are verified non-gaps (2 upstream author typos, 1 interactive input() script, 1 hardcoded Windows path, 3 scripts assuming their data directory is on the path), so the corpus is at its non-gap ceiling; pass = exit code 0 only, numeric correctness unchecked.",
    "name": "real_matlab_course_scripts_passing_unmodified",
-   "value": "20/48"
+   "value": "41/48"
   }
  ],
  "cumulative_moving_window_defects_closed_step1015": {
@@ -1164,5 +1164,49 @@
   "steps_1446_1451": "X18 sscanf %i base detection 20/24 -> 0 and X19 sscanf size modifiers 20/20 -> 0 closed in core (step 1446, pins unpinned); fitdist stored InputData + Frequency/Censoring/By + paramci Wald/lr + proflik added 23/80 -> 80/80 (step 1447, builtins 7438 -> 7439); sum/mean C dispatch kernel sum 5.40-5.47 -> 4.34-4.41 us, 1.17-1.20x NumPy f64 (was 1.45-1.48x step 1444), mean 0.81-0.83x NumPy (step 1448); D05 re-adjudicated oracle error 42/42 documented-green, X20 string(cell) non-text elements 24 and X21 convertvars documented names 24 pinned (step 1449); competitor step 1450 verified fft16 3.40-3.47 us, 1.68-1.71x NumPy and sum 1.42-1.44x pre-1448 under parallel load; community step 1451 audit, sum surface figure stale and synced by coordinator, no remote/gh unauthenticated; corpus 144/144, builtins 7439; push impossible, no remote.",
   "steps_1452_1457": "X20 string(cell) non-text elements 24/24 -> 0 and X21 convertvars documented type names 24/24 -> 0 closed (step 1452, fuzz1449 pins flipped); bootci norm/student + bootstat second output + Weights/Options 18/52 -> 52/52 (step 1453, builtins unchanged 7439); fft16 C run seat 3.60-3.67 -> 2.34-2.36 us, 1.65-1.72x -> 1.08-1.10x NumPy, carried sum2000 0.97-0.98x NumPy, struct vec 1.90-1.93 -> 0.49 us (step 1454); table rename/move/split/merge/vartype fuzz 252 cases: E16 green 144/144, X22 char-matrix table variable 36 and X23 mergevars MergeAsTable 36 pinned, O17 uncertain 30/36 (step 1455); competitor step 1456 verified step-1448 sum kernel 1.155-1.181x NumPy (claim 1.17-1.20x confirmed), mean 0.785-0.809x, fft16 1.657-1.710x pre-seat, Octave absent not measured; community step 1457 audit synced fft/sum surface figures, no remote/gh unauthenticated; corpus 144/144, builtins 7439; push impossible, no remote.",
   "steps_1440_1445": "X16 char-matrix-as-array 60/60 -> 0 and X17 text first-row truncation 36/36 -> 0 closed in core (step 1440, guard 12 tests incl. late-ext wrapper cycle regression found by core test 566); fitlm stored Variables/InputData + dwtest(mdl) documented form 9/48 -> 48/48 (step 1441); fft16 C dispatch kernel 4.57-4.71 -> 3.56-3.66 us, 2.10-2.16x -> 1.64-1.68x NumPy, sum/mean/struct controls flat (step 1442); D10/D19 retired as oracle errors, X18 sscanf %i base detection 20 and X19 sscanf size modifiers 20 pinned (step 1443); competitor step 1444 verified struct scalar 2.34-2.36 us / vector 1.48-1.50 us, sum 1.45-1.48x and fft16 2.11-2.15x NumPy pre-1442 (NumPy arm faster that session, Taraz absolutes confirmed); community step 1445 audit, no remote/gh unauthenticated, no external activity; corpus 144/144, core 1868 green, builtins 7438; push impossible, no remote."
+ },
+ "daily_ranking_2027_01_01": {
+  "date": "2027-01-01",
+  "method": "notes/bench/bench20270101.py: median of 5 warmed runs, kernel tic/toc, taraz HEAD step1487 vs GNU Octave 8.4 vs NumPy 1.26.4; FFT median of 15 (Octave FFTW steady state); loadavg ~1.1. Report: notes/daily/daily-2027-01-01-fa.md",
+  "fft_2^20_s": {
+   "taraz": 0.0423,
+   "octave": 0.0076,
+   "numpy": 0.0257
+  },
+  "fft2_1024x1024_s": {
+   "taraz": 0.013,
+   "octave": 0.0044,
+   "numpy": 0.0334
+  },
+  "matmul_500_s": {
+   "taraz": 0.0156,
+   "octave": 0.0851,
+   "numpy": 0.0853
+  },
+  "solve_1000_s": {
+   "taraz": 0.2252,
+   "octave": 0.2397,
+   "numpy": 0.2593
+  },
+  "sort_1M_s": {
+   "taraz": 0.015,
+   "octave": 0.2284,
+   "numpy": 0.0138
+  },
+  "general_loop_1M_mod_s": {
+   "taraz": 0.1686,
+   "octave": 3.2536
+  },
+  "closed_form_loop_1M_s": {
+   "taraz": 4.9e-05,
+   "octave": 0.9102
+  },
+  "cold_start_disp_1plus1": {
+   "wall_median_s": 0.5177,
+   "cpu_median_s": 0.4631,
+   "reps": 9
+  },
+  "zero_to_first_correct_pypi_s": 61.06,
+  "verdict": "README speed table was structurally stale (loop 3.189 s, sort 0.305 s, matmul level with Octave) and is synced to these measured numbers; FFT loss to FFTW (~5x) is now stated plainly instead of the old near-parity row, which read Octave before FFTW reached steady state."
  }
 }

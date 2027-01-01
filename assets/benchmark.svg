@@ -2,28 +2,31 @@
 <title>Taraz vs GNU Octave 8.4</title>
 <rect width="980" height="440" rx="16" fill="#0d1117"/>
 <text x="34" y="46" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="24" font-weight="700" fill="#f0f6fc">Speed vs GNU Octave 8.4: higher is faster (log scale)</text>
-<text x="34" y="74" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="15" fill="#b6c2cf">Same scripts, median of 5 runs. Label: ratio, then Taraz vs Octave seconds. Method: BENCHMARK-fa.md</text>
-<line x1="375" y1="94" x2="375" y2="382" stroke="#2a333d"/><text x="375" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">0.1x</text>
-<line x1="480" y1="94" x2="480" y2="382" stroke="#f59e0b" stroke-dasharray="5 4"/><text x="480" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">1x</text>
-<line x1="585" y1="94" x2="585" y2="382" stroke="#2a333d"/><text x="585" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">10x</text>
-<line x1="690" y1="94" x2="690" y2="382" stroke="#2a333d"/><text x="690" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">100x</text>
-<text x="330" y="131" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">Scalar loop 1M, compiled (taraz build)</text>
-<rect x="480.0" y="112" width="275.1" height="26" rx="5" fill="#2dd4bf"/>
-<text x="765.1" y="131" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">417x (0.004 vs 1.669 s)</text>
+<text x="34" y="74" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="15" fill="#b6c2cf">Same scripts, median runs, measured 2027-01-01. Label: ratio, then Taraz vs Octave seconds. Method: BENCHMARK-fa.md</text>
+<line x1="375" y1="94" x2="375" y2="382" stroke="#2a333d"/>
+<text x="375" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">0.1x</text>
+<line x1="480" y1="94" x2="480" y2="382" stroke="#f59e0b" stroke-dasharray="5 4"/>
+<text x="480" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">1x</text>
+<line x1="585" y1="94" x2="585" y2="382" stroke="#2a333d"/>
+<text x="585" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">10x</text>
+<line x1="690" y1="94" x2="690" y2="382" stroke="#2a333d"/>
+<text x="690" y="406" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="14" fill="#b6c2cf">100x</text>
+<text x="330" y="131" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">General loop 1M (s=s+mod(i,7))</text>
+<rect x="480.0" y="112" width="135.0" height="26" rx="5" fill="#2dd4bf"/>
+<text x="625.0" y="131" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">19x (0.169 vs 3.25 s)</text>
 <text x="330" y="179" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">Sort 1M</text>
-<rect x="480.0" y="160" width="4.0" height="26" rx="5" fill="#2dd4bf"/>
-<text x="492.5" y="179" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">1.06x (0.305 vs 0.322 s)</text>
+<rect x="480.0" y="160" width="124.2" height="26" rx="5" fill="#2dd4bf"/>
+<text x="614.2" y="179" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">15x (0.015 vs 0.228 s)</text>
 <text x="330" y="227" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">Matrix multiply 500x500</text>
-<rect x="480.0" y="208" width="4.0" height="26" rx="5" fill="#2dd4bf"/>
-<text x="490.2" y="227" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">1.01x (0.198 vs 0.199 s)</text>
-<text x="330" y="275" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">FFT 1M points</text>
-<rect x="475.5" y="256" width="4.5" height="26" rx="5" fill="#f87171"/>
-<text x="490.0" y="275" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">0.91x (0.032 vs 0.029 s)</text>
-<text x="330" y="323" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">Linear solve 1000x1000</text>
-<rect x="474.1" y="304" width="5.9" height="26" rx="5" fill="#f87171"/>
-<text x="490.0" y="323" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">0.88x (0.446 vs 0.392 s)</text>
-<text x="330" y="371" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">Scalar loop 1M, interpreter</text>
-<rect x="450.5" y="352" width="29.5" height="26" rx="5" fill="#f87171"/>
-<text x="490.0" y="371" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">0.52x (3.189 vs 1.669 s)</text>
-<text x="34" y="430" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="14" fill="#b6c2cf">Wins and losses both shown. The interpreter loop is the weak spot; taraz build compiles it.</text>
+<rect x="480.0" y="208" width="77.4" height="26" rx="5" fill="#2dd4bf"/>
+<text x="567.4" y="227" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">5.5x (0.0156 vs 0.0851 s)</text>
+<text x="330" y="275" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">Linear solve 1000x1000</text>
+<rect x="480.0" y="256" width="4.0" height="26" rx="5" fill="#2dd4bf"/>
+<text x="492.8" y="275" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">1.1x (0.225 vs 0.24 s)</text>
+<text x="330" y="323" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">FFT2 1024x1024</text>
+<rect x="430.6" y="304" width="49.4" height="26" rx="5" fill="#f87171"/>
+<text x="490.0" y="323" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">0.34x (0.013 vs 0.0044 s)</text>
+<text x="330" y="371" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#e6edf3">FFT 1M points</text>
+<rect x="401.7" y="352" width="78.3" height="26" rx="5" fill="#f87171"/>
+<text x="490.0" y="371" font-family="ui-monospace,Consolas,monospace" font-size="14" font-weight="700" fill="#f0f6fc">0.18x (0.0423 vs 0.0076 s)</text>
 </svg>

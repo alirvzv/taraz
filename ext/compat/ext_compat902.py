@@ -194,6 +194,13 @@ def register(H):
 
     def _override(name):
         def fn(it, a):
+            # Gholam step1509: addParameter(p, 'name', default
+            # [, validator]) is the inputParser form; pass it
+            # through untouched (ORIG delegates to core).
+            if name == "addParameter" and a:
+                import mr as _mr
+                if isinstance(a[0], _mr.InputParserObject):
+                    return ORIG[name](it, a)
             obj = ORIG[name](it, a)
             d = obj.data[0][0]
             dim1 = float(np.asarray(
@@ -297,6 +304,8 @@ def register(H):
         "ShownRead")
 
     OVERRIDES = {nm: (2, 1) for nm in KIND}
+    # Gholam step1509: inputParser form takes 3-4 inputs.
+    OVERRIDES["addParameter"] = (-1, 1)
     NEW = {
         "linkToModel": (
             linkToModel,

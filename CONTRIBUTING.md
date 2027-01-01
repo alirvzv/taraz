@@ -4,6 +4,10 @@ Welcome. Taraz is a free numerical language with MATLAB-like syntax and a
 built-in Industrial Engineering toolbox. It grows by small, witnessed
 steps — and your first contribution can be one of them, in minutes.
 
+Working with an AI agent, or are one? Read [AGENTS.md](AGENTS.md)
+first — branch rule, contribution lanes, and the exact verification
+commands live there.
+
 ## Your first contribution
 
 1. **Pick a small issue.** Start with
@@ -21,10 +25,22 @@ steps — and your first contribution can be one of them, in minutes.
 4. **Prove it.** Run the core suite; it must stay green:
 
    ```bash
-   python3 test_mr.py        # 1,868 tests
+   python3 test_mr.py        # 1,869 tests
    ```
-5. **Open a pull request** describing what changed and how you verified
-   it. Small and verified beats large and hopeful, every time.
+
+   If you touched a family under `ext/`, also run its guard suite
+   the way CI does (test dirs are not packages, so they go on
+   `PYTHONPATH`):
+
+   ```bash
+   PYTHONPATH=tests/fuzz:tests/compat:tests/core:tests/phase:tests/speed:tests/aot \
+     python3 -m unittest discover -s tests/compat   # your family here
+   ```
+5. **Open a pull request** from a fork or topic branch — never push
+   directly to `master`/`main` (maintainer development lives on
+   `dev/taraz-loop`; see AGENTS.md) — describing what changed and how
+   you verified it. Small and verified beats large and hopeful, every
+   time.
 
 ## Two contribution lanes
 
@@ -52,7 +68,7 @@ witness script next to it (see any `*_witness.py` in
 | Path | What it is |
 |---|---|
 | `mr.py` | Interpreter core. Only touch it when the change is truly core. |
-| `ext/<family>/ext_*.py` | Extension modules, auto-loaded by the core. New function families go in a new `ext_*.py` file under the matching family folder (`ext/phase/`, `ext/compat/`, `ext/fuzz/`, or `ext/misc/`) — never edit someone else's module for an unrelated change. |
+| `ext/<family>/ext_*.py` | Extension modules, auto-loaded by the core. New function families go in a new `ext_*.py` file under the matching family folder (`ext/phase/`, `ext/compat/`, `ext/fuzz/`, `ext/misc/`, `ext/data/`, `ext/financial/`, `ext/globalopt/`, `ext/speed/`, `ext/statistics/`, or `ext/wavelet/`) — never edit someone else's module for an unrelated change. |
 | `aot.py` | Native-code compiler (`taraz build`). |
 | `tests/<family>/test_*.py` | Guard tests. `test_mr.py` in the root is the core suite. |
 | `samples/ie-course/` | IE course workflows (`.m`) with witness scripts. A solved course problem + witness is a perfect first PR. |

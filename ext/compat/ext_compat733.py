@@ -225,9 +225,14 @@ def register(H):
             <= set(v.fields)
 
     def is_quality(v):
+        # غلام (گام ۱۵۲۷): فقط Value و Name کافی نیست؛ realp
+        # کنترل هم همین دو فیلد را دارد و انتساب
+        # M.Blocks.a.Value به گارد فقط‌خواندنی این‌جا می‌خورد.
+        # QualityID واقعی فقط همین پنج فیلد را دارد.
         return is_struct(v) and {"Value", "Name"} \
-            <= set(v.fields) and "ItemID" not in v.fields \
-            and "NodeType" not in v.fields
+            <= set(v.fields) and set(v.fields) <= {
+                "Value", "Name", "isGood", "isRaw",
+                "isInterpolated"}
 
     def is_serverinfo(v):
         return is_struct(v) and {"Name", "Hostname", "Port",

@@ -14,16 +14,16 @@ Semantics follow the MathWorks contracts:
   the 2^n factorial corners for linear/interaction models, plus
   the 2n axial points and the centre for quadratic models.
   'bounds' (2 x nfactors) rescales each factor.
-- cordexch(nruns, nfactors, model): D-optimal design by
+- cordexch(nfactors, nruns, model): D-optimal design by
   coordinate exchange over [-1, 1]^n, maximising det(X'*X);
   [dCE, X] also returns the model matrix. Options: 'tries',
   'maxiter', 'init', 'bounds', 'display' ('off' only).
-- rowexch(nruns, nfactors, model): D-optimal design by row
+- rowexch(nfactors, nruns, model): D-optimal design by row
   exchange over candgen(nfactors, model).
-- candexch(C, nruns, model): row exchange over a given
-  candidate set C; [dCE, X, idx] gives the chosen row indices.
-- dcovary(dCE, model): covariance matrix inv(X'*X) of the
-  coefficient estimates for design dCE.
+- candexch(C, nrows): row exchange over candidate model matrix
+  C (N-by-P model terms); rlist is the chosen row indices.
+- dcovary(nfactors, fixed, model): D-optimal design with fixed
+  covariates; [dCV, X], dCV=[settings fixed].
 
 Exchange starts are deterministic (fixed-seed), so a design is
 reproducible run to run; 'tries' raises the number of starts.
@@ -193,17 +193,29 @@ def register(H):
         terms = model_of("candgen", model_v, nfactors)
         opts = options("candgen", rest, {"bounds"})
         bounds = bounds_of("candgen", opts, nfactors)
-        return scale(candidates(nfactors, terms, model_v), bounds)
+        xc = scale(candidates(nfactors, terms, model_v), bounds)
+        return multi_out(it, [xc, model_matrix(xc, terms)])
 
     # ---------------- exchange engines ----------------
-    def row_exchange(cand, nruns, terms, tries, maxiter):
-        xc = model_matrix(cand, terms)
+    def row_exchange(cand, nruns, terms, tries, maxiter,
+                     fixed=None, init_idx=None, avoid_dup=False):
+        # cand rows are factor settings when terms given, else model rows
+        xc = model_matrix(cand, terms) if terms is not None else cand
+        fx = fixed if fixed is not None else np.zeros((0, xc.shape[1]))
+        def score(idx):
+            x = np.vstack([fx, xc[idx]]) if len(fx) else xc[idx]
+            return logdet_xtx(x)
         rng = np.random.RandomState(120)
         best = None
+        starts = []
+        if init_idx is not None:
+            starts.append(list(init_idx))
         for _ in range(tries):
-            idx = list(rng.choice(len(cand), size=nruns,
-                                   replace=nruns > len(cand)))
-            cur = logdet_xtx(xc[idx])
+            starts.append(list(rng.choice(
+                len(cand), size=nruns,
+                replace=nruns > len(cand) and not avoid_dup)))
+        for idx in starts:
+            cur = score(idx)
             for _sweep in range(maxiter):
                 improved = False
                 for r in range(nruns):
@@ -211,8 +223,10 @@ def register(H):
                     for c in range(len(cand)):
                         if c == base:
                             continue
+                        if avoid_dup and c in idx:
+                            continue
                         idx[r] = c
-                        val = logdet_xtx(xc[idx])
+                        val = score(idx)
                         if val > cur + 1e-12:
                             cur, base, improved = val, c, True
                     idx[r] = base
@@ -223,7 +237,7 @@ def register(H):
         return best[1]
 
     def coord_exchange(nruns, nfactors, terms, tries, maxiter,
-                       init):
+                       init, fixed=None):
         grid = np.linspace(-1.0, 1.0, 21)
         rng = np.random.RandomState(120)
         best = None
@@ -235,7 +249,12 @@ def register(H):
                                       (nruns, nfactors)))
         for start in starts:
             design = start.copy()
-            cur = logdet_xtx(model_matrix(design, terms))
+            def _score(d):
+                x = model_matrix(d, terms)
+                if fixed is not None:
+                    x = np.hstack([x, fixed])
+                return logdet_xtx(x)
+            cur = _score(design)
             for _sweep in range(maxiter):
                 improved = False
                 for r in range(nruns):
@@ -245,8 +264,7 @@ def register(H):
                             if val == old:
                                 continue
                             design[r, j] = val
-                            v = logdet_xtx(
-                                model_matrix(design, terms))
+                            v = _score(design)
                             if v > cur + 1e-12:
                                 cur, old, improved = v, val, True
                         design[r, j] = old
@@ -258,16 +276,25 @@ def register(H):
 
     def exchange_opts(name, rest):
         opts = options(name, rest,
-                       {"tries", "maxiter", "init", "bounds",
-                        "display"})
+                       {"tries", "numtries", "maxiter",
+                        "maxiterations", "init", "initialdesign",
+                        "bounds", "display", "fixedrows",
+                        "avoidduplicates", "options"})
+        # Gholam: normalise modern name-value spellings
+        for new, old in (("numtries", "tries"),
+                         ("maxiterations", "maxiter"),
+                         ("initialdesign", "init")):
+            if new in opts and old not in opts:
+                opts[old] = opts[new]
         tries = pos_int(name, opts["tries"], "tries") \
             if "tries" in opts else 10
         maxiter = pos_int(name, opts["maxiter"], "maxiter") \
             if "maxiter" in opts else 100
         if "display" in opts:
             disp = H["text_of"](opts["display"])
-            if disp is None or disp.strip().lower() != "off":
-                err(f"{name}: display فقط 'off' است")
+            if disp is None or disp.strip().lower() \
+                    not in ("off", "on", "iter"):
+                err(f"{name}: display فقط 'on' یا 'off' است")
         return opts, tries, maxiter
 
     # ---------------- cordexch / rowexch ----------------
@@ -276,8 +303,8 @@ def register(H):
             if len(a) < 2:
                 err(f"{name} دست‌کم دو ورودی می‌خواهد: "
                     f"[dCE, X] = {name}(nruns, nfactors, model)")
-            nruns = pos_int(name, a[0], "nruns")
-            nfactors = pos_int(name, a[1], "nfactors")
+            nfactors = pos_int(name, a[0], "nfactors")
+            nruns = pos_int(name, a[1], "nruns")
             rest = list(a[2:])
             model_v = None
             if rest and (H["text_of"](rest[0]) is None
@@ -309,46 +336,84 @@ def register(H):
 
     # ---------------- candexch ----------------
     def candexch_fn(it, a):
+        # Gholam step1518: documented rlist=candexch(C,nrows), C is
+        # already the N-by-P model-term matrix (not factor settings).
         if len(a) < 2:
             err("candexch دست‌کم دو ورودی می‌خواهد: "
-                "[dCE, X, idx] = candexch(C, nruns, model)")
+                "rlist = candexch(C, nrows)")
         cand = dense("candexch", a[0])
-        if cand.shape[0] == 0:
+        if cand.shape[0] == 0 or cand.shape[1] == 0:
             err("candexch: مجموعهٔ نامزد C ناتهی است")
-        nruns = pos_int("candexch", a[1], "nruns")
-        if nruns > cand.shape[0]:
-            err(f"candexch: nruns ({nruns}) از شمار نامزدها "
-                f"({cand.shape[0]}) بیشتر است")
+        nrows = pos_int("candexch", a[1], "nrows")
+        rest = list(a[2:])
+        if rest and H["text_of"](rest[0]) is not None and \
+                H["text_of"](rest[0]).strip().lower() in MODELS:
+            err("candexch مدل نمی‌گیرد؛ C خودش ماتریس جمله‌های "
+                "مدل است: rlist = candexch(C, nrows)")
+        opts, tries, maxiter = exchange_opts("candexch", rest)
+        fixed = None
+        if "fixedrows" in opts:
+            fixed = dense("candexch", opts["fixedrows"])
+            if fixed.shape[1] != cand.shape[1]:
+                err("candexch: FixedRows باید هم‌ستون C باشد")
+        avoid = False
+        if "avoidduplicates" in opts:
+            av = dense("candexch", opts["avoidduplicates"])
+            avoid = bool(av.size and av.ravel()[0])
+        if avoid and nrows > cand.shape[0]:
+            err("candexch: با AvoidDuplicates شمار ردیف از "
+                "نامزدها بیشتر نمی‌شود")
+        init_idx = None
+        if "init" in opts:
+            init = dense("candexch", opts["init"])
+            if init.shape != (nrows, cand.shape[1]):
+                err(f"candexch: Init باید {nrows} x "
+                    f"{cand.shape[1]} باشد")
+            init_idx = [int(np.argmin(
+                np.sum((cand - row) ** 2, axis=1)))
+                for row in init]
+        idx = row_exchange(cand, nrows, None, tries, maxiter,
+                           fixed=fixed, init_idx=init_idx,
+                           avoid_dup=avoid)
+        return np.array(idx, dtype=float).reshape(-1, 1) + 1.0
+
+    # ---------------- dcovary ----------------
+    def dcovary_fn(it, a):
+        # Gholam step1518: documented [dCV,X]=dcovary(nfactors,
+        # fixed, model); fixed covariates stay, controlled factor
+        # settings are chosen D-optimally. dCV=[settings fixed],
+        # X=[x2fx(settings,model) fixed] (fixed columns last).
+        if len(a) < 2:
+            err("dcovary دست‌کم دو ورودی می‌خواهد: "
+                "[dCV, X] = dcovary(nfactors, fixed, model)")
+        nfactors = pos_int("dcovary", a[0], "nfactors")
+        fixed = dense("dcovary", a[1])
+        if fixed.shape[0] == 0:
+            err("dcovary: fixed ناتهی است")
+        nruns = fixed.shape[0]
         rest = list(a[2:])
         model_v = None
         if rest and (H["text_of"](rest[0]) is None
                      or H["text_of"](rest[0]).strip().lower()
                      in MODELS):
             model_v = rest.pop(0)
-        terms = model_of("candexch", model_v, cand.shape[1])
-        check_runs("candexch", nruns, terms)
-        _opts, tries, maxiter = exchange_opts("candexch", rest)
-        idx = row_exchange(cand, nruns, terms, tries, maxiter)
-        design = cand[idx]
-        return multi_out(it, [design,
-                              model_matrix(design, terms),
-                              np.array(idx, dtype=float)
-                              .reshape(-1, 1) + 1.0])
-
-    # ---------------- dcovary ----------------
-    def dcovary_fn(it, a):
-        if not 1 <= len(a) <= 2:
-            err("dcovary یک یا دو ورودی می‌خواهد: "
-                "cov = dcovary(dCE, model)")
-        design = dense("dcovary", a[0])
-        terms = model_of("dcovary",
-                         a[1] if len(a) > 1 else None,
-                         design.shape[1])
-        x = model_matrix(design, terms)
-        xtx = x.T @ x
-        if np.linalg.matrix_rank(xtx) < len(terms):
-            err("dcovary: X'*X تکین است و کوواریانس ندارد")
-        return np.linalg.inv(xtx)
+        terms = model_of("dcovary", model_v, nfactors)
+        if nruns < len(terms) + fixed.shape[1]:
+            err("dcovary: شمار ردیف fixed از شمار جمله‌ها و "
+                "کوواریت‌ها کمتر است")
+        opts, tries, maxiter = exchange_opts("dcovary", rest)
+        bounds = bounds_of("dcovary", opts, nfactors)
+        init = None
+        if "init" in opts:
+            init = dense("dcovary", opts["init"])
+            if init.shape != (nruns, nfactors):
+                err(f"dcovary: init باید {nruns} x {nfactors} باشد")
+        design = coord_exchange(nruns, nfactors, terms, tries,
+                                maxiter, init, fixed=fixed)
+        design = scale(design, bounds)
+        dcv = np.hstack([design, fixed])
+        x = np.hstack([model_matrix(design, terms), fixed])
+        return multi_out(it, [dcv, x])
 
     cat = "آمار و احتمال"
     return {
@@ -362,44 +427,46 @@ def register(H):
                  "مثال: FX = x2fx([-1 -1; 1 1], 'quadratic');",
                  (-1, 1), cat),
         "candgen": (candgen_fn,
-                    "C = candgen(nfactors, model)\n"
+                    "[xcand, fxcand] = candgen(nfactors, model)\n"
                     "مجموعهٔ نامزد طرح بهینه در [-1,1]^n: گوشه‌های "
                     "فاکتوریل 2^n و برای مدل درجهٔ دوم نقطه‌های "
                     "محوری و مرکز هم. گزینهٔ 'bounds' بازهٔ هر "
                     "عامل را عوض می‌کند.\n"
                     "مثال: C = candgen(2, 'quadratic');",
-                    (-1, 1), cat),
+                    (-1, 2), cat),
         "cordexch": (make_exch("cordexch", True),
-                     "[dCE, X] = cordexch(nruns, nfactors, model)\n"
+                     "[dCE, X] = cordexch(nfactors, nruns, model)\n"
                      "طرح D-بهینه با تبادل مختصاتی روی [-1,1]^n: "
                      "det(X'*X) بیشینه می‌شود و X ماتریس مدل طرح "
                      "است. گزینه‌ها: 'tries' و 'maxiter' و 'init' "
                      "و 'bounds'. شروع‌ها قطعی‌اند تا طرح "
                      "تکرارپذیر بماند.\n"
-                     "مثال: [d, X] = cordexch(4, 2, 'linear');",
+                     "مثال: [d, X] = cordexch(2, 4, 'linear');",
                      (-1, 2), cat),
         "rowexch": (make_exch("rowexch", False),
-                    "[dCE, X] = rowexch(nruns, nfactors, model)\n"
+                    "[dRE, X] = rowexch(nfactors, nruns, model)\n"
                     "طرح D-بهینه با تبادل سطری روی مجموعهٔ نامزد "
                     "candgen: det(X'*X) بیشینه می‌شود و X ماتریس "
                     "مدل طرح است. گزینه‌ها: 'tries' و 'maxiter' و "
                     "'bounds'.\n"
-                    "مثال: [d, X] = rowexch(4, 2, 'interaction');",
+                    "مثال: [d, X] = rowexch(2, 4, 'interaction');",
                     (-1, 2), cat),
         "candexch": (candexch_fn,
-                     "[dCE, X, idx] = candexch(C, nruns, model)\n"
-                     "طرح D-بهینه با تبادل سطری روی مجموعهٔ نامزد "
-                     "داده‌شدهٔ C: idx اندیس سطرهای برگزیدهٔ C و "
-                     "X ماتریس مدل طرح است. گزینه‌ها: 'tries' و "
-                     "'maxiter'.\n"
-                     "مثال: C = candgen(2, 'quadratic'); "
-                     "[d, X, idx] = candexch(C, 6, 'quadratic');",
-                     (-1, 3), cat),
+                     "rlist = candexch(C, nrows)\n"
+                     "طرح D-بهینه با تبادل سطری: C ماتریس N در P "
+                     "جمله‌های مدل است و rlist اندیس سطرهای "
+                     "برگزیده. گزینه‌ها: 'tries' و 'maxiter' و "
+                     "'init' و 'fixedrows' و 'avoidduplicates'.\n"
+                     "مثال: [xc, fxc] = candgen(2, 'quadratic'); "
+                     "r = candexch(fxc, 6);",
+                     (-1, 1), cat),
         "dcovary": (dcovary_fn,
-                    "cov = dcovary(dCE, model)\n"
-                    "ماتریس کوواریانس برآورد ضرایب مدل برای طرح "
-                    "dCE: وارون X'*X با X = x2fx(dCE, model).\n"
-                    "مثال: cv = dcovary([-1 -1; -1 1; 1 -1; 1 1], "
-                    "'linear');",
-                    (-1, 1), cat),
+                    "[dCV, X] = dcovary(nfactors, fixed, model)\n"
+                    "طرح D-بهینه با کوواریت ثابت: ستون‌های fixed "
+                    "ثابت می‌مانند و تنظیم عامل‌های کنترل‌شده "
+                    "بهینه می‌شود؛ dCV = [settings fixed] و X "
+                    "ماتریس مدل با ستون‌های fixed در انتهاست.\n"
+                    "مثال: t = linspace(-1,1,8)'; "
+                    "[d, X] = dcovary(3, t, 'linear');",
+                    (-1, 2), cat),
     }
