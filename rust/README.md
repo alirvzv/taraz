@@ -19,8 +19,9 @@ definition of "beating" MATLAB / Octave / NumPy / Julia).
   incl. `end` and `A(:)`, ~60 core builtins, REPL / `-e` /
   script execution. Golden corpus: 18 cases whose expected
   output was captured from the Python reference (its `disp`
-  and echo formats were probed directly). Still open for M1
-  acceptance: running `samples/ie-course` under Rust.
+  and echo formats were probed directly). M1 acceptance met:
+  the real `samples/ie-course/hornedd.m` script runs verbatim
+  as golden case 19 (logical indexing included).
 
 ## Build
 
