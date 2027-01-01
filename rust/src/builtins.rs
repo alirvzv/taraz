@@ -60,6 +60,34 @@ fn map1(m: &Matrix, f: impl Fn(f64) -> f64) -> Value {
     ))
 }
 
+fn elemwise2(
+    a: &Matrix,
+    b: &Matrix,
+    f: &dyn Fn(f64, f64) -> f64,
+) -> Result<Matrix, String> {
+    if a.numel() == 0 || b.numel() == 0 {
+        return Ok(Matrix::empty());
+    }
+    let rows = a.rows.max(b.rows);
+    let cols = a.cols.max(b.cols);
+    if (a.rows != 1 && a.rows != rows)
+        || (b.rows != 1 && b.rows != rows)
+        || (a.cols != 1 && a.cols != cols)
+        || (b.cols != 1 && b.cols != cols)
+    {
+        return Err("matrix dimensions must agree".into());
+    }
+    let mut out = Matrix::zeros(rows, cols);
+    for c in 0..cols {
+        for r in 0..rows {
+            let av = a.get(r.min(a.rows - 1), c.min(a.cols - 1));
+            let bv = b.get(r.min(b.rows - 1), c.min(b.cols - 1));
+            out.set(r, c, f(av, bv));
+        }
+    }
+    Ok(out)
+}
+
 fn next_rand(rng: &mut u64) -> f64 {
     // xorshift64*
     let mut x = *rng;
@@ -404,11 +432,38 @@ pub fn call(
                 }
                 return Ok(out1(Value::scalar(acc), nout));
             }
-            let dim = match args.get(1) {
-                Some(Value::Matrix(m)) if m.is_scalar() => {
-                    Some(m.as_scalar() as usize)
+            // Two-argument max/min is the elementwise form
+            // (MATLAB): min(A, B). The dimension form needs the
+            // [] placeholder: min(A, [], dim).
+            if (mode == Reduce::Max || mode == Reduce::Min)
+                && args.len() >= 2
+                && !matches!(args[1], Value::Empty)
+                && !is_all_flag(&args[1])
+            {
+                let a = to_matrix(v)?;
+                let b = to_matrix(&args[1])?;
+                let f = |x: f64, y: f64| -> f64 {
+                    if mode == Reduce::Max {
+                        x.max(y)
+                    } else {
+                        x.min(y)
+                    }
+                };
+                let res = elemwise2(&a, &b, &f)?;
+                return Ok(out1(Value::Matrix(res), nout));
+            }
+            let dim = if args.len() >= 3 {
+                match &args[2] {
+                    Value::Matrix(m) if m.is_scalar() => Some(m.as_scalar() as usize),
+                    _ => None,
                 }
-                _ => None,
+            } else {
+                match args.get(1) {
+                    Some(Value::Matrix(m)) if m.is_scalar() => {
+                        Some(m.as_scalar() as usize)
+                    }
+                    _ => None,
+                }
             };
             let m = to_matrix(v)?;
             let want_idx = (mode == Reduce::Max || mode == Reduce::Min) && nout >= 2;
